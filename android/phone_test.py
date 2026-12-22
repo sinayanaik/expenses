@@ -59,6 +59,10 @@ def scenario(f):
         f()
     except Failed as e:
         failures.append(f"{f.__doc__}: {e}")
+        # Clear away what is left on the screen. A stopped app gets no SMS until it is opened, so open it again.
+        for p in ("com.google.android.permissioncontroller", "com.android.settings", APP):
+            shell(f"am force-stop {p}")
+        shell(f"cmd statusbar collapse; am start -W -n {MAIN}; input keyevent KEYCODE_HOME")
 
 
 def app_trouble():
@@ -169,11 +173,11 @@ def until(check, act, tries=5):
 
 
 def open_app():
-    until(lambda: in_front(APP), lambda: shell(f"am start -W -n {MAIN}"))
+    until(lambda: in_front(APP), lambda: shell(f"cmd statusbar collapse; am start -W -n {MAIN}"))
 
 
 def go_home():
-    until(lambda: not in_front(APP), lambda: shell("input keyevent KEYCODE_HOME"))
+    until(lambda: not in_front(APP), lambda: shell("cmd statusbar collapse; input keyevent KEYCODE_HOME"))
 
 
 SHOTS.mkdir(parents=True, exist_ok=True)
@@ -206,7 +210,7 @@ def permissions():
     tap("Allow SMS")
     wait("Android refuses, as it did on a real phone", lambda: find("denied access"))
     screenshot("02-refused")
-    tap("Close")
+    tap("Close" if find("Close", exact=True) else "OK")  # depends on the Android version
     see("Allow restricted settings")
     screenshot("03-steps")
     tap("Open App info")
@@ -214,7 +218,7 @@ def permissions():
     tap("Allow restricted settings")
     time.sleep(1)
     screenshot("04-unlocked")
-    open_app()
+    until(lambda: in_front(APP), lambda: shell("input keyevent KEYCODE_BACK"))
     tap("Allow SMS")
     tap("Allow")
     wait("nothing is left to set up", lambda: find("Paste SMS") and not find("Finish setting up"))
@@ -231,13 +235,14 @@ def one_tap():
     go_home()
     sms(ZEPTO)
     wait("the banner asks", lambda: notified("₹1,002.00 at ZEPTO: SBI Credit Card · Groceries?"))
+    time.sleep(1.5)
     screenshot("05-banner")
     shade()
     screenshot("06-shade")
     tap("Save")
     wait("it says so", lambda: notified("Saved ₹1,002.00 at ZEPTO: Groceries · SBI Credit Card"))
     open_app()
-    see("Groceries · SBI Credit Card")
+    wait("it is in the app", lambda: find("Recently saved") and find("₹1,002.00 at ZEPTO") and find("Groceries · SBI Credit Card"))
 
 
 @scenario

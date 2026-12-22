@@ -85,7 +85,7 @@ private fun Setup(access: Access, actions: HomeActions) = Section("Finish settin
     Permission(access.sms, "Can see bank SMS", "Cannot see bank SMS", "Allow SMS", actions::allowSms)
     if (access.locked) {
         Text("Android locks SMS access for apps from outside the Play Store. To unlock it, once:", Modifier.padding(top = 8.dp))
-        Text("1. Tap Allow SMS. Android says access was denied: tap Close. This makes the next step possible.")
+        Text("1. Tap Allow SMS. Android says access was denied: tap Close or OK. This makes the next step possible.")
         Text("2. Tap Open App info. Then tap ⋮ at the top right and Allow restricted settings.")
         Text("3. Come back and tap Allow SMS again. If nothing happens, tap Open App info, then Permissions, SMS, Allow.")
         Note("No ⋮? The page must be titled App info: if it says App permissions, go back one page. Advanced Protection also hides it.")

@@ -104,7 +104,7 @@ the tests pass, including one that sends real SMS to an emulated phone.
 1. Open the link on your phone and open the downloaded file. Allow your browser to install apps if Android asks.
 2. Open the app, tap **Allow notifications**, then **Allow SMS**.
 3. Android locks SMS access for apps from outside the Play Store. When it says *App was denied access to SMS*:
-   1. Tap **Close**, then **Open App info** in the app.
+   1. Tap **Close** (or **OK**), then **Open App info** in the app.
    2. Tap **⋮** at the top right, then **Allow restricted settings**. The page must be titled *App info*: from
       *App permissions*, go back one page. The option only appears after Android has refused once.
    3. Go back to the app and tap **Allow SMS** again.
