@@ -141,8 +141,9 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         val review = waiting?.let { review(it, known) }
         if (review?.duplicate != null && !evenIfDuplicate) return@withTransaction SaveResult.NeedsCheck(review.duplicate)
 
-        // A payment that only looks like another one gets its own fingerprint, so both are kept
-        val fingerprint = review?.draft?.fingerprint?.let { if (review.duplicate == null) it else "$it#${UUID.randomUUID().toString().take(8)}" }
+        // A payment that only looks like a saved one gets its own fingerprint, so both are kept. One that looks like
+        // another waiting SMS keeps it, so that the other one is then known to be a duplicate.
+        val fingerprint = review?.draft?.fingerprint?.let { if (review.duplicate?.savedId == null) it else "$it#${UUID.randomUUID().toString().take(8)}" }
         val key = fingerprint?.let(::transactionKey)
         val id = saved?.id ?: key?.let { stableId(owner + it) } ?: UUID.randomUUID().toString()
         val before = saved ?: dao.transaction(id)                // may be there, deleted

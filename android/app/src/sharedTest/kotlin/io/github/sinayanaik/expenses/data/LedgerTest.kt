@@ -88,6 +88,15 @@ class LedgerTest {
         assertEquals(2, dao.transactions().size)
     }
 
+    @Test fun savingTheSecondOfTwoWaitingSmsLeavesAWarningOnTheFirst() = test {
+        val first = add(ZEPTO)
+        val second = ledger.addWaiting(ZEPTO)
+        val row = saved(ledger.save(Target.Waiting(second.id), EntryForm.of(second.draft), evenIfDuplicate = true))
+        assertEquals(row.id, ledger.review(first)!!.duplicate?.savedId)
+        assertTrue("not in one tap", ledger.saveAsShown(first, null) is SaveResult.NeedsCheck)
+        assertEquals(listOf(row), dao.transactions())
+    }
+
     @Test fun learnsTheCategoryAndTheNewCard() = test {
         val first = ledger.addWaiting(CHAI)
         assertNull(first.draft.categoryId)
