@@ -19,6 +19,7 @@ want=io.github.sinayanaik.expenses
 [ "$id" = "$want" ] || fail "App id is $id, expected $want"
 [ "$code" = "$number" ] || fail "Version code is $code, expected $number"
 [ -n "$print" ] || fail "The APK is not signed"
+grep -q "^application-label:'Expenses'$" <<<"$badging" || fail "The app is not called Expenses"
 grep -q '^application-debuggable' <<<"$badging" && fail "This is a debug build"
 
 if [ "$channel" = trial ]; then

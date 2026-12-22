@@ -205,6 +205,144 @@ class LedgerTest {
         assertEquals("₹1,002.00 at ZEPTO", ledger.home.first { it.waiting.isNotEmpty() }.waiting.single().title)
     }
 
+    // ---- Scanning the inbox ----
+
+    private fun at(time: String) = Instant.parse("2026-10-26T$time:00Z")
+    private suspend fun titles() = ledger.home().waiting.map { it.title }
+    private fun tick(r: Review) = Ticked(r.id, r.draft.categoryId, r.duplicate != null)
+
+    @Test fun aScanAddsOnlyWhatIsNotHereYet() = test {
+        ledger.addWaiting(ZEPTO, at("10:00"))                    // seen when it arrived, a moment after Android stored it
+        saved(ledger.saveAsShown(add(CHAI), null))
+        ledger.skip(add(CHAI.replace("60.00", "61.00")))
+        val metro = "Rs.40.00 spent on your SBI Credit Card ending 1046 at DMRC on 26/10/26."
+        val inbox = listOf(FoundSms(ZEPTO, at("09:59")), FoundSms(CHAI, at("08:00")), FoundSms(CHAI.replace("60.00", "61.00"), at("08:01")),
+            FoundSms(metro, at("18:00")), FoundSms(metro, at("09:00")))
+
+        assertEquals(Added(new = 2, alreadyHere = 3), ledger.addFound(inbox))
+        assertEquals("two equal fares are two payments", listOf("₹40.00 at DMRC", "₹1,002.00 at ZEPTO", "₹40.00 at DMRC"), titles())
+        val (evening, _, morning) = ledger.home().waiting
+        assertNull(morning.duplicate)
+        assertEquals("the later one is the possible duplicate", at("18:00"), evening.receivedAt)
+        assertTrue(evening.duplicate != null)
+        assertEquals("either may be one payment told twice", "₹40.00 at DMRC", morning.lookalike?.title)
+        assertEquals("scanning again adds nothing", Added(0, 5), ledger.addFound(inbox))
+
+        // One fare arrived while the app was closed, after the other was seen
+        assertEquals(Added(1, 5), ledger.addFound(inbox + FoundSms(metro, at("20:00"))))
+        assertEquals(at("20:00"), ledger.home().waiting.first().receivedAt)
+    }
+
+    private val bank = "Rs 349.00 debited from A/c XX4321 to VPA zomato@icici on 26-10-2026. UPI Ref No 512345678901. -HDFC Bank"
+    private val upiApp = "Paid Rs.349 to ZOMATO LTD via UPI. Ref 512345678901"
+
+    @Test fun onePaymentToldTwiceIsAddedOnce() = test {
+        val inbox = listOf(FoundSms(upiApp, at("10:00")), FoundSms(bank, at("10:01")), FoundSms(bank, at("10:02")),
+            FoundSms(bank.replace("8901", "8902"), at("10:05")), FoundSms("Rs.349.00 reversed and credited to your A/c XX4321 on 26-10-26. UPI Ref No 512345678901", at("12:00")))
+        assertEquals("two payments and a refund", Added(new = 3, alreadyHere = 0, repeats = 2), ledger.addFound(inbox))
+        val waiting = ledger.home().waiting
+        assertTrue("the message that names the account is kept", waiting.all { it.draft.sms.last4 == "4321" })
+        assertTrue("nothing to ask", waiting.all { it.duplicate == null && it.lookalike == null })
+        assertEquals(Added(0, 3, 2), ledger.addFound(inbox))
+
+        val row = saved(ledger.saveAsShown(waiting.last().id, null))
+        ledger.save(Target.Saved(row.id), EntryForm(amount = "174.50", date = LocalDate.of(2026, 10, 30), merchant = "Dinner, my half"))
+        assertEquals("a changed entry is still that payment", Added(0, 0, 1), ledger.addFound(listOf(FoundSms(upiApp, at("10:00")))))
+        ledger.skipAll(waiting.map { it.id })
+        assertEquals("skipped: neither message comes back", Added(0, 3, 2), ledger.addFound(inbox))
+        assertEquals("on request, but not the saved one", Added(2, 1, 2), ledger.addFound(inbox, again = true))
+    }
+
+    @Test fun aRefundIsKeptNextToItsPayment() = test {
+        val refund = "Rs.349.00 reversed and credited to your A/c XX4321 on 26-10-26. UPI Ref No 512345678901"
+        val rows = listOf(bank, refund).map { saved(ledger.saveAsShown(ledger.addArrived(it)!!.id, null)) }
+        assertEquals(listOf("debit", "credit"), rows.map { it.direction })
+        assertEquals(2, dao.transactions().size)
+        ledger.save(Target.Saved(rows[0].id), EntryForm(amount = "349", date = LocalDate.of(2026, 10, 26), direction = "credit"))
+        assertEquals("also when you changed the direction", rows[0].id, ledger.addText(bank).single().duplicate?.savedId)
+    }
+
+    @Test fun aSecondSmsAboutAPaymentIsNotAskedAgain() = test {
+        val first = ledger.addArrived(bank)!!
+        assertNull("while it waits", ledger.addArrived(upiApp))
+        saved(ledger.saveAsShown(first.id, null))
+        assertNull("once it is saved", ledger.addArrived(upiApp.replace("LTD", "Limited")))
+        assertEquals(0, ledger.home().waiting.size)
+        assertEquals("pasted by hand it is shown, with a warning", true, ledger.addText(upiApp).single().duplicate?.sure)
+        assertTrue("without a number it may be a second payment", ledger.addArrived(ZEPTO) != null && ledger.addArrived(ZEPTO) != null)
+    }
+
+    @Test fun asksWhenAnEntryMadeByHandMayBeTheSame() = test {
+        ledger.save(Target.Manual, EntryForm(amount = "60", date = LocalDate.of(2026, 10, 25), merchant = "Tea with Asha"))
+        val review = ledger.addArrived(CHAI)!!
+        assertNull(review.duplicate)
+        assertEquals("₹60.00 at Tea with Asha", review.lookalike?.title)
+        assertTrue(review.lookalike?.savedId != null)
+        assertTrue("you decide", ledger.saveAsShown(review.id, null) is SaveResult.Saved)
+    }
+
+    @Test fun skippedAndDeletedOnesComeBackOnRequest() = test {
+        val row = saved(ledger.saveAsShown(ledger.addWaiting(ZEPTO, at("10:00")).id, null))
+        ledger.skip(ledger.addWaiting(CHAI, at("11:00")).id)
+        val inbox = listOf(FoundSms(ZEPTO, at("10:00")), FoundSms(CHAI, at("11:00")))
+        assertEquals("the saved one stays out", Added(1, 1), ledger.addFound(inbox, again = true))
+        assertEquals(listOf("₹60.00 at CHAI POINT"), titles())
+        assertEquals("it waits already", Added(0, 2), ledger.addFound(inbox, again = true))
+
+        ledger.delete(row.id)
+        assertEquals("not by itself", Added(0, 2), ledger.addFound(inbox))
+        assertEquals(Added(1, 1), ledger.addFound(inbox, again = true))
+        val back = ledger.home().waiting.last()
+        assertEquals("not a duplicate of the deleted one", null, back.duplicate)
+        assertEquals(row.id, saved(ledger.saveAsShown(back.id, null)).id)
+    }
+
+    @Test fun ofTwoEqualFaresOneSavedOnlyTheSkippedOneComesBack() = test {
+        val inbox = listOf(FoundSms(ZEPTO, at("10:00")), FoundSms(ZEPTO, at("18:00")))
+        ledger.addFound(inbox)
+        val (later, first) = ledger.home().waiting
+        assertEquals(1, ledger.saveAll(listOf(tick(first))))
+        ledger.skipAll(listOf(later.id))
+        assertEquals(Added(1, 1), ledger.addFound(inbox, again = true))
+        assertTrue(ledger.home().waiting.single().duplicate != null)
+    }
+
+    @Test fun savesTheTickedOnesTogether() = test {
+        ledger.addFound(listOf(FoundSms(ZEPTO, at("08:00")), FoundSms(ZEPTO, at("09:00")), FoundSms(CHAI, at("10:00")), FoundSms(CHAI.replace("60.00", "75.00"), at("11:00"))))
+        val food = categoryId("Food & dining")
+        val shown = ledger.home().waiting.reversed()
+        val ticks = listOf(tick(shown[1]), tick(shown[0]), Ticked(shown[2].id, food, false), Ticked(shown[3].id, food, false))
+        assertEquals("a ticked duplicate was shown as one", 4, ledger.saveAll(ticks))
+        assertEquals(4, dao.transactions().map { it.id }.toSet().size)
+        assertEquals("one new card", 1, dao.methods().count { it.last4 == "4321" })
+        assertEquals(food, dao.rules().single { it.merchantKey == "chai point" }.categoryId)
+        assertTrue(ledger.home().waiting.isEmpty())
+        assertEquals("a second tap does nothing", 0, ledger.saveAll(ticks))
+    }
+
+    @Test fun aDuplicateNobodySawStaysWaiting() = test {
+        val shown = ledger.addWaiting(ZEPTO)
+        saved(ledger.save(Target.Waiting(add(ZEPTO)), EntryForm.of(shown.draft), evenIfDuplicate = true))
+        assertEquals(0, ledger.saveAll(listOf(tick(shown))))
+        assertEquals(1, ledger.home().waiting.size)
+        assertEquals(1, dao.transactions().size)
+    }
+
+    @Test fun savingManyFailsAsAWhole() = test {
+        ledger.addFound(listOf(FoundSms(ZEPTO, at("08:00")), FoundSms(CHAI, at("10:00"))))
+        val ticks = ledger.home().waiting.map { Ticked(it.id, categoryId("Shopping"), false) }
+        db.openHelper.writableDatabase.execSQL("CREATE TRIGGER broken BEFORE INSERT ON merchant_rules WHEN NEW.merchant_key = 'chai point' BEGIN SELECT RAISE(ABORT, 'broken on purpose'); END")
+        assertThrows(SQLiteException::class.java) { runBlocking { ledger.saveAll(ticks) } }
+        assertTrue(dao.transactions().isEmpty())
+        assertEquals(2, ledger.home().waiting.size)
+    }
+
+    @Test fun listsEveryEntryNewestDayFirst() = test {
+        for (day in listOf(3, 28, 14)) ledger.save(Target.Manual, EntryForm(amount = "$day", date = LocalDate.of(2026, 9, day)))
+        repeat(8) { ledger.save(Target.Manual, EntryForm(amount = "1", date = LocalDate.of(2026, 10, 1))) }
+        assertEquals(List(8) { 100L } + listOf(2800L, 1400L, 300L), ledger.entries().rows.map { it.amountPaise })
+    }
+
     @Test fun survivesClosingTheApp() = test {
         val name = "expenses.db"
         context.deleteDatabase(name)

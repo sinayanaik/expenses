@@ -43,9 +43,12 @@ suspend fun handleSms(context: Context, sender: String?, body: String, now: Inst
     LastSms.save(context, LastSms(now, when (verdict) {
         is SmsVerdict.Ignored -> "Ignored: ${verdict.reason}"
         // Stored first: if the banner is missed, or the phone restarts, it is still under "To review"
-        is SmsVerdict.Transaction ->
-            if (notify(context, context.ledger.addWaiting(body, now), bannerAfter)) "Payment found, notification shown"
+        is SmsVerdict.Transaction -> {
+            val review = context.ledger.addArrived(body, now)
+            if (review == null) "Told about a payment you already have"
+            else if (notify(context, review, bannerAfter)) "Payment found, notification shown"
             else "Payment found, but notifications are off"
+        }
     }))
     return verdict
 }

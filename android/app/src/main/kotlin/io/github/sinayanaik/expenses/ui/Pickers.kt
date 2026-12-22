@@ -19,11 +19,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -33,13 +30,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.collapseSpaces
@@ -106,12 +101,6 @@ private fun ColumnScope.SearchPage(title: String, query: String, onQuery: (Strin
 }
 
 @Composable
-private fun PageTitle(title: String, onBack: () -> Unit) = Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(onBack) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Back") }
-    Text(title, style = MaterialTheme.typography.titleLarge)
-}
-
-@Composable
 private fun GroupLabel(text: String) =
     Text(text, Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
@@ -157,10 +146,4 @@ fun ColumnScope.MethodForm(method: Method?, onSave: (Method) -> Unit, onBack: ()
     Button({
         onSave(Method(method?.id, name, type, bank, last4, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, isDefault, archived))
     }, Modifier.align(Alignment.End).padding(horizontal = 20.dp, vertical = 8.dp), enabled = name.isNotBlank() && last4.length !in 1..3) { Text("Save") }
-}
-
-@Composable
-private fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-    Text(text, Modifier.weight(1f))
-    Switch(on, onChange)
 }

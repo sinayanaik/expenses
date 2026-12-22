@@ -15,8 +15,7 @@ Its signing key is public, so install it only from this repository."
 
 if [ "$BRANCH" = "$MAIN" ]; then
   # A full release, not a pre-release, also for the trial app: /releases/latest/ skips pre-releases
-  [ "$CHANNEL" = trial ] && name="Expenses (trial)" || name=Expenses
-  gh release create "v0.1.$NUMBER" expenses.apk -R "$REPO" --target "$GITHUB_SHA" --latest --title "$name 0.1.$NUMBER" --notes "$notes"
+  gh release create "v0.1.$NUMBER" expenses.apk -R "$REPO" --target "$GITHUB_SHA" --latest --title "Expenses 0.1.$NUMBER" --notes "$notes"
   "$(dirname "$0")/remove-merged-previews.sh" || echo "::warning::Could not tidy up old previews"
   exit
 fi

@@ -135,7 +135,11 @@ jobs:
           sudo udevadm trigger --name-match=kvm
       - name: Compile
         working-directory: android
-        run: ./gradlew --console=plain :app:assembleTrial :app:assembleTrialAndroidTest
+        run: ./gradlew --console=plain -PbuildNumber=${{ github.run_number }} :app:assembleTrial :app:assembleTrialAndroidTest
+      - name: Get the version people have now, to test the update from it
+        run: |
+          mkdir -p android/build
+          curl -sSfL --retry 3 "https://github.com/$REPO/releases/latest/download/expenses.apk" -o android/build/published.apk
       - name: Phone test
         id: first
         continue-on-error: true
