@@ -1,0 +1,155 @@
+package io.github.sinayanaik.expenses.data
+
+import android.content.Context
+import androidx.room.ColumnInfo
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Embedded
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.TypeConverter
+import androidx.room.TypeConverters
+import androidx.room.Upsert
+import org.json.JSONArray
+
+// The same tables and columns as js/db.js, so that sync can send them as they are.
+// Only the amount differs: whole paise here, rupees there.
+
+/** Bookkeeping that every synced row carries. */
+data class Sync(
+    @ColumnInfo(name = "updated_at") val updatedAt: String? = null,              // set by the server
+    val dirty: Boolean = false,                                                  // waiting to be sent
+    @ColumnInfo(name = "_v") val version: Long = 0,                              // counts edits
+    val seed: Boolean = false,                                                   // starter row nobody has edited
+    @ColumnInfo(name = "stable_key") val stableKey: String? = null,              // what a stableId() was made from
+)
+
+@Entity(tableName = "payment_methods", indices = [Index("dirty")])
+data class MethodRow(
+    @PrimaryKey val id: String,
+    val name: String,
+    val type: String,
+    val bank: String? = null,
+    val last4: String? = null,
+    val keywords: List<String> = emptyList(),
+    @ColumnInfo(name = "is_default") val isDefault: Boolean = false,
+    val archived: Boolean = false,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @Embedded val sync: Sync = Sync(),
+)
+
+@Entity(tableName = "categories", indices = [Index("dirty")])
+data class CategoryRow(
+    @PrimaryKey val id: String,
+    val name: String,
+    val kind: String = "expense",
+    val icon: String? = null,
+    val color: String? = null,
+    @ColumnInfo(name = "parent_id") val parentId: String? = null,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @Embedded val sync: Sync = Sync(),
+)
+
+@Entity(tableName = "merchant_rules", indices = [Index("merchant_key"), Index("dirty")])
+data class RuleRow(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "merchant_key") val merchantKey: String,
+    @ColumnInfo(name = "category_id") val categoryId: String? = null,
+    @ColumnInfo(name = "payment_method_id") val paymentMethodId: String? = null,
+    val hits: Int = 1,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @Embedded val sync: Sync = Sync(),
+)
+
+@Entity(tableName = "transactions",
+    indices = [Index("occurred_on"), Index("fingerprint"), Index("category_id"), Index("payment_method_id"), Index("created_at"), Index("dirty")])
+data class TransactionRow(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "amount_paise") val amountPaise: Long,
+    val direction: String,
+    @ColumnInfo(name = "occurred_on") val occurredOn: String,
+    val merchant: String? = null,
+    @ColumnInfo(name = "merchant_key") val merchantKey: String? = null,
+    @ColumnInfo(name = "payment_method_id") val paymentMethodId: String? = null,
+    @ColumnInfo(name = "category_id") val categoryId: String? = null,
+    val notes: String? = null,
+    val tags: List<String> = emptyList(),
+    val source: String = "manual",
+    @ColumnInfo(name = "raw_sms") val rawSms: String? = null,
+    @ColumnInfo(name = "ref_no") val refNo: String? = null,
+    val fingerprint: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String,
+    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
+    @Embedded val sync: Sync = Sync(),
+)
+
+/** Settings and sync positions, as in js/db.js. */
+@Entity(tableName = "meta")
+data class MetaRow(@PrimaryKey val key: String, val value: String?)
+
+/**
+ * A payment SMS that waits for you. Only on this phone, never synced.
+ * Once you save or skip it the text is erased, and [bodyHash] alone tells a later inbox scan to leave it out.
+ */
+@Entity(tableName = "pending_sms", indices = [Index("body_hash")])
+data class PendingSms(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val body: String?,                                                           // null: dealt with
+    @ColumnInfo(name = "body_hash") val bodyHash: String,
+    val fingerprint: String?,
+    @ColumnInfo(name = "received_at") val receivedAt: Long,
+)
+
+class Converters {
+    @TypeConverter fun toJson(list: List<String>): String = JSONArray(list).toString()
+    @TypeConverter fun fromJson(json: String): List<String> = JSONArray(json).run { List(length()) { getString(it) } }
+}
+
+@Dao
+interface LedgerDao {
+    @Query("SELECT * FROM payment_methods WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE") suspend fun methods(): List<MethodRow>
+    @Query("SELECT * FROM categories WHERE deleted_at IS NULL") suspend fun categories(): List<CategoryRow>
+    @Query("SELECT * FROM merchant_rules WHERE deleted_at IS NULL") suspend fun rules(): List<RuleRow>
+    @Query("SELECT * FROM transactions WHERE deleted_at IS NULL") suspend fun transactions(): List<TransactionRow>
+    @Query("SELECT * FROM transactions WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT :n") suspend fun newestTransactions(n: Int): List<TransactionRow>
+
+    @Query("SELECT * FROM payment_methods WHERE id = :id") suspend fun method(id: String): MethodRow?
+    @Query("SELECT * FROM categories WHERE id = :id") suspend fun category(id: String): CategoryRow?
+    @Query("SELECT * FROM merchant_rules WHERE id = :id") suspend fun rule(id: String): RuleRow?
+    @Query("SELECT * FROM transactions WHERE id = :id") suspend fun transaction(id: String): TransactionRow?
+    @Query("SELECT * FROM transactions WHERE fingerprint = :fingerprint AND deleted_at IS NULL LIMIT 1") suspend fun withFingerprint(fingerprint: String): TransactionRow?
+    @Query("SELECT COUNT(*) FROM categories") suspend fun categoryCount(): Int                // deleted ones too
+
+    @Upsert suspend fun put(row: MethodRow)
+    @Upsert suspend fun put(row: CategoryRow)
+    @Upsert suspend fun put(row: RuleRow)
+    @Upsert suspend fun put(row: TransactionRow)
+
+    @Query("SELECT value FROM meta WHERE `key` = :key") suspend fun meta(key: String): String?
+    @Upsert suspend fun put(row: MetaRow)
+
+    @Insert suspend fun add(sms: PendingSms): Long
+    @Query("SELECT * FROM pending_sms WHERE id = :id AND body IS NOT NULL") suspend fun waiting(id: Long): PendingSms?
+    @Query("SELECT * FROM pending_sms WHERE body IS NOT NULL ORDER BY received_at DESC, id DESC") suspend fun waiting(): List<PendingSms>
+    @Query("SELECT * FROM pending_sms WHERE body IS NOT NULL AND fingerprint = :fingerprint AND id < :id ORDER BY id LIMIT 1") suspend fun waitingBefore(id: Long, fingerprint: String): PendingSms?
+    /** Erases the text, not the row. */
+    @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL WHERE id = :id") suspend fun finish(id: Long)
+}
+
+@Database(version = 1, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, MetaRow::class, PendingSms::class])
+@TypeConverters(Converters::class)
+abstract class Db : RoomDatabase() {
+    abstract fun dao(): LedgerDao
+
+    companion object {
+        // Without a way to upgrade, a new version must refuse to open an old database rather than empty it
+        fun open(context: Context): Db = Room.databaseBuilder(context, Db::class.java, "expenses.db").build()
+        fun inMemory(context: Context): Db = Room.inMemoryDatabaseBuilder(context, Db::class.java).build()
+    }
+}

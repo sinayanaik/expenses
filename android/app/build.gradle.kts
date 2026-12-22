@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 // GitHub passes its run number, which only ever goes up, so every build installs over the one before it
@@ -48,7 +49,13 @@ android {
         kotlin.directories += "../core/src/parity/kotlin"        // the same check the desktop tests run
         assets.directories += "../core/src/test/resources"
     }
+    // The database tests run on the desktop (Robolectric, seconds) and again on the emulated phone (its real SQLite)
+    listOf("test", "androidTest").forEach { sourceSets.getByName(it).kotlin.directories += "src/sharedTest/kotlin" }
+    testOptions.unitTests.isIncludeAndroidResources = true
 }
+
+// Records the shape of each database version, so later versions can prove that they upgrade it without losing entries
+ksp { arg("room.schemaLocation", "$projectDir/schemas") }
 
 dependencies {
     implementation(project(":core"))
@@ -56,6 +63,15 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.ext)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(platform(libs.compose.bom))
+    testImplementation(libs.compose.ui.test)
 
     androidTestImplementation(libs.androidx.test.ext)
     androidTestImplementation(libs.androidx.test.runner)

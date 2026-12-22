@@ -5,6 +5,10 @@ serialization = "1.12.0"
 core = "1.19.1"
 activity = "1.13.1"
 composeBom = "2026.11.01"
+ksp = "2.3.16"
+room = "2.8.5"
+robolectric = "4.18.1"
+testCore = "1.7.0"
 testExt = "1.3.0"
 testRunner = "1.7.0"
 
@@ -13,6 +17,12 @@ androidx-core = { module = "androidx.core:core-ktx", version.ref = "core" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "composeBom" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
+androidx-room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
+androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+compose-ui-test = { module = "androidx.compose.ui:ui-test-junit4" }
+androidx-test-core = { module = "androidx.test:core", version.ref = "testCore" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
 androidx-test-ext = { module = "androidx.test.ext:junit", version.ref = "testExt" }
 androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
@@ -20,4 +30,5 @@ androidx-test-runner = { module = "androidx.test:runner", version.ref = "testRun
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
