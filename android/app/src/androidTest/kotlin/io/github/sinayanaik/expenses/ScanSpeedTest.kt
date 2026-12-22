@@ -29,9 +29,19 @@ class ScanSpeedTest {
     private fun shell(command: String) = InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command)
         .let { ParcelFileDescriptor.AutoCloseInputStream(it).use { out -> out.readBytes() } }
 
+    /** Only the Messages app may, normally. Android can take the access back just after an install, and then stores nothing: so ask again. */
+    private fun fillInbox(sms: List<ContentValues>): Int {
+        repeat(10) {
+            shell("appops set ${context.packageName} WRITE_SMS allow")
+            val stored = context.contentResolver.bulkInsert(Sms.Inbox.CONTENT_URI, sms.toTypedArray())
+            if (stored > 0) return stored
+            Thread.sleep(500)
+        }
+        return 0
+    }
+
     @Test fun aFullInboxIsQuick() = runBlocking {
         shell("pm grant ${context.packageName} android.permission.READ_SMS")
-        shell("appops set ${context.packageName} WRITE_SMS allow")               // only the Messages app may, normally
         val inbox = context.contentResolver
         val sms = List(3_000) { i ->
             ContentValues().apply {
@@ -50,7 +60,7 @@ class ScanSpeedTest {
         context.deleteDatabase("speed.db")
         val db = Room.databaseBuilder(context, Db::class.java, "speed.db").build()
         try {
-            assertEquals(sms.size, inbox.bulkInsert(Sms.Inbox.CONTENT_URI, sms.toTypedArray()))
+            assertEquals(sms.size, fillInbox(sms))
             val ledger = Ledger(db)
             fun <T> timed(what: String, limitSeconds: Int, work: suspend () -> T): T {
                 val (value, took) = measureTimedValue { runBlocking { work() } }

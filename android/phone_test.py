@@ -34,6 +34,16 @@ def shell(cmd):
     return adb("shell", cmd)
 
 
+def dumpsys(what):
+    """Android's report about itself. On a busy machine it sometimes breaks off halfway, so it gets another try."""
+    for _ in range(4):
+        r = subprocess.run(["adb", "shell", f"dumpsys {what}"], capture_output=True, timeout=180)
+        if r.returncode == 0:
+            return r.stdout.decode()
+        time.sleep(1)
+    sys.exit(f"dumpsys {what} failed {r.returncode}:\n{r.stdout.decode()[-2000:]}{r.stderr.decode()}")
+
+
 def screenshot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
@@ -48,7 +58,7 @@ def fail(what):
     screenshot(name)
     print("On screen:", *[repr(n.get("text")) for n in dump() if n.get("text")], sep="\n  ")
     print("Notifications:", notifications())
-    (SHOTS / f"{name}-notifications.txt").write_text(shell("dumpsys notification --noredact"))
+    (SHOTS / f"{name}-notifications.txt").write_text(dumpsys("notification --noredact"))
     (SHOTS / f"{name}-log.txt").write_text(adb("logcat", "-d"))
     raise Failed(what)
 
@@ -93,7 +103,7 @@ def wait(what, check, seconds=30):
 
 def notifications():
     """The app's notifications, title: text."""
-    records = re.split(r"\n(?=\s*NotificationRecord\()", shell("dumpsys notification --noredact").split("Notification List:")[-1])
+    records = re.split(r"\n(?=\s*NotificationRecord\()", dumpsys("notification --noredact").split("Notification List:")[-1])
     texts = lambda r: [m.group(1) for k in ("title", "text") for m in [re.search(rf"android\.{k}=String \((.*)\)", r)] if m]
     return [": ".join(texts(r)) for r in records if f"pkg={APP}" in r and texts(r)]
 
@@ -182,7 +192,7 @@ def sms(text, sender=BANK):
 
 
 def in_front(what):
-    return any(what in line for line in shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line)
+    return any(what in line for line in dumpsys("activity activities").splitlines() if "topResumedActivity" in line)
 
 
 def until(check, act, tries=5):
@@ -253,6 +263,8 @@ if not re.search(r"^OK \(\d+ test", result, re.M):
     sys.exit(f"FAIL  the parser matches the web app, the database works and a full inbox is quick, on Android itself\n{result}")
 print("ok    the parser matches the web app, the database works and a full inbox is quick, on Android itself", flush=True)
 print(shell("logcat -d -s ScanSpeed:I | grep ScanSpeed:"), flush=True)
+# Only the speed test needed it. Not taken away by installing anew: the lock set in permissions() did not hold right after that.
+shell(f"pm revoke {APP} android.permission.READ_SMS")
 
 
 ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute"
@@ -262,9 +274,12 @@ CHAI = "Rs.{} spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 2
 @scenario
 def permissions():
     """SMS access is locked, as on a phone where the app was downloaded, and the app's own steps unlock it"""
+    locked = lambda: "deny" in shell(f"appops get {APP} ACCESS_RESTRICTED_SETTINGS")
     shell(f"appops set {APP} ACCESS_RESTRICTED_SETTINGS deny")
     open_app()
     see("Cannot see bank SMS")
+    if not locked():
+        fail("the emulator did not keep SMS access locked, so this says nothing about a downloaded app")
     screenshot("01-first-start")
     tap("Allow notifications")
     tap("Allow")                                     # Android's own question
@@ -465,6 +480,7 @@ def scan():
     see("Spent ₹450.00")
     see("Food & dining · HDFC Credit Card ••4321")
     screenshot("16-entries")
+    shell("input keyevent KEYCODE_BACK")             # the keyboard, which covers the tabs
     check_app_is_healthy()
 
 
