@@ -98,8 +98,8 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     suspend fun home(): Home = db.withTransaction {
         val known = known()
         // The same amount is all that is compared, so that hundreds of them stay quick
-        val saved = if (dao.waiting().isEmpty()) emptyMap() else dao.transactions().map { it to it.trace() }.groupBy { it.second.amountPaise }
         val waiting = dao.waiting().map { Read(it, known) }
+        val saved = if (waiting.isEmpty()) emptyMap() else dao.transactions().map { it to it.trace() }.groupBy { it.second.amountPaise }
         val others = waiting.groupBy { it.trace.amountPaise }
         Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known)
     }
