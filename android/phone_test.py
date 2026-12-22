@@ -142,7 +142,7 @@ go_home()
 shell(f"am kill {APP}")
 wait("the app is closed", lambda: not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip())
 sms("Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012. "
-    "If this was not you, call 18001234567 at once or visit your nearest branch with a photo ID. -Axis Bank")
+    "If this was not you, call 18001234567 immediately or visit your nearest branch with a photo ID. -Axis Bank")
 wait("a long SMS is noticed while the app is closed", lambda: "₹5,000.00 from RAHUL KUMAR" in notifications())
 
 shell("cmd statusbar expand-notifications")
