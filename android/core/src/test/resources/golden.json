@@ -67,6 +67,20 @@
     "methodIsNew": false,
     "category": "Groceries",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "1002.00",
+    "direction": "debit",
+    "date": "2026-10-26",
+    "merchant": "ZEPTO",
+    "methodId": "pm-sbi",
+    "newMethod": null,
+    "categoryId": "cat-0",
+    "learned": false,
+    "ref": null,
+    "raw": "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
+    "fingerprint": "2026-10-26|1002.00|1046|zepto",
+    "rowId": "7d7a7553-3e73-51db-2471-02e1a173e0ca"
    }
   },
   {
@@ -92,6 +106,20 @@
     "methodIsNew": true,
     "category": "Food & dining",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "250.00",
+    "direction": "debit",
+    "date": "2026-10-25",
+    "merchant": "SWIGGY",
+    "methodId": null,
+    "newMethod": "HDFC Account ••4321",
+    "categoryId": "cat-1",
+    "learned": false,
+    "ref": "529812345678",
+    "raw": "Sent Rs.250.00 From HDFC Bank A/C *4321 To SWIGGY On 25/10/26 Ref 529812345678 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+    "fingerprint": "2026-10-25|250.00|4321|529812345678",
+    "rowId": "b1d37930-6408-adfd-9f1c-eeaff8e32771"
    }
   },
   {
@@ -117,6 +145,20 @@
     "methodIsNew": true,
     "category": "Groceries",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "120.00",
+    "direction": "debit",
+    "date": "2026-10-24",
+    "merchant": "BLINKIT",
+    "methodId": null,
+    "newMethod": "SBI Account ••5678",
+    "categoryId": "cat-0",
+    "learned": false,
+    "ref": "429876543210",
+    "raw": "Dear UPI user A/C X5678 debited by 120.00 on date 24Oct26 trf to BLINKIT Refno 429876543210. If not u? call 1800111109. -SBI",
+    "fingerprint": "2026-10-24|120.00|5678|429876543210",
+    "rowId": "620a07be-d34c-bced-ad80-32283281faf9"
    }
   },
   {
@@ -142,6 +184,20 @@
     "methodIsNew": true,
     "category": "Shopping",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "3499.00",
+    "direction": "debit",
+    "date": "2026-10-23",
+    "merchant": "AMAZON PAY IN",
+    "methodId": null,
+    "newMethod": "ICICI Credit Card ••9012",
+    "categoryId": "cat-2",
+    "learned": false,
+    "ref": null,
+    "raw": "INR 3,499.00 spent on ICICI Bank Card XX9012 on 23-Oct-26 at AMAZON PAY IN. Avl Lmt: INR 1,23,456.00. To dispute, call 18001080/SMS BLOCK 9012 to 9215676766",
+    "fingerprint": "2026-10-23|3499.00|9012|amazon pay",
+    "rowId": "b8cb88a9-764e-5dd3-451c-95fdcf513652"
    }
   },
   {
@@ -167,6 +223,20 @@
     "methodIsNew": true,
     "category": "Salary",
     "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "5000.00",
+    "direction": "credit",
+    "date": "2026-10-22",
+    "merchant": "RAHUL KUMAR",
+    "methodId": null,
+    "newMethod": "Axis Account ••7788",
+    "categoryId": "cat-4",
+    "learned": false,
+    "ref": "123456789012",
+    "raw": "Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012 -Axis Bank",
+    "fingerprint": "2026-10-22|5000.00|7788|123456789012",
+    "rowId": "562dfd47-98ac-2000-0a2d-9f542032fa20"
    }
   },
   {
@@ -194,6 +264,20 @@
     "methodIsNew": true,
     "category": "Shopping",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "500.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "FLIPKART on your HDFC Bank card ending 1234",
+    "methodId": null,
+    "newMethod": "HDFC Credit Card ••1234",
+    "categoryId": "cat-2",
+    "learned": false,
+    "ref": null,
+    "raw": "123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.",
+    "fingerprint": "2026-11-05|500.00|1234|flipkart on",
+    "rowId": "061cf6f2-4171-6070-5692-0b3154bd879c"
    }
   },
   {
@@ -201,7 +285,8 @@
    "rules": [
     {
      "merchant_key": "swiggy instamart",
-     "category_id": "cat-1"
+     "category_id": "cat-1",
+     "payment_method_id": null
     }
    ],
    "expect": {
@@ -224,6 +309,20 @@
     "methodIsNew": false,
     "category": "Food & dining",
     "categorySource": "learned"
+   },
+   "draft": {
+    "amount": "640.00",
+    "direction": "debit",
+    "date": "2026-10-21",
+    "merchant": "SWIGGY INSTAMART",
+    "methodId": "pm-sbi",
+    "newMethod": null,
+    "categoryId": "cat-1",
+    "learned": true,
+    "ref": null,
+    "raw": "Rs.640.00 spent on your SBI Credit Card ending 1046 at SWIGGY INSTAMART on 21/10/26.",
+    "fingerprint": "2026-10-21|640.00|1046|swiggy instamart",
+    "rowId": "e72069e9-0bb1-7d64-9f46-ef19991b2701"
    }
   },
   {
@@ -249,6 +348,20 @@
     "methodIsNew": false,
     "category": "Groceries",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "410.00",
+    "direction": "debit",
+    "date": "2026-10-20",
+    "merchant": "SWIGGY INSTAMART",
+    "methodId": "pm-sbi",
+    "newMethod": null,
+    "categoryId": "cat-0",
+    "learned": false,
+    "ref": null,
+    "raw": "Rs.410.00 spent on your SBI Credit Card ending 1046 at SWIGGY INSTAMART on 20/10/26.",
+    "fingerprint": "2026-10-20|410.00|1046|swiggy instamart",
+    "rowId": "9dbf40f4-67cf-8019-d9fc-15433aa7e03e"
    }
   },
   {
@@ -274,6 +387,20 @@
     "methodIsNew": true,
     "category": "Food & dining",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "349.00",
+    "direction": "debit",
+    "date": "2026-10-19",
+    "merchant": "zomato@icici",
+    "methodId": null,
+    "newMethod": "HDFC Account ••4321",
+    "categoryId": "cat-1",
+    "learned": false,
+    "ref": "512345678901",
+    "raw": "Rs 349.00 debited from A/c XX4321 to VPA zomato@icici on 19-10-2026. UPI Ref No 512345678901. -HDFC Bank",
+    "fingerprint": "2026-10-19|349.00|4321|512345678901",
+    "rowId": "0cdee21d-879e-01f2-0dac-cf8be8d0714b"
    }
   },
   {
@@ -299,6 +426,20 @@
     "methodIsNew": true,
     "category": "Shopping",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "799.00",
+    "direction": "credit",
+    "date": "2026-10-18",
+    "merchant": "MYNTRA",
+    "methodId": null,
+    "newMethod": "ICICI Credit Card ••9012",
+    "categoryId": "cat-2",
+    "learned": false,
+    "ref": null,
+    "raw": "Refund of Rs.799.00 from MYNTRA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.",
+    "fingerprint": "2026-10-18|799.00|9012|myntra",
+    "rowId": "e5a6c28f-682a-8dda-cd03-29a978799626"
    }
   },
   {
@@ -324,6 +465,20 @@
     "methodIsNew": true,
     "category": "Refunds",
     "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "150.00",
+    "direction": "credit",
+    "date": "2026-10-17",
+    "merchant": "your A/c XX7788",
+    "methodId": null,
+    "newMethod": "Axis Account ••7788",
+    "categoryId": "cat-5",
+    "learned": false,
+    "ref": null,
+    "raw": "Rs.150.00 reversed and credited to your A/c XX7788 on 17/10/26. -Axis Bank",
+    "fingerprint": "2026-10-17|150.00|7788|your a",
+    "rowId": "33396216-58bb-23ea-8b09-4d9db3d5752a"
    }
   },
   {
@@ -351,11 +506,31 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "12345.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": null,
+    "methodId": null,
+    "newMethod": "SBI Payment",
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "Your SBI Card statement is generated. Total amt due Rs.12,345.00, min amt due Rs.620.00. Payment due date 05/11/26.",
+    "fingerprint": "2026-11-05|12345.00||",
+    "rowId": "ded5a751-8431-749f-eb67-6b2942bfef9a"
    }
   },
   {
    "sms": "Paid Rs. 45 to Ramesh Kirana Store via UPI. Ref 612345678901",
-   "rules": [],
+   "rules": [
+    {
+     "merchant_key": "ramesh kirana",
+     "category_id": "cat-0",
+     "payment_method_id": "pm-sbi"
+    }
+   ],
    "expect": {
     "amount": "45.00",
     "direction": "debit",
@@ -374,8 +549,22 @@
     "methodName": null,
     "methodType": null,
     "methodIsNew": true,
-    "category": null,
-    "categorySource": null
+    "category": "Groceries",
+    "categorySource": "learned"
+   },
+   "draft": {
+    "amount": "45.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "Ramesh Kirana Store",
+    "methodId": "pm-sbi",
+    "newMethod": null,
+    "categoryId": "cat-0",
+    "learned": true,
+    "ref": "612345678901",
+    "raw": "Paid Rs. 45 to Ramesh Kirana Store via UPI. Ref 612345678901",
+    "fingerprint": "2026-11-05|45.00||612345678901",
+    "rowId": "374e500d-d3e1-3192-d8f8-cb8311c18b6d"
    }
   },
   {
@@ -401,6 +590,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "500.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "ACH/LIC OF INDIA/77",
+    "methodId": null,
+    "newMethod": "Bank Account ••1234",
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "Rs 500 debited from a/c **1234 on 05-Nov for NACH. Info: ACH/LIC OF INDIA/77.",
+    "fingerprint": "2026-11-05|500.00|1234|ach",
+    "rowId": "ed428162-edc8-6f31-a6c1-086754d5b7a6"
    }
   },
   {
@@ -426,6 +629,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "1200.00",
+    "direction": "debit",
+    "date": "2026-11-04",
+    "merchant": null,
+    "methodId": null,
+    "newMethod": "ICICI Credit Card ••9012",
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "INR 1,200 spent using ICICI Bank Card XX9012 on 04-Nov-26 on IND*AMAZON. Avl Limit: INR 2,00,000.00.",
+    "fingerprint": "2026-11-04|1200.00|9012|",
+    "rowId": "1505fbf1-8729-8c23-fb45-e3a5720514d1"
    }
   },
   {
@@ -451,6 +668,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "99.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "netflix@icici from Kotak Bank a/c x4455",
+    "methodId": null,
+    "newMethod": "ICICI Account ••4455",
+    "categoryId": null,
+    "learned": false,
+    "ref": "612340000001",
+    "raw": "₹99 paid to netflix@icici from Kotak Bank a/c x4455. UPI Ref:612340000001",
+    "fingerprint": "2026-11-05|99.00|4455|612340000001",
+    "rowId": "adcc7c71-4b76-7938-700e-676d8d02ed12"
    }
   },
   {
@@ -476,6 +707,20 @@
     "methodIsNew": false,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "250.00",
+    "direction": "debit",
+    "date": "2026-11-03",
+    "merchant": "CAFÉ MÜNCHEN",
+    "methodId": "pm-sbi",
+    "newMethod": null,
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "Rs.250.00 spent on your SBI Credit Card ending 1046 at CAFÉ MÜNCHEN on 03/11/26.",
+    "fingerprint": "2026-11-03|250.00|1046|caf m",
+    "rowId": "d30a222e-8397-efdd-b483-3e5b62204ae3"
    }
   },
   {
@@ -501,6 +746,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "75.50",
+    "direction": "debit",
+    "date": "2026-11-02",
+    "merchant": null,
+    "methodId": null,
+    "newMethod": "SBI UPI",
+    "categoryId": null,
+    "learned": false,
+    "ref": "612345000001",
+    "raw": "आपके खाते XX1234 से Rs.75.50 debited 02-11-26 को UPI Ref 612345000001 -SBI",
+    "fingerprint": "2026-11-02|75.50||612345000001",
+    "rowId": "00f18692-828e-2fbd-e8e3-5fd38f59ea06"
    }
   },
   {
@@ -526,6 +785,20 @@
     "methodIsNew": true,
     "category": "Salary",
     "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "10.00",
+    "direction": "credit",
+    "date": "2026-11-01",
+    "merchant": null,
+    "methodId": null,
+    "newMethod": "PNB Account ••5678",
+    "categoryId": "cat-4",
+    "learned": false,
+    "ref": "630512345678",
+    "raw": "Your a/c no. XXXXXXXX5678 is credited by Rs.10.00 on 2026-11-01 (IMPS Ref no 630512345678)-PNB",
+    "fingerprint": "2026-11-01|10.00|5678|630512345678",
+    "rowId": "b9473ab9-cb60-c6ab-b0ec-7d2e1b2de263"
    }
   },
   {
@@ -551,6 +824,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "2345.60",
+    "direction": "debit",
+    "date": "2026-10-31",
+    "merchant": "DECATHLON SPORTS INDIA",
+    "methodId": null,
+    "newMethod": "OneCard Payment",
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "Txn of INR 2,345.6 done on OneCard ending in 7788 at DECATHLON SPORTS INDIA on 31 Oct 2026",
+    "fingerprint": "2026-10-31|2345.60||decathlon sports",
+    "rowId": "d6d68f78-e827-e4b8-81d3-2c34515c16c8"
    }
   },
   {
@@ -576,6 +863,20 @@
     "methodIsNew": true,
     "category": "Transport",
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "1800.00",
+    "direction": "debit",
+    "date": "2026-10-30",
+    "merchant": "UBER INDIA SYSTEMS",
+    "methodId": null,
+    "newMethod": "HDFC Payment",
+    "categoryId": "cat-3",
+    "learned": false,
+    "ref": null,
+    "raw": "Spent Rs.1800\nOn HDFC Bank Card 5566\nAt UBER INDIA SYSTEMS\nOn 2026-10-30:21:14:05\nNot You?",
+    "fingerprint": "2026-10-30|1800.00||uber systems",
+    "rowId": "5c9f74a5-81f2-4172-972a-56d419a66d66"
    }
   },
   {
@@ -601,6 +902,20 @@
     "methodIsNew": true,
     "category": "Salary",
     "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "500000.00",
+    "direction": "credit",
+    "date": "2026-11-01",
+    "merchant": "ACME TECHNOLOGIES PVT LTD",
+    "methodId": null,
+    "newMethod": "HDFC Account ••4321",
+    "categoryId": "cat-4",
+    "learned": false,
+    "ref": null,
+    "raw": "Rs 5,00,000.00 credited to HDFC Bank A/c XX4321 on 01-11-26 from ACME TECHNOLOGIES PVT LTD. Avl bal INR 6,00,000",
+    "fingerprint": "2026-11-01|500000.00|4321|acme",
+    "rowId": "b94ec5e2-84f6-01cd-b869-921594f40a69"
    }
   },
   {
@@ -626,6 +941,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "60.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "CHAI POINT",
+    "methodId": null,
+    "newMethod": "HDFC Account ••4321",
+    "categoryId": null,
+    "learned": false,
+    "ref": "531234567890",
+    "raw": "Amt Sent Rs.60.00\nFrom HDFC Bank A/C *4321\nTo CHAI POINT\nOn 05-11\nRef 531234567890",
+    "fingerprint": "2026-11-05|60.00|4321|531234567890",
+    "rowId": "ddbf41b9-d9d9-ef37-4a3d-e93bc03b84ec"
    }
   },
   {
@@ -651,6 +980,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "2000.00",
+    "direction": "debit",
+    "date": "2026-10-29",
+    "merchant": "ATM using Debit Card XX3344",
+    "methodId": null,
+    "newMethod": "Axis Debit Card ••3344",
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "Cash withdrawal of Rs.2000 from ATM using Debit Card XX3344 on 29/10/2026. Avl Bal Rs.9,500.10 -Axis Bank",
+    "fingerprint": "2026-10-29|2000.00|3344|atm using",
+    "rowId": "d8f90cc4-76bc-8485-412c-332f729e2b25"
    }
   },
   {
@@ -676,6 +1019,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "12.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "SHARMA MEDICAL STORE",
+    "methodId": null,
+    "newMethod": "ICICI Account ••900",
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "Dear Customer, Rs.12.00 debited; SHARMA MEDICAL STORE credited. UPI:612345678999. ICICI Bank Acct XX900",
+    "fingerprint": "2026-11-05|12.00|900|sharma medical",
+    "rowId": "a5cb331d-5321-9c61-402f-7f85e3e44618"
    }
   },
   {
@@ -701,6 +1058,20 @@
     "methodIsNew": true,
     "category": "Salary",
     "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "350.00",
+    "direction": "credit",
+    "date": "2026-10-28",
+    "merchant": "priya.k@okaxis",
+    "methodId": null,
+    "newMethod": "Kotak UPI",
+    "categoryId": "cat-4",
+    "learned": false,
+    "ref": "530199999999",
+    "raw": "Received Rs.350.00 in your Kotak Bank AC X4455 from priya.k@okaxis on 28-10-26.UPI Ref:530199999999.",
+    "fingerprint": "2026-10-28|350.00||530199999999",
+    "rowId": "855e355c-20d6-de56-f039-0d4196280201"
    }
   },
   {
@@ -726,6 +1097,20 @@
     "methodIsNew": false,
     "category": "Salary",
     "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "4500.00",
+    "direction": "credit",
+    "date": "2026-10-27",
+    "merchant": null,
+    "methodId": "pm-sbi",
+    "newMethod": null,
+    "categoryId": "cat-4",
+    "learned": false,
+    "ref": null,
+    "raw": "Payment of Rs.4,500.00 received towards your SBI Credit Card ending 1046 on 27/10/26.",
+    "fingerprint": "2026-10-27|4500.00|1046|",
+    "rowId": "40c26ed0-0f5a-f9c3-4fe3-40803d34ef11"
    }
   },
   {
@@ -751,6 +1136,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "0.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "nobody",
+    "methodId": null,
+    "newMethod": null,
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "Rs., paid to nobody",
+    "fingerprint": "2026-11-05|0.00||nobody",
+    "rowId": "3f0c7f60-520b-330a-8d3e-66bdcb31f923"
    }
   },
   {
@@ -778,6 +1177,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": null,
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "all, only words from A FRIEND",
+    "methodId": null,
+    "newMethod": null,
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "No money here at all, only words from A FRIEND.",
+    "fingerprint": "2026-11-05|||all only",
+    "rowId": "94d385ae-4987-7dce-0f8e-2c181320cf8f"
    }
   },
   {
@@ -803,6 +1216,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": "built-in"
+   },
+   "draft": {
+    "amount": "15.00",
+    "direction": "debit",
+    "date": "2025-11-09",
+    "merchant": "INDIAN OIL PETROL PUMP",
+    "methodId": null,
+    "newMethod": null,
+    "categoryId": null,
+    "learned": false,
+    "ref": "AB12CD34EF",
+    "raw": "Rs.15 paid on 9Nov25,14:20 to INDIAN OIL PETROL PUMP, ref AB12CD34EF",
+    "fingerprint": "2025-11-09|15.00||AB12CD34EF",
+    "rowId": "2c4201e9-905f-2a56-89c2-690fc1882b0c"
    }
   },
   {
@@ -828,6 +1255,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "500.00",
+    "direction": "debit",
+    "date": "2026-12-31",
+    "merchant": "9876543210@ybl",
+    "methodId": null,
+    "newMethod": null,
+    "categoryId": null,
+    "learned": false,
+    "ref": null,
+    "raw": "You have done a UPI txn. Rs.500 sent to VPA 9876543210@ybl on 31Dec",
+    "fingerprint": "2026-12-31|500.00||9876543210",
+    "rowId": "28f03b71-7a7b-37b5-1d37-597869082543"
    }
   },
   {
@@ -853,6 +1294,20 @@
     "methodIsNew": true,
     "category": null,
     "categorySource": null
+   },
+   "draft": {
+    "amount": "899.00",
+    "direction": "debit",
+    "date": "2026-11-05",
+    "merchant": "www",
+    "methodId": null,
+    "newMethod": "Yes Bank Credit Card ••4321",
+    "categoryId": null,
+    "learned": false,
+    "ref": "77889900112",
+    "raw": "Rs.899.00 charged on Yes Bank card no. 4321 at www.1mg.com. Txn ID: 77889900112",
+    "fingerprint": "2026-11-05|899.00|4321|77889900112",
+    "rowId": "98b3d197-4221-53a0-2e56-e7e40985bc95"
    }
   }
  ],

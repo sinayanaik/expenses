@@ -18,7 +18,7 @@ fun parityDifferences(goldenJson: String): List<String> {
 
     for (row in g.rows("sms")) {
         val sms = row.text("sms")!!
-        val rules = row.rows("rules").map { Rule(it.text("merchant_key")!!, it.text("category_id")) }
+        val rules = row.rows("rules").map { Rule(it.text("merchant_key")!!, it.text("category_id"), it.text("payment_method_id")) }
         val p = parseSms(sms, receivedOn)
         val pm = matchPaymentMethod(p, methods)
         val cat = suggestCategory(p, rules, categories)
@@ -33,6 +33,17 @@ fun parityDifferences(goldenJson: String): List<String> {
         check("fields of \"${sms.take(40)}\"", expect.keys - "warnings", got.keys)
         got.forEach { (k, v) -> check("$k of \"${sms.take(40)}\"", expect.text(k), v) }
         check("warnings of \"${sms.take(40)}\"", expect.strings("warnings"), p.warnings)
+
+        val d = draftFromSms(sms, receivedOn, Known(methods, categories, rules))
+        val draft = mapOf(
+            "amount" to d.sms.amountPaise?.let(::plainAmount), "direction" to d.sms.direction, "date" to d.date.toString(), "merchant" to d.sms.merchant,
+            "methodId" to d.methodId, "newMethod" to d.newMethod?.name, "categoryId" to d.categoryId,
+            "learned" to (d.categorySource == "learned").toString(), "ref" to d.sms.ref, "raw" to d.sms.raw, "fingerprint" to d.fingerprint,
+            "rowId" to stableId("local" + transactionKey(d.fingerprint)),
+        )
+        val webDraft = row.getValue("draft").jsonObject
+        check("draft fields of \"${sms.take(40)}\"", webDraft.keys, draft.keys)
+        draft.forEach { (k, v) -> check("draft $k of \"${sms.take(40)}\"", webDraft.text(k), v) }
     }
     for (row in g.rows("split")) check("splitMessages", row.strings("parts"), splitMessages(row.text("text")!!))
     for (row in g.rows("merchantKeys")) check("merchantKey(${row.text("name")})", row.text("key"), merchantKey(row.text("name")))
