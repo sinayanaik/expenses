@@ -21,15 +21,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // In the open on purpose: every build of the trial app has the same key, so a new version installs over the old one
+        create("trial") {
+            storeFile = file("trial-key.p12")
+            storePassword = "public-trial-key"
+            keyAlias = "trial"
+            keyPassword = "public-trial-key"
+        }
+    }
     buildTypes {
         // Left unsigned here. The workflow signs it, so Gradle and its plugins never see the key.
         release { isMinifyEnabled = false }
-        // For trying the app before the permanent key exists: another app id, signed with a throwaway key
+        // Used until a private key is set: another app id, signed with the key in this repository
         create("trial") {
             initWith(getByName("release"))
             applicationIdSuffix = ".trial"
             versionNameSuffix = "-trial"
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("trial")
             matchingFallbacks += "release"
         }
     }

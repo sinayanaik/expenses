@@ -16,6 +16,7 @@ APP = "io.github.sinayanaik.expenses.trial"
 MAIN = f"{APP}/io.github.sinayanaik.expenses.MainActivity"
 HERE = Path(__file__).parent
 SHOTS = HERE / "build" / "phone-test"
+APK = str(HERE / "app/build/outputs/apk/trial/app-trial.apk")
 BANK = "57575"                                   # the emulator only takes digits as a sender, and banks do use short codes
 
 
@@ -192,7 +193,7 @@ adb("wait-for-device")
 shell("settings put global hide_error_dialogs 1")
 shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME")
 wait("the emulator's home screen is ready", lambda: find("Chrome"), seconds=120)
-adb("install", "-r", str(HERE / "app/build/outputs/apk/trial/app-trial.apk"))
+adb("install", "-r", APK)
 adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
 
 result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
@@ -335,7 +336,7 @@ def share():
 
 @scenario
 def by_hand():
-    """An entry typed in by hand, then changed and deleted, and everything still there after the app was stopped"""
+    """An entry typed in by hand, then changed and deleted, and everything still there after the app was stopped and installed again on top"""
     open_app()
     tap("+ Add manually")
     tap("Amount")
@@ -346,6 +347,7 @@ def by_hand():
     tap("Save")
     see("₹20.50 at Zepto")
     shell(f"am force-stop {APP}")
+    adb("install", "-r", APK)                        # as an update does
     open_app()
     see("₹20.50 at Zepto")
     see("₹75.00 at CHAI POINT")

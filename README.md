@@ -120,11 +120,20 @@ the tests pass, including one that sends real SMS to an emulated phone.
 4. If Play Protect blocks the install (it can do this in India for apps that read SMS), install from a computer instead:
    `adb install expenses.apk`.
 
-### Signing key (once)
+### Updates
 
-Android installs an update only when it is signed with the same key. Until you set yours, GitHub builds
-*Expenses (trial)*, a separate app with a new throwaway key each time. An old trial must be uninstalled first, which
-**deletes what you saved in it** and locks SMS access again. So set the key before you save real entries.
+Download the newest version and open it: it installs over the old one, and your entries and SMS access stay. Versions up to
+0.1.16 had a different key each time, so uninstall those first.
+
+Android installs an update only when it is signed with the same key as the app it replaces. That key is in this public
+repository ([`trial-key.p12`](android/app/trial-key.p12)), so nothing has to be set up. The price: anyone could sign a fake
+update with it. **Install the app only from this repository.**
+
+### Your own private key (optional)
+
+With a key only you have, nobody else can make an update your phone accepts, and you can register the app with Google. The
+app is then called *Expenses* instead of *Expenses (trial)*. To Android that is another app: it starts empty and needs SMS
+access again.
 
 1. Make the key. On a computer with Java, run `bash android/make-key.sh`. On a phone, open
    [Google Cloud Shell](https://shell.cloud.google.com) in the browser and run:
@@ -132,19 +141,19 @@ Android installs an update only when it is signed with the same key. Until you s
    ```sh
    curl -sSLO https://raw.githubusercontent.com/sinayanaik/expenses/main/android/make-key.sh && bash make-key.sh
    ```
-2. It names two files. Show each with `cat` (for example `cat expenses-key/ANDROID_KEYSTORE_PASSWORD.txt`), copy the text, and
-   add it as a secret with the name of the file, without `.txt`, under
+2. It names two files. Add the text of each as a secret with the name of the file, without `.txt`, under
    [**Settings → Secrets and variables → Actions**](https://github.com/sinayanaik/expenses/settings/secrets/actions).
-   The next build of `main` is then *Expenses*, the real app.
+   With the [GitHub CLI](https://cli.github.com) there is nothing to copy: `gh auth login`, then for both names
+   `gh secret set ANDROID_KEYSTORE_BASE64 -R sinayanaik/expenses < expenses-key/ANDROID_KEYSTORE_BASE64.txt`.
 3. Keep a private copy of the folder it made. If the key is lost, the app can never be updated again.
 
-Pull requests from other people's forks are tested, but never get the key and never publish anything.
+Pull requests from other people's forks are tested, but never get your private key and never publish anything.
 
-### Register with Google (once)
+### Register with Google (later)
 
 Google is making Android refuse apps whose developer it does not know, country by country from January 2027. A free
 [limited distribution account](https://developer.android.com/developer-verification/guides/limited-distribution)
-covers up to 50 of your own devices and needs no government ID. Set the signing key first.
+covers up to 50 of your own devices and needs no government ID. Set your own private key first.
 
 1. Sign up at the [Android Developer Console](https://developer.android.com/developer-verification/guides/android-developer-console)
    with a Google account that has 2-Step Verification, and choose *limited distribution*.
