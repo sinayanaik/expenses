@@ -21,7 +21,7 @@ class ReviewActions : BroadcastReceiver() {
         inBackground {
             val notifier = ReviewNotifier(context)
             when (val result = context.ledger.saveAsShown(waiting, categoryId)) {
-                is SaveResult.Saved -> notifier.showSaved(waiting, result.row, context.ledger.known())
+                is SaveResult.Saved -> notifier.showSaved(waiting, result.row, context.ledger.known(), context.ledger.budgetOf(result.row))
                 is SaveResult.NeedsCheck -> context.ledger.review(waiting)?.let { notifier.show(it) }          // now with the duplicate warning
                 SaveResult.AlreadyDone -> notifier.cancel(waiting)
             }

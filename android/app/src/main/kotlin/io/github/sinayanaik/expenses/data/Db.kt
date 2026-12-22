@@ -16,6 +16,7 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.Upsert
+import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 
 // The same tables and columns as js/db.js, so that sync can send them as they are.
@@ -28,11 +29,24 @@ data class Sync(
     @ColumnInfo(name = "_v") val version: Long = 0,                              // counts edits
     val seed: Boolean = false,                                                   // starter row nobody has edited
     @ColumnInfo(name = "stable_key") val stableKey: String? = null,              // what a stableId() was made from
-)
+) {
+    companion object {
+        /** Marks a row as edited: it has to be sent, and is no longer a starter row. */
+        fun edited(before: Sync?, stableKey: String? = null) =
+            Sync(before?.updatedAt, dirty = true, version = (before?.version ?: 0) + 1, seed = false, stableKey = stableKey ?: before?.stableKey)
+    }
+}
+
+/** A row that is synced. Never removed: a delete sets [deletedAt], so that the other devices hear of it. */
+interface Row {
+    val id: String
+    val deletedAt: String?
+    val sync: Sync
+}
 
 @Entity(tableName = "payment_methods", indices = [Index("dirty")])
 data class MethodRow(
-    @PrimaryKey val id: String,
+    @PrimaryKey override val id: String,
     val name: String,
     val type: String,
     val bank: String? = null,
@@ -40,38 +54,38 @@ data class MethodRow(
     val keywords: List<String> = emptyList(),
     @ColumnInfo(name = "is_default") val isDefault: Boolean = false,
     val archived: Boolean = false,
-    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
-    @Embedded val sync: Sync = Sync(),
-)
+    @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
+    @Embedded override val sync: Sync = Sync(),
+) : Row
 
 @Entity(tableName = "categories", indices = [Index("dirty")])
 data class CategoryRow(
-    @PrimaryKey val id: String,
+    @PrimaryKey override val id: String,
     val name: String,
     val kind: String = "expense",
     val icon: String? = null,
     val color: String? = null,
     @ColumnInfo(name = "parent_id") val parentId: String? = null,
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
-    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
-    @Embedded val sync: Sync = Sync(),
-)
+    @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
+    @Embedded override val sync: Sync = Sync(),
+) : Row
 
 @Entity(tableName = "merchant_rules", indices = [Index("merchant_key"), Index("dirty")])
 data class RuleRow(
-    @PrimaryKey val id: String,
+    @PrimaryKey override val id: String,
     @ColumnInfo(name = "merchant_key") val merchantKey: String,
     @ColumnInfo(name = "category_id") val categoryId: String? = null,
     @ColumnInfo(name = "payment_method_id") val paymentMethodId: String? = null,
     val hits: Int = 1,
-    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
-    @Embedded val sync: Sync = Sync(),
-)
+    @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
+    @Embedded override val sync: Sync = Sync(),
+) : Row
 
 @Entity(tableName = "transactions",
     indices = [Index("occurred_on"), Index("fingerprint"), Index("category_id"), Index("payment_method_id"), Index("created_at"), Index("dirty")])
 data class TransactionRow(
-    @PrimaryKey val id: String,
+    @PrimaryKey override val id: String,
     @ColumnInfo(name = "amount_paise") val amountPaise: Long,
     val direction: String,
     @ColumnInfo(name = "occurred_on") val occurredOn: String,
@@ -86,9 +100,9 @@ data class TransactionRow(
     @ColumnInfo(name = "ref_no") val refNo: String? = null,
     val fingerprint: String? = null,
     @ColumnInfo(name = "created_at") val createdAt: String,
-    @ColumnInfo(name = "deleted_at") val deletedAt: String? = null,
-    @Embedded val sync: Sync = Sync(),
-)
+    @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
+    @Embedded override val sync: Sync = Sync(),
+) : Row
 
 /** Settings and sync positions, as in js/db.js. */
 @Entity(tableName = "meta")
@@ -132,6 +146,26 @@ interface LedgerDao {
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL AND (fingerprint = :fingerprint OR substr(fingerprint, 1, length(:fingerprint) + 1) = :fingerprint || '#')")
     suspend fun savedFrom(fingerprint: String): List<TransactionRow>
     @Query("SELECT COUNT(*) FROM categories") suspend fun categoryCount(): Int                // deleted ones too
+    @Query("SELECT COUNT(*) FROM transactions WHERE category_id = :id AND deleted_at IS NULL") suspend fun entriesInCategory(id: String): Int
+
+    // Deleted ones too
+    @Query("SELECT * FROM payment_methods") suspend fun everyMethod(): List<MethodRow>
+    @Query("SELECT * FROM categories") suspend fun everyCategory(): List<CategoryRow>
+    @Query("SELECT * FROM merchant_rules") suspend fun everyRule(): List<RuleRow>
+    @Query("SELECT * FROM transactions") suspend fun everyTransaction(): List<TransactionRow>
+
+    @Query("SELECT * FROM payment_methods WHERE dirty") suspend fun methodsToSend(): List<MethodRow>
+    @Query("SELECT * FROM categories WHERE dirty") suspend fun categoriesToSend(): List<CategoryRow>
+    @Query("SELECT * FROM merchant_rules WHERE dirty") suspend fun rulesToSend(): List<RuleRow>
+    @Query("SELECT * FROM transactions WHERE dirty") suspend fun transactionsToSend(): List<TransactionRow>
+    @Query("SELECT (SELECT COUNT(*) FROM payment_methods WHERE dirty) + (SELECT COUNT(*) FROM categories WHERE dirty) + (SELECT COUNT(*) FROM merchant_rules WHERE dirty) + (SELECT COUNT(*) FROM transactions WHERE dirty)")
+    fun toSend(): Flow<Int>
+
+    // Only for a row that gets another id. To delete one, set deleted_at.
+    @Query("DELETE FROM payment_methods WHERE id = :id") suspend fun dropMethod(id: String)
+    @Query("DELETE FROM categories WHERE id = :id") suspend fun dropCategory(id: String)
+    @Query("DELETE FROM merchant_rules WHERE id = :id") suspend fun dropRule(id: String)
+    @Query("DELETE FROM transactions WHERE id = :id") suspend fun dropTransaction(id: String)
 
     @Upsert suspend fun put(row: MethodRow)
     @Upsert suspend fun put(row: CategoryRow)
@@ -139,6 +173,8 @@ interface LedgerDao {
     @Upsert suspend fun put(row: TransactionRow)
 
     @Query("SELECT value FROM meta WHERE `key` = :key") suspend fun meta(key: String): String?
+    @Query("SELECT * FROM meta WHERE substr(`key`, 1, length(:prefix)) = :prefix") suspend fun metaStarting(prefix: String): List<MetaRow>
+    @Query("DELETE FROM meta WHERE `key` = :key") suspend fun dropMeta(key: String)
     @Upsert suspend fun put(row: MetaRow)
 
     @Insert suspend fun add(sms: PendingSms): Long

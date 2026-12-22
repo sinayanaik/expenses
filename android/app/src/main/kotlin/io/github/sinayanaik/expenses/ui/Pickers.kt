@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -40,7 +41,7 @@ import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.collapseSpaces
 import io.github.sinayanaik.expenses.core.rankCategories
 
-private val METHOD_TYPES = listOf("credit_card" to "Credit card", "debit_card" to "Debit card", "bank_account" to "Bank account",
+val METHOD_TYPES = listOf("credit_card" to "Credit card", "debit_card" to "Debit card", "bank_account" to "Bank account",
     "upi" to "UPI", "wallet" to "Wallet", "cash" to "Cash")
 
 @Composable
@@ -118,7 +119,7 @@ private fun AddOption(query: String, onAdd: (String) -> Unit) = Option("+ Add â€
 
 /** Adds ([method] is null) or changes a payment method. */
 @Composable
-fun ColumnScope.MethodForm(method: Method?, onSave: (Method) -> Unit, onBack: () -> Unit) {
+fun ColumnScope.MethodForm(method: Method?, onSave: (Method) -> Unit, onBack: () -> Unit, onDelete: (() -> Unit)? = null) {
     var name by rememberSaveable { mutableStateOf(method?.name.orEmpty()) }
     var type by rememberSaveable { mutableStateOf(method?.type ?: "credit_card") }
     var bank by rememberSaveable { mutableStateOf(method?.bank.orEmpty()) }
@@ -143,7 +144,10 @@ fun ColumnScope.MethodForm(method: Method?, onSave: (Method) -> Unit, onBack: ()
         Toggle("Use for manual entries", isDefault) { isDefault = it }
         Toggle("Archived (hidden from this list)", archived) { archived = it }
     }
-    Button({
-        onSave(Method(method?.id, name, type, bank, last4, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, isDefault, archived))
-    }, Modifier.align(Alignment.End).padding(horizontal = 20.dp, vertical = 8.dp), enabled = name.isNotBlank() && last4.length !in 1..3) { Text("Save") }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onDelete != null) TextButton(onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+        Spacer(Modifier.weight(1f))
+        Button({ onSave(Method(method?.id, name, type, bank, last4, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, isDefault, archived)) },
+            enabled = name.isNotBlank() && last4.length !in 1..3) { Text("Save") }
+    }
 }

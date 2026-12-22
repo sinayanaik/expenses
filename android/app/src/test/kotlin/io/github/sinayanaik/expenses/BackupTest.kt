@@ -1,0 +1,133 @@
+package io.github.sinayanaik.expenses
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.sinayanaik.expenses.core.EVERYTHING
+import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.stableId
+import io.github.sinayanaik.expenses.data.Backup
+import io.github.sinayanaik.expenses.data.Db
+import io.github.sinayanaik.expenses.data.FoundSms
+import io.github.sinayanaik.expenses.data.Imported
+import io.github.sinayanaik.expenses.data.Ledger
+import io.github.sinayanaik.expenses.data.NotABackup
+import io.github.sinayanaik.expenses.data.SaveResult
+import io.github.sinayanaik.expenses.data.Target
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.LocalDate
+
+private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class BackupTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val clock = Instant.parse("2026-10-26T10:00:00Z")
+    private val phones = mutableListOf<Phone>()
+
+    private inner class Phone {
+        val db = Db.inMemory(context)
+        val ledger = Ledger(db) { clock }
+        val backup = Backup(db) { clock }
+        init { phones += this }
+        suspend fun id(category: String) = ledger.known().categories.first { it.name == category }.id
+        suspend fun byHand(merchant: String, rupees: String, category: String? = null, method: String? = null, notes: String = "", tags: List<String> = emptyList()) =
+            (ledger.save(Target.Manual, EntryForm(amount = rupees, date = LocalDate.of(2026, 10, 25), merchant = merchant, categoryId = category?.let { id(it) }, methodId = method, notes = notes, tags = tags)) as SaveResult.Saved).row
+        suspend fun shown() = ledger.known().let { k -> ledger.entries().rows.map { listOf(it.merchant, it.amountPaise, k.category(it.categoryId)?.name, k.methodName(it.paymentMethodId), it.notes, it.tags) } }
+    }
+
+    @After fun close() = phones.forEach { it.db.close() }
+    private fun test(block: suspend () -> Unit) = runBlocking { block() }
+
+    private suspend fun full() = Phone().apply {
+        ledger.saveAsShown(ledger.addWaiting(ZEPTO).id, id("Groceries"))
+        val axis = ledger.saveMethod(Method(null, "Axis Debit", "debit_card", "Axis", "3344", listOf("axis"), isDefault = true))
+        ledger.saveCategory(null, "Pets", "expense")
+        ledger.saveCategory(id("Rent"), "House", "expense")
+        byHand("Vet", "500.50", "Pets", axis, "a \"check-up\",\nyearly", listOf("cat"))
+        ledger.setBudget(EVERYTHING, 10_000_00); ledger.setBudget(id("Pets"), 600_00)
+    }
+
+    @Test fun aNewPhoneGetsEverythingBack() = test {
+        val old = full(); val new = Phone()
+        assertEquals(Imported(new = 2, changed = 0, here = 0, unreadable = 0), new.backup.import(old.backup.export()))
+        assertEquals(old.shown(), new.shown())
+        val known = new.ledger.known()
+        assertEquals(old.ledger.known().categories.map { it.name }, known.categories.map { it.name })
+        assertEquals("one default", listOf("Axis Debit"), known.methods.filter { it.isDefault }.map { it.name })
+        assertEquals(old.ledger.lists().budgets, new.ledger.lists().budgets)
+        assertEquals("learned too", "Pets", new.ledger.lists().rules.first { it.merchantKey == "vet" }.let { known.category(it.categoryId)?.name })
+        assertEquals("the SMS is known, so a scan does not bring it up again", 0, new.ledger.addFound(listOf(FoundSms(ZEPTO, clock))).new)
+        assertEquals("a second time adds nothing", Imported(0, 0, 2, 0), new.backup.import(old.backup.export()))
+        assertEquals(old.shown(), new.shown())
+    }
+
+    @Test fun addsToWhatIsHereAlready() = test {
+        val old = full(); val file = old.backup.export()
+        val here = Phone()
+        here.ledger.saveAsShown(here.ledger.addWaiting(ZEPTO).id, here.id("Groceries"))
+        here.byHand("Tea", "20")
+        here.ledger.saveCategory(null, "pets", "expense")
+        here.ledger.setBudget(EVERYTHING, 1_00)
+        assertEquals("the same SMS is one entry", Imported(1, 0, 1, 0), here.backup.import(file))
+        assertEquals(setOf("ZEPTO", "Tea", "Vet"), here.shown().map { it[0] }.toSet())
+        assertEquals("one category for pets", 1, here.ledger.known().categories.count { it.name.equals("pets", ignoreCase = true) })
+        assertEquals("pets", here.shown().first { it[0] == "Vet" }[2])
+        assertEquals("a budget set here stays", 1_00L, here.ledger.lists().budgets[EVERYTHING])
+    }
+
+    /** As exportJson() in js/ui/settings.js writes it, on a signed-in browser. */
+    @Test fun readsAFileFromTheWebApp() = test {
+        val user = "00000000-0000-4000-8000-000000000001"
+        fun mine(key: String) = stableId(user + key)
+        val file = """{"app":"expense-pwa","version":1,"exported_at":"2026-10-26T10:00:00.000Z","tables":{
+            "payment_methods":[{"id":"${mine(":pm:sbi-cc-1046")}","name":"SBI Credit Card","type":"credit_card","bank":"SBI","last4":"1046","keywords":[],"is_default":true,"archived":false,"deleted_at":null,"updated_at":"2026-10-20T10:00:00.1+00:00"}],
+            "categories":[{"id":"${mine(":cat:Groceries")}","name":"Kirana","kind":"expense","sort_order":0,"deleted_at":null},{"id":"${mine(":cat:Fuel")}","name":"Fuel","kind":"expense","sort_order":4,"deleted_at":"2026-10-20T10:00:00Z"}],
+            "merchant_rules":[{"id":"${mine(":rule:zepto")}","merchant_key":"zepto","category_id":"${mine(":cat:Groceries")}","hits":3}],
+            "transactions":[
+              {"id":"${mine(":tx:2026-10-26|1002.00|1046|zepto")}","amount":1002,"direction":"debit","occurred_on":"2026-10-26","occurred_time":null,"merchant":"ZEPTO","merchant_key":"zepto","category_id":"${mine(":cat:Groceries")}","payment_method_id":"${mine(":pm:sbi-cc-1046")}","notes":null,"tags":["home"],"source":"sms","raw_sms":null,"ref_no":null,"fingerprint":"2026-10-26|1002.00|1046|zepto","created_at":"2026-10-26T10:00:00.000Z","deleted_at":null},
+              {"id":"8e7e4c4e-0000-4000-8000-000000000000","amount":0.1,"direction":"credit","occurred_on":"2026-10-25","merchant":"Interest"},
+              {"id":"8e7e4c4e-0000-4000-8000-000000000001","amount":5,"direction":"debit","occurred_on":"yesterday"},
+              {"id":"8e7e4c4e-0000-4000-8000-000000000002","amount":7,"direction":"debit","occurred_on":"2026-10-25","deleted_at":"2026-10-25T10:00:00Z"}]}}"""
+        val phone = Phone()
+        assertEquals(Imported(new = 2, changed = 0, here = 0, unreadable = 1), phone.backup.import(file))
+        assertEquals(listOf(listOf("ZEPTO", 1002_00L, "Kirana", "SBI Credit Card"), listOf("Interest", 10L, null, null)), phone.shown().map { it.take(4) })
+        assertEquals("keeps the account's id, so that it is the same one after signing in", mine(":cat:Groceries"), phone.id("Kirana"))
+        assertEquals("one starter card", 1, phone.ledger.known().methods.size)
+        assertTrue("nothing here is deleted by a file", phone.ledger.known().categories.any { it.name == "Fuel" })
+    }
+
+    @Test fun theWebAppCanReadOurs() = test {
+        val file = JSONObject(full().backup.export())
+        assertEquals("expense-pwa", file.getString("app"))
+        val tables = file.getJSONObject("tables")
+        assertEquals(setOf("payment_methods", "categories", "merchant_rules", "transactions"), tables.keys().asSequence().toSet())
+        val vet = tables.getJSONArray("transactions").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("merchant") == "Vet" }
+        assertEquals(500.5, vet.getDouble("amount"), 0.0)
+        assertEquals("""["cat"]""", vet.getJSONArray("tags").toString())
+        assertTrue("empty is null, not missing", vet.has("raw_sms") && vet.isNull("raw_sms"))
+    }
+
+    @Test fun writesASpreadsheet() = test {
+        val lines = full().backup.csv().removePrefix("\uFEFF")
+        assertEquals("date,direction,amount,merchant,category,payment_method,notes,tags,source,ref_no", lines.lineSequence().first().trim())
+        assertTrue(lines, "\"a \"\"check-up\"\",\nyearly\"" in lines && "ZEPTO" in lines)
+    }
+
+    @Test fun refusesOtherFiles() = test {
+        val phone = full()
+        for (text in listOf("", "date,amount", "[]", "{}", """{"tables":[]}""")) assertThrows(text, NotABackup::class.java) { runBlocking { phone.backup.import(text) } }
+        assertEquals(2, phone.shown().size)
+    }
+}

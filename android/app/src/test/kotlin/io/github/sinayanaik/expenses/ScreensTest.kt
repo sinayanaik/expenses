@@ -1,8 +1,8 @@
 package io.github.sinayanaik.expenses
 
 import android.Manifest
-import android.app.Application
 import android.app.NotificationManager
+import android.app.job.JobScheduler
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentProvider
@@ -18,20 +18,28 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnySibling
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -55,6 +63,7 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowToast
 import java.io.File
 import java.time.Duration
 import java.time.Instant
@@ -86,7 +95,7 @@ class Inbox : ContentProvider() {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ScreensTest {
     @get:Rule val ui = createEmptyComposeRule()
-    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val app = ApplicationProvider.getApplicationContext<App>()
 
     @Before fun allowEverything() = shadowOf(app).grantPermissions(Manifest.permission.RECEIVE_SMS, Manifest.permission.READ_SMS, "android.permission.POST_NOTIFICATIONS")
 
@@ -142,7 +151,7 @@ class ScreensTest {
             see("Search or add")
             ui.onNode(hasText("Search or add")).performTextInput("chai & snacks")
             see("+ Add “chai & snacks”")
-            ui.onNode(hasText("chai & snacks") and androidx.compose.ui.test.hasSetTextAction()).performImeAction()
+            ui.onNode(hasText("chai & snacks") and hasSetTextAction()).performImeAction()
             see("Check this payment")
             tap("Save")
             until("no change") { entries().isNotEmpty() }
@@ -377,6 +386,224 @@ class ScreensTest {
             until("opens it") { shadowOf(app).nextStartedActivity?.dataString?.startsWith("expenses:saved/") == true }
             ui.onNodeWithText("ravi").performTextReplacement("nobody"); see("Nothing found.")
         }
+    }
+
+    // ---- Stats, filters and settings -----------------------------------------------------------
+
+    private fun has(text: String) = ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+    /** A tab at the bottom, which may have the name of something on the screen above it. */
+    private fun tab(name: String) { ui.onNode(hasText(name) and isSelectable()).performClick(); ui.waitForIdle() }
+    /** In a list, what is further down does not exist until you get there. */
+    private fun scrollTo(text: String) { ui.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true)); ui.waitForIdle() }
+    private fun main(block: (ActivityScenario<MainActivity>) -> Unit) = ActivityScenario.launch(MainActivity::class.java).use { see("Recently saved"); block(it) }
+    private fun back(at: ActivityScenario<MainActivity>) = at.onActivity { it.onBackPressedDispatcher.onBackPressed() }.also { ui.waitForIdle() }
+
+    /** Half a year of a normal life, the last day being today. */
+    private fun someMonths() = runBlocking {
+        val today = LocalDate.now()
+        val k = app.ledger.known()
+        fun id(name: String) = k.categories.first { it.name == name }.id
+        val upi = app.ledger.methodNamed("HDFC UPI")
+        suspend fun add(rupees: Int, date: LocalDate, merchant: String, category: String, method: String? = k.methods.first().id, direction: String = "debit", tags: List<String> = emptyList()) =
+            app.ledger.save(Target.Manual, EntryForm(amount = "$rupees", date = date, merchant = merchant, categoryId = id(category), methodId = method, direction = direction, tags = tags), evenIfDuplicate = true)
+        val first = today.withDayOfMonth(1)
+        for (ago in 0L..6L) {
+            val month = first.minusMonths(ago)
+            add(18000, month, "Mr Rao", "Rent", upi)
+            add(649, month, "Netflix", "Entertainment")
+            add(1200 + 310 * ago.toInt(), month, "Zepto", "Groceries", tags = listOf("home"))
+            add(450 * (1 + ago.toInt() % 3), month, "Swiggy", "Food & dining", upi)
+            add(82000, month, "Acme Ltd", "Salary", upi, "credit")
+        }
+        add(900, first, "Metro card", "Transport"); add(1500, first, "Apollo", "Health"); add(20000, first, "Savings", "Transfers", upi)
+        app.ledger.setBudget("all", 25_000_00); app.ledger.setBudget(id("Food & dining"), 500_00); app.ledger.setBudget(id("Groceries"), 1_000_00)
+    }
+
+    @Test fun statsShowWhereTheMoneyWent() {
+        someMonths()
+        main {
+            see("₹22,699.00"); see("₹200.00 over"); see("₹50.00 left")  // the month and its budgets, on Home
+            picture("home-budgets")
+            tab("Stats")
+            see("₹82,000.00")
+            see("Last six months")
+            picture("stats")
+            scrollTo("Spend by category"); see("Rent"); see("79%")
+            picture("stats-categories")
+            scrollTo("Every month"); see("Netflix"); see("7 months in a row")
+            picture("stats-regular")
+
+            scrollTo("Zepto"); ui.onNode(hasText("Zepto") and hasClickAction()).performClick()
+            see("All entries"); see("1 entry"); see("Spent ₹1,200.00")
+            picture("entries-from-stats")
+            back(it)
+            see("Last six months")
+            scrollTo("Last six months")
+            ui.onNodeWithContentDescription("${LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("MMMM yyyy"))}: ₹21,059.00").performClick()
+            see("₹21,059.00")
+            tap("Year"); see("Spent each month")
+            picture("stats-year")
+            tap("Month")
+        }
+    }
+
+    @Test fun statsWithNothingInThem() = main {
+        tab("Stats")
+        see("Nothing spent in this time."); see("Set a budget")
+        picture("stats-empty")
+        scrollTo("Set a budget"); tap("Set a budget")
+        see("Everything"); tap("Everything")
+        see("Everything in a month")
+        ui.onNode(hasSetTextAction()).performTextInput("20000"); tap("Save")
+        see("₹20,000.00")
+        picture("budgets")
+        back(it); see("₹20,000.00 left")
+    }
+
+    @Test fun filtersAndLongPress() {
+        someMonths()
+        main {
+            tab("Entries")
+            see("8 entries")
+            tap("Credit"); see("1 entry"); see("Received ₹82,000.00")
+            tap("Debit"); see("7 entries")
+            ui.onNode(hasText("Category") and hasClickAction()).performScrollTo().performClick()
+            see("All categories")
+            picture("filter-menu")
+            ui.onNodeWithText("Entertainment").performClick()
+            see("1 entry"); see("Spent ₹649.00")
+            tap("Clear"); see("8 entries")
+            ui.onNode(hasText("Payment method") and hasClickAction()).performScrollTo().performClick()
+            see("No payment method"); ui.onAllNodesWithText("HDFC UPI").onLast().performClick()
+            see("4 entries")
+            tab("Entries"); see("8 entries")
+            ui.onNodeWithText("Search all months").performTextInput("649"); see("7 entries")
+            ui.onNodeWithText("649").performTextReplacement("Apollo"); see("1 entry")
+            ui.onNode(hasText("Apollo") and hasClickAction() and !hasSetTextAction()).performTouchInput { longClick() }
+            see("Delete ₹1,500.00 at Apollo?"); tap("Delete")
+            see("Nothing found.")
+        }
+        assertTrue(everything().none { it.merchant == "Apollo" })
+    }
+
+    @Test fun manageTheLists() {
+        someMonths()
+        main {
+            tab("Settings")
+            see("Off. Entries are only on this phone")
+            picture("settings")
+            tap("Categories"); see("Transfer category")
+            tap("Entertainment"); see("Edit category")
+            ui.onNode(hasSetTextAction()).performTextReplacement("groceries"); see("There is one with this name")
+            ui.onNode(hasSetTextAction()).performTextReplacement("Fun"); tap("Save"); see("Fun")
+            picture("categories-page")
+            tap("Rent"); see("Edit category"); tap("Delete"); see("Delete Rent? 7 entries will have no category."); ui.onAllNodesWithText("Delete").onLast().performClick()
+            until("still there") { !has("Rent") }
+            back(it); see("Learned rules"); tap("Learned rules"); see("mr rao"); see("Deleted category")
+            picture("rules")
+            tap("netflix"); see("Fun"); tap("Groceries"); see("Learned rules")
+            until("no change") { runBlocking { app.ledger.lists() }.let { l -> l.known.category(l.rules.first { it.merchantKey == "netflix" }.categoryId)?.name } == "Groceries" }
+            back(it); see("Payment methods"); tap("Payment methods")
+            see("Credit card · SBI · ••1046 · default")
+            tap("HDFC UPI"); see("Delete"); tap("Delete"); see("Delete HDFC UPI?"); ui.onAllNodesWithText("Delete").onLast().performClick()
+            until("still there") { !has("HDFC UPI") }
+            tap("+ Add payment method"); see("New payment method")
+            ui.onNodeWithText("Name").performTextInput("Wallet"); tap("Save"); see("Wallet")
+        }
+        val known = runBlocking { app.ledger.known() }
+        assertEquals(listOf(true, false), listOf("Fun", "Rent").map { name -> known.categories.any { it.name == name } })
+        assertEquals(setOf("SBI Credit Card", "Wallet"), known.methods.map { it.name }.toSet())
+    }
+
+    @Test fun preferencesAndTester() = main {
+        tab("Settings")
+        see("Keep the original SMS"); ui.onNode(isToggleable()).performScrollTo().performClick()
+        until("no change") { !runBlocking { app.ledger.lists() }.keepSms }
+        scrollTo("Test an SMS"); tap("Test an SMS")
+        see("Nothing is saved.")
+        ui.onNode(hasSetTextAction()).performTextInput(ZEPTO)
+        see("Asks you about it"); see("₹1,002.00"); see("Groceries (built-in)"); see("2026-10-26|1002.00|1046|zepto")
+        picture("tester")
+        ui.onNode(hasSetTextAction()).performTextReplacement("123456 is your OTP for txn of Rs.500.00")
+        see("Ignored: ")
+    }
+
+    @Test fun backUpAndRestore() {
+        val to = File(app.cacheDir, "backup.json")
+        fun choose(at: ActivityScenario<MainActivity>, button: String, action: String) {
+            shadowOf(app).run { while (nextStartedActivity != null) Unit }
+            scrollTo(button); tap(button)
+            until("asks for a file") { shadowOf(app).peekNextStartedActivityForResult() != null }
+            val asked = shadowOf(app).nextStartedActivityForResult
+            assertEquals(action, asked.intent.action)
+            at.onActivity { shadowOf(it).receiveResult(asked.intent, android.app.Activity.RESULT_OK, Intent().setData(Uri.fromFile(to))) }
+        }
+        fun says(text: String) = until("does not say \"$text\" but \"${ShadowToast.getTextOfLatestToast()}\"") { ShadowToast.getTextOfLatestToast() == text }
+        someMonths()
+        val before = everything().size
+        main {
+            tab("Settings")
+            choose(it, "Back up", Intent.ACTION_CREATE_DOCUMENT); says("Backup saved")
+            runBlocking { everything().filter { it.merchant == "Zepto" }.forEach { app.ledger.delete(it.id) }; app.replica.forget() }
+            choose(it, "Restore", Intent.ACTION_OPEN_DOCUMENT); says("Added $before entries")
+            assertEquals(before, everything().size)
+            choose(it, "Restore", Intent.ACTION_OPEN_DOCUMENT); says("Added 0 entries, $before already here")
+            choose(it, "Export CSV", Intent.ACTION_CREATE_DOCUMENT); says("CSV saved")
+            assertEquals(before + 1, to.readLines().size)
+            choose(it, "Restore", Intent.ACTION_OPEN_DOCUMENT); says("This file is not a backup from this app")
+        }
+    }
+
+    @Test fun connectSignInAndSync() {
+        val server = FakeSupabase()
+        app.http = server
+        runBlocking { app.ledger.saveAsShown(waiting(ZEPTO).id, null) }
+        main {
+            tab("Settings"); tap("Sync with your other devices")
+            see("Connect to your project")
+            picture("connect")
+            ui.onNodeWithText("Project URL").performTextInput("$PROJECT/")
+            ui.onNodeWithText("Public key").performTextInput("sb_secret_oops")
+            tap("Connect"); see("secret")
+            assertTrue("it never leaves the phone", server.calls.isEmpty())
+            ui.onNodeWithText("Public key").performTextReplacement(PUBLIC_KEY)
+            server.offline = true
+            tap("Connect"); see("Could not reach $PROJECT."); tap("Go back")
+            server.offline = false
+            tap("Connect"); see("Sign in to sync")
+            ui.onNodeWithText("Email").performTextInput("me@example.com"); tap("Send code")
+            see("A code was sent to me@example.com.")
+            ui.onNodeWithText("Code").performTextInput("000000"); tap("Sign in"); see("Token has expired or is invalid")
+            ui.onNodeWithText("Code").performTextReplacement(server.code)
+            picture("sign-in")
+            tap("Sign in")
+            see("Signed in as me@example.com"); see("Up to date"); see("0 changes to send")
+            picture("synced")
+            assertEquals(listOf("ZEPTO"), server.live("transactions").map { it.getString("merchant") })
+            val jobs = app.getSystemService(JobScheduler::class.java)
+            jobs.cancelAll()
+            runBlocking { app.ledger.save(Target.Manual, EntryForm(amount = "20", date = LocalDate.now(), merchant = "Tea")) }
+            until("a change is not sent by itself") { jobs.allPendingJobs.size == 1 }
+            see("1 change to send")
+            tap("Sync now"); see("0 changes to send")
+            assertEquals(2, server.live("transactions").size)
+            runBlocking { app.ledger.save(Target.Manual, EntryForm(amount = "30", date = LocalDate.now(), merchant = "Bun")) }
+            see("1 change to send")
+            tap("Sign out"); see("This clears the entries on this phone"); see("1 change not synced yet will be lost.")
+            ui.onAllNodesWithText("Sign out").onLast().performClick()
+            see("Sign in to sync")
+        }
+        assertTrue(everything().isEmpty())
+        assertEquals("the account keeps them", 2, server.live("transactions").size)
+    }
+
+    @Test fun theBannerTellsAboutTheBudget() {
+        runBlocking { app.ledger.setBudget("all", 1000_00) }
+        val today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yy"))
+        receive(ZEPTO.replace("26/10/26", today))
+        press("Save")
+        until("no change") { everything().isNotEmpty() }
+        until("says nothing about it") { banner()?.extras?.getString("android.text") == "Groceries · SBI Credit Card · ₹2.00 over the month's budget" }
     }
 
     @Test fun pasteSeveralSms() {

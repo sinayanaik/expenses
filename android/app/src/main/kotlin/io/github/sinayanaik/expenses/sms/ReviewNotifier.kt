@@ -11,6 +11,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.ReviewActivity
+import io.github.sinayanaik.expenses.core.BudgetUse
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.quickCategories
@@ -18,6 +19,7 @@ import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.data.TransactionRow
 import io.github.sinayanaik.expenses.ui.asked
+import io.github.sinayanaik.expenses.ui.budgetNote
 import io.github.sinayanaik.expenses.ui.details
 import io.github.sinayanaik.expenses.ui.shortDate
 
@@ -55,9 +57,9 @@ class ReviewNotifier(private val context: Context) {
     }
 
     /** Takes the banner's place for a few seconds. Tap it to change what was saved. */
-    fun showSaved(id: Long, row: TransactionRow, known: Known) {
+    fun showSaved(id: Long, row: TransactionRow, known: Known, budget: BudgetUse? = null) {
         post(id, builder("Saved ${headline(row.amountPaise, row.direction, row.merchant)}", open(Target.Saved(row.id)))
-            .setContentText(details(row, known))
+            .setContentText(details(row, known) + budgetNote(budget))
             .setSilent(true)
             .setTimeoutAfter(SAVED_SHOWN_FOR)
             .build())

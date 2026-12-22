@@ -343,6 +343,69 @@ class LedgerTest {
         assertEquals(List(8) { 100L } + listOf(2800L, 1400L, 300L), ledger.entries().rows.map { it.amountPaise })
     }
 
+    // ---- Managing the lists, budgets ----------------------------------------------------------
+
+    private suspend fun spend(rupees: String, category: String?, day: Int = 20, merchant: String = "") =
+        saved(ledger.save(Target.Manual, EntryForm(amount = rupees, date = LocalDate.of(2026, 10, day), merchant = merchant, categoryId = category?.let { categoryId(it) })))
+
+    @Test fun aDeletedCategoryLeavesItsEntries() = test {
+        val rent = categoryId("Rent")
+        val row = spend("50", "Rent", merchant = "Mr Rao")
+        ledger.setBudget(rent, 100_00)
+        assertEquals(1, ledger.entriesInCategory(rent))
+        ledger.deleteCategory(rent)
+        assertEquals(listOf(row.id), ledger.entries().rows.map { it.id })
+        val lists = ledger.lists()
+        assertNull(lists.known.category(rent))
+        assertEquals("its budget goes too", emptyMap<String, Long>(), lists.budgets)
+        assertNull("the rule points nowhere", ledger.addWaiting(ZEPTO.replace("ZEPTO", "MR RAO")).draft.categoryId)
+        assertEquals("a second Rent is a new one", "Rent", ledger.category("rent", "expense").let { id -> ledger.saveCategory(id, "Rent", "expense"); ledger.known().category(id)?.name })
+    }
+
+    @Test fun aDeletedCardLeavesItsEntries() = test {
+        val row = saved(ledger.saveAsShown(add(ZEPTO), null))
+        ledger.deleteMethod(row.paymentMethodId!!)
+        assertEquals(1, ledger.entries().rows.size)
+        assertNull(ledger.known().methodName(row.paymentMethodId))
+        assertTrue("an SMS from it brings it back as new", ledger.addWaiting(ZEPTO.replace("1,002", "3")).draft.newMethod != null)
+    }
+
+    @Test fun changesAndForgetsWhatWasLearned() = test {
+        spend("50", "Food & dining", merchant = "Chai Point")
+        val rule = ledger.lists().rules.single()
+        ledger.changeRule(rule.id, categoryId("Entertainment"))
+        suspend fun guess() = ledger.addWaiting(CHAI).let { r -> r.draft.categorySource to r.known.category(r.draft.categoryId)?.name }
+        assertEquals("learned" to "Entertainment", guess())
+        ledger.deleteRule(rule.id)
+        assertEquals(emptyList<RuleRow>(), ledger.lists().rules)
+        assertNotEquals("learned", guess().first)
+        spend("50", "Food & dining", merchant = "Chai Point")
+        assertEquals("learned again, in the same row", listOf(rule.id), ledger.lists().rules.map { it.id })
+    }
+
+    @Test fun budgetsOfTheMonth() = test {
+        val food = categoryId("Food & dining")
+        ledger.setBudget(food, 100_00); ledger.setBudget("all", 1_000_00)
+        spend("79.99", "Food & dining")
+        spend("500", "Food & dining", day = 1).let { ledger.save(Target.Saved(it.id), EntryForm(amount = "500", date = LocalDate.of(2026, 9, 30), categoryId = food)) }
+        spend("300", "Transfers")
+        val row = spend("0.01", "Food & dining")
+        val month = ledger.home().month
+        assertEquals("transfers and other months do not count", 80_00L, month.spentPaise)
+        assertEquals(listOf("Everything" to 8, "Food & dining" to 80), month.budgets.map { it.label to it.percent })
+        assertEquals("the one that is closest to its end", "Food & dining", ledger.budgetOf(row)?.label)
+        ledger.setBudget(food, null)
+        assertEquals("Everything", ledger.budgetOf(row)?.label)
+        assertNull("money that came in", ledger.budgetOf(row.copy(direction = "credit")))
+    }
+
+    @Test fun keepsTheSmsOnlyIfYouWant() = test {
+        ledger.setKeepSms(false)
+        assertNull(saved(ledger.saveAsShown(add(ZEPTO), null)).rawSms)
+        ledger.setKeepSms(true)
+        assertEquals(CHAI, saved(ledger.saveAsShown(add(CHAI), null)).rawSms)
+    }
+
     @Test fun survivesClosingTheApp() = test {
         val name = "expenses.db"
         context.deleteDatabase(name)

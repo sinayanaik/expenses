@@ -27,6 +27,11 @@ private val Dark = darkColorScheme(
     tertiaryContainer = Color(0xFF3B2E0B), onTertiaryContainer = Color(0xFFF2CC60),
 )
 
+/** Money that came in. */
+@Composable fun creditColor() = if (isSystemInDarkTheme()) Color(0xFF3FB950) else Color(0xFF1A7F37)
+/** Nearly at the limit. For bars, always with words next to them. */
+@Composable fun warningColor() = if (isSystemInDarkTheme()) Color(0xFFD29922) else Color(0xFFBF8700)
+
 @Composable
 fun ExpensesTheme(content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)

@@ -14,6 +14,7 @@ import io.github.sinayanaik.expenses.data.Ledger
 import io.github.sinayanaik.expenses.data.SaveResult
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.data.TransactionRow
+import io.github.sinayanaik.expenses.ui.budgetNote
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -93,7 +94,7 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
         val form = form ?: return@once
         if (form.amountPaise == null) { amountMissing = true; return@once }
         when (val result = ledger.save(target, form, evenIfDuplicate = duplicate != null)) {
-            is SaveResult.Saved -> done = "Saved ₹${form.amount.trim()}${known.category(form.categoryId)?.let { " · ${it.name}" }.orEmpty()}"
+            is SaveResult.Saved -> done = "Saved ₹${form.amount.trim()}${known.category(form.categoryId)?.let { " · ${it.name}" }.orEmpty()}${budgetNote(ledger.budgetOf(result.row))}"
             is SaveResult.NeedsCheck -> duplicate = result.duplicate       // the button now says "Save anyway"
             SaveResult.AlreadyDone -> done = "Already saved or skipped"
         }
