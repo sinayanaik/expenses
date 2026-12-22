@@ -34,6 +34,16 @@ def shell(cmd):
     return adb("shell", cmd)
 
 
+def dumpsys(what):
+    """Android's report about itself. On a busy machine it sometimes breaks off halfway, so it gets another try."""
+    for _ in range(4):
+        r = subprocess.run(["adb", "shell", f"dumpsys {what}"], capture_output=True, timeout=180)
+        if r.returncode == 0:
+            return r.stdout.decode()
+        time.sleep(1)
+    sys.exit(f"dumpsys {what} failed {r.returncode}:\n{r.stdout.decode()[-2000:]}{r.stderr.decode()}")
+
+
 def screenshot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
@@ -48,7 +58,7 @@ def fail(what):
     screenshot(name)
     print("On screen:", *[repr(n.get("text")) for n in dump() if n.get("text")], sep="\n  ")
     print("Notifications:", notifications())
-    (SHOTS / f"{name}-notifications.txt").write_text(shell("dumpsys notification --noredact"))
+    (SHOTS / f"{name}-notifications.txt").write_text(dumpsys("notification --noredact"))
     (SHOTS / f"{name}-log.txt").write_text(adb("logcat", "-d"))
     raise Failed(what)
 
@@ -93,7 +103,7 @@ def wait(what, check, seconds=30):
 
 def notifications():
     """The app's notifications, title: text."""
-    records = re.split(r"\n(?=\s*NotificationRecord\()", shell("dumpsys notification --noredact").split("Notification List:")[-1])
+    records = re.split(r"\n(?=\s*NotificationRecord\()", dumpsys("notification --noredact").split("Notification List:")[-1])
     texts = lambda r: [m.group(1) for k in ("title", "text") for m in [re.search(rf"android\.{k}=String \((.*)\)", r)] if m]
     return [": ".join(texts(r)) for r in records if f"pkg={APP}" in r and texts(r)]
 
@@ -182,7 +192,7 @@ def sms(text, sender=BANK):
 
 
 def in_front(what):
-    return any(what in line for line in shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line)
+    return any(what in line for line in dumpsys("activity activities").splitlines() if "topResumedActivity" in line)
 
 
 def until(check, act, tries=5):
@@ -470,6 +480,7 @@ def scan():
     see("Spent ₹450.00")
     see("Food & dining · HDFC Credit Card ••4321")
     screenshot("16-entries")
+    shell("input keyevent KEYCODE_BACK")             # the keyboard, which covers the tabs
     check_app_is_healthy()
 
 

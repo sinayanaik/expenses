@@ -15,6 +15,7 @@ import android.net.Uri
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnySibling
@@ -105,11 +106,13 @@ class ScreensTest {
     private fun entries(): List<TransactionRow> = runBlocking { app.ledger.home().recent }
     private fun names(row: TransactionRow) = runBlocking { app.ledger.known() }.let { listOf(it.category(row.categoryId)?.name, it.methodName(row.paymentMethodId)) }
 
-    private fun tap(text: String) { ui.onNodeWithText(text).performClick(); ui.waitForIdle() }
-    private fun scrollAndTap(text: String) { ui.onNodeWithText(text).performScrollTo().performClick(); ui.waitForIdle() }
+    /** What a screen shows comes from the database, so it may not be there yet. */
+    private fun await(what: SemanticsMatcher) = ui.onNode(what).also { until("nothing that ${what.description}") { ui.onAllNodes(what).fetchSemanticsNodes().isNotEmpty() } }
+    private fun tap(text: String) { await(hasText(text)).performClick(); ui.waitForIdle() }
+    private fun scrollAndTap(text: String) { await(hasText(text)).performScrollTo().performClick(); ui.waitForIdle() }
     /** The database works on other threads and hands its answers to the main one, which only runs here when told to. */
     private fun until(what: String, check: () -> Boolean) {
-        val end = System.currentTimeMillis() + 5_000
+        val end = System.currentTimeMillis() + 20_000
         while (!check()) {
             if (System.currentTimeMillis() > end) throw AssertionError("$what. On screen: " + runCatching { ui.onAllNodes(hasText("", substring = true)).fetchSemanticsNodes().flatMap { n -> n.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text } } }.getOrElse { it.message })
             shadowOf(android.os.Looper.getMainLooper()).idle()
@@ -392,9 +395,14 @@ class ScreensTest {
 
     private fun has(text: String) = ui.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
     /** A tab at the bottom, which may have the name of something on the screen above it. */
-    private fun tab(name: String) { ui.onNode(hasText(name) and isSelectable()).performClick(); ui.waitForIdle() }
+    private fun tab(name: String) { await(hasText(name) and isSelectable()).performClick(); ui.waitForIdle() }
     /** In a list, what is further down does not exist until you get there. */
-    private fun scrollTo(text: String) { ui.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true)); ui.waitForIdle() }
+    private fun scrollTo(text: String) {
+        until("\"$text\" is not in the list") {
+            try { ui.onAllNodes(hasScrollToNodeAction()).onLast().performScrollToNode(hasText(text, substring = true)); true } catch (_: AssertionError) { false }
+        }
+        ui.waitForIdle()
+    }
     private fun main(block: (ActivityScenario<MainActivity>) -> Unit) = ActivityScenario.launch(MainActivity::class.java).use { see("Recently saved"); block(it) }
     private fun back(at: ActivityScenario<MainActivity>) = at.onActivity { it.onBackPressedDispatcher.onBackPressed() }.also { ui.waitForIdle() }
 
