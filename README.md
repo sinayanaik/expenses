@@ -75,7 +75,7 @@ time they open. The `'v1'` in the repo is only a placeholder.
 ## Android app
 
 The app in [`android/`](android) is a native Android app that sees bank SMS as they arrive and asks you to check them.
-It is being built in steps.
+It does everything the web app does, and more. Use it alone, or let both share one list of entries.
 
 - **When a payment SMS arrives**, a banner drops down a few seconds later, after the Messages app's own. If the category
   is known, tap **Save**. If the shop is new, tap one of your two most-used categories, or **Choose…**. It remembers your
@@ -93,13 +93,34 @@ It is being built in steps.
     about once. A refund with the same number is kept.
   - Without a number it cannot be sure, for example with two equal metro fares, or an entry you made by hand. It then
     says what the payment looks like and leaves it unticked: you decide.
-- **All entries** shows every month by day, with what you spent and received, and a search. Tap an entry to change or
-  delete it.
+- **Entries** shows every month by day, with what you spent and received. Filter by debit or credit, category and payment
+  method, or search all months for a shop, note, tag or amount. Tap an entry to change it, long-press to delete it.
+- **Stats** shows a month or a year: spent and received against the time before, a chart of the months, and spend by
+  category, payment method, merchant and tag. Tap a bar to see its entries. **Every month** lists payments that keep coming
+  back, such as rent and subscriptions, and when the next one is due.
+- **Budgets** for a month, in all or per category. Home and Stats show what is left. When a payment you save brings you to
+  80% or over, the banner says so.
+- **Settings** has the lists of payment methods, categories and learned rules, the export, the sync, and a page to test what
+  the app reads from an SMS.
 - **Other ways in:** *Paste SMS*, *+ Add manually*, or Messages → long-press an SMS → Share → *Expenses*.
 - **Private:** the text of an SMS that is not a payment is never stored, and skipping a payment erases its text.
 
-**Not there yet:** Stats, Settings, export, and sync with the web app. Until sync comes, entries are only on the phone, so
-do not uninstall the app.
+### Sync it with the web app
+
+[Set up Supabase](#set-up-sync-supabase) once. Then open **Settings → Sync with your other devices** on the phone, enter the
+same project URL and public key as in the web app, and sign in with the same email.
+
+- What is on the phone and what is in your account are brought together. The same SMS, card or category is not added twice.
+  Where both have the same entry, the one in your account stays as it is.
+- After that it syncs after each change and when you open the app, also after a time without a connection.
+- Signing out clears the phone. What was synced stays in your account.
+- Budgets and payments that wait under **To review** stay on the phone.
+
+### Back up
+
+Without sync, entries are only on the phone, and uninstalling the app deletes them. **Settings → Back up** writes them to a
+file, and **Restore** reads it again. It never deletes anything and adds nothing twice. The web app's **Export JSON** makes
+the same kind of file, so each app can read the other's. **Export CSV** makes a file for a spreadsheet.
 
 ### Download
 
@@ -187,6 +208,7 @@ cd android
 `android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them.
 After changing either parser, run `node tests/export-golden.mjs`, which writes the web app's answers for the
 Android tests to compare against. `android/app` holds the screens and the database, with the same tables as the web app.
+The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which refuses what `supabase/schema.sql` refuses.
 `android/phone_test.py` sends real SMS to an emulator and taps through the app.
 
 ## How it works

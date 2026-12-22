@@ -1,0 +1,315 @@
+package io.github.sinayanaik.expenses
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.sinayanaik.expenses.core.Connection
+import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
+import io.github.sinayanaik.expenses.core.stableId
+import io.github.sinayanaik.expenses.data.Backup
+import io.github.sinayanaik.expenses.data.Db
+import io.github.sinayanaik.expenses.data.FoundSms
+import io.github.sinayanaik.expenses.data.Ledger
+import io.github.sinayanaik.expenses.data.Replica
+import io.github.sinayanaik.expenses.data.SaveResult
+import io.github.sinayanaik.expenses.data.Target
+import io.github.sinayanaik.expenses.data.TransactionRow
+import io.github.sinayanaik.expenses.sync.Account
+import io.github.sinayanaik.expenses.sync.ServerError
+import io.github.sinayanaik.expenses.sync.SyncStatus
+import io.github.sinayanaik.expenses.sync.Syncer
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.LocalDate
+
+private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
+private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
+
+/** Phones and one pretend server between them. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class SyncTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val server = FakeSupabase()
+    private var clock = Instant.parse("2026-10-26T10:00:00Z")
+    private val phones = mutableListOf<Phone>()
+
+    private inner class Phone(name: String, private val to: FakeSupabase = server) {
+        val db = Db.inMemory(context)
+        val dao = db.dao()
+        val ledger = Ledger(db) { clock }
+        val replica = Replica(db)
+        val account = Account(context, name)
+        val syncer = Syncer(account, replica, to) { clock }
+        init { phones += this }
+
+        suspend fun signIn(): SyncStatus { syncer.connect(Connection(PROJECT, PUBLIC_KEY)); syncer.signIn(to.email, to.code); return syncer.sync() }
+        suspend fun sync() = assertEquals(SyncStatus.Done, syncer.sync())
+        suspend fun sms(text: String, category: String? = null) = (ledger.saveAsShown(ledger.addWaiting(text).id, category?.let { id(it) }) as SaveResult.Saved).row
+        suspend fun byHand(merchant: String, rupees: String = "50", category: String? = null) =
+            (ledger.save(Target.Manual, EntryForm(amount = rupees, date = LocalDate.of(2026, 10, 26), merchant = merchant, categoryId = category?.let { id(it) })) as SaveResult.Saved).row
+        suspend fun id(category: String) = ledger.known().categories.first { it.name == category }.id
+        suspend fun entries(): List<TransactionRow> = ledger.entries().rows
+        suspend fun shown() = ledger.known().let { k -> entries().map { listOf(it.merchant, k.category(it.categoryId)?.name, k.methodName(it.paymentMethodId)) } }
+    }
+
+    @After fun close() = phones.forEach { it.db.close() }
+    private fun test(block: suspend () -> Unit) = runBlocking { block() }
+
+    @Test fun sendsEverythingTheFirstTime() = test {
+        val phone = Phone("a")
+        phone.sms(ZEPTO)
+        phone.byHand("Tea, \"hot\"", "20.5")
+        assertEquals(SyncStatus.Done, phone.signIn())
+
+        assertEquals(STARTER_CATEGORIES.map { it.first }.toSet(), server.live("categories").map { it.getString("name") }.toSet())
+        assertEquals("the id the web app makes for this account", stableId(server.userId + ":cat:Groceries"), phone.id("Groceries"))
+        val zepto = server.live("transactions").first { it.getString("merchant") == "ZEPTO" }
+        assertEquals("the same id as on every device", stableId("${server.userId}:tx:2026-10-26|1002.00|1046|zepto"), zepto.getString("id"))
+        assertEquals(listOf(1002.0, 20.5), server.live("transactions").map { it.getDouble("amount") }.sortedDescending())
+        assertEquals(phone.id("Groceries"), zepto.getString("category_id"))
+        assertEquals(listOf(listOf("ZEPTO", "Groceries", "SBI Credit Card"), listOf("Tea, \"hot\"", null, null)).toSet(), phone.shown().toSet())
+        assertEquals("nothing is left to send", 0, phone.replica.toSend.first())
+        server.calls.clear()
+        phone.sync()
+        assertTrue("nothing to say, so it only asks", server.calls.all { it.startsWith("GET") })
+    }
+
+    @Test fun twoPhonesShowTheSame() = test {
+        val a = Phone("a"); val b = Phone("b")
+        a.signIn(); b.signIn()
+        val row = a.sms(CHAI, "Food & dining")
+        a.sync(); b.sync()
+        assertEquals(listOf(listOf("CHAI POINT", "Food & dining", "HDFC Credit Card ••4321")), b.shown())
+        assertEquals("learned there too", "Food & dining", b.ledger.addWaiting(CHAI.replace("60", "75")).let { it.known.category(it.draft.categoryId)?.name })
+
+        b.ledger.save(Target.Saved(row.id), EntryForm(amount = "61", date = LocalDate.of(2026, 10, 25), merchant = "Chai", notes = "with Ravi", tags = listOf("tea")))
+        b.sync(); a.sync()
+        assertEquals(listOf(6100L, "2026-10-25", "with Ravi", listOf("tea")), a.entries().single().let { listOf(it.amountPaise, it.occurredOn, it.notes, it.tags) })
+        a.ledger.delete(row.id)
+        a.sync(); b.sync()
+        assertTrue(b.entries().isEmpty())
+    }
+
+    @Test fun thePhoneAndTheWebAppWereUsedApart() = test {
+        // On the web: the same SMS with a note, its own idea of two starter categories, the same card and a category under other ids
+        val mine = { key: String -> stableId(server.userId + key) }
+        server.put("payment_methods", "id" to "web-hdfc", "name" to "HDFC Regalia", "type" to "credit_card", "bank" to "HDFC", "last4" to "4321", "keywords" to org.json.JSONArray(), "is_default" to true)
+        server.put("categories", "id" to mine(":cat:Groceries"), "name" to "Kirana", "kind" to "expense", "sort_order" to 0)
+        server.put("categories", "id" to mine(":cat:Fuel"), "name" to "Fuel", "kind" to "expense", "sort_order" to 4, "deleted_at" to "2026-10-01T00:00:00Z")
+        server.put("categories", "id" to mine(":cat:Gifts"), "name" to "Gifts", "kind" to "expense", "sort_order" to 5, "deleted_at" to "2026-10-01T00:00:00Z")
+        server.put("categories", "id" to "web-pets", "name" to "Pets", "kind" to "expense", "sort_order" to 20)
+        server.put("transactions", "id" to mine(":tx:2026-10-26|1002.00|1046|zepto"), "amount" to 1002.0, "direction" to "debit", "occurred_on" to "2026-10-26", "merchant" to "ZEPTO", "merchant_key" to "zepto",
+            "category_id" to mine(":cat:Groceries"), "payment_method_id" to null, "notes" to "for Diwali", "tags" to org.json.JSONArray(listOf("home")), "source" to "sms", "fingerprint" to "2026-10-26|1002.00|1046|zepto", "created_at" to "2026-10-26T09:00:00.123456+00:00")
+
+        val phone = Phone("a")
+        phone.sms(ZEPTO); phone.sms(CHAI, "Food & dining"); phone.byHand("Petrol", category = "Fuel")
+        val pets = phone.ledger.category("pets", "expense")
+        phone.byHand("Vet", category = "pets")
+        phone.ledger.setBudget(pets, 500_00); phone.ledger.setBudget(phone.id("Groceries"), 100_00)
+        val banner = phone.ledger.addWaiting(CHAI.replace("60", "99"))
+        val shownThere = phone.id("Entertainment")
+        assertEquals(SyncStatus.Done, phone.signIn())
+
+        assertEquals(setOf(listOf("ZEPTO", "Kirana", null), listOf("CHAI POINT", "Food & dining", "HDFC Regalia"), listOf("Petrol", "Fuel", null), listOf("Vet", "Pets", null)), phone.shown().toSet())
+        assertEquals("the note made on the web is still there", listOf("for Diwali", listOf("home")), phone.entries().first { it.merchant == "ZEPTO" }.let { listOf(it.notes, it.tags) })
+        val categories = phone.ledger.known().categories.map { it.name }
+        assertEquals("one of each", categories.distinctBy { it.lowercase() }, categories)
+        assertFalse("deleted on the web and not used here", "Gifts" in categories)
+        assertTrue("deleted on the web, but an entry here has it", server.live("categories").any { it.getString("name") == "Fuel" })
+        assertEquals("one default card", listOf("HDFC Regalia"), phone.ledger.known().methods.filter { it.isDefault }.map { it.name })
+        assertEquals("budgets follow", listOf("Kirana" to 1002_00L, "Pets" to 50_00L), phone.ledger.home().month.budgets.map { it.label to it.spentPaise })
+        assertEquals("4 here, 4 there", 4, server.live("transactions").size)
+
+        // A banner from before knows the category by its old id
+        val row = (phone.ledger.saveAsShown(banner.id, shownThere) as SaveResult.Saved).row
+        assertEquals(phone.id("Entertainment"), row.categoryId)
+        phone.sync()
+    }
+
+    @Test fun anEntryDeletedOnTheWebButSavedHereStays() = test {
+        val fingerprint = "2026-10-26|1002.00|1046|zepto"
+        server.put("transactions", "id" to "made-by-an-import", "amount" to 1002.0, "direction" to "debit", "occurred_on" to "2026-10-26", "fingerprint" to fingerprint, "deleted_at" to "2026-10-26T09:00:00Z")
+        val phone = Phone("a")
+        phone.sms(ZEPTO)
+        assertEquals(SyncStatus.Done, phone.signIn())
+        val row = server.live("transactions").single()
+        assertTrue("the server allows each fingerprint once", row.getString("fingerprint").startsWith("$fingerprint#"))
+    }
+
+    @Test fun anEditDuringTheSyncIsSentToo() = test {
+        val phone = Phone("a")
+        phone.signIn()
+        val row = phone.byHand("Tea")
+        server.during = { if (it == "POST /rest/v1/transactions") { server.during = {}; phone.ledger.save(Target.Saved(row.id), EntryForm(amount = "70", date = LocalDate.of(2026, 10, 26))) } }
+        phone.sync()
+        assertEquals(70.0, server.live("transactions").single().getDouble("amount"), 0.0)
+        assertEquals(7000L, phone.entries().single().amountPaise)
+    }
+
+    @Test fun yourEditWinsUntilItIsSent() = test {
+        val phone = Phone("a")
+        phone.signIn()
+        val row = phone.byHand("Tea")
+        phone.sync()
+        server.put("transactions", "id" to row.id, "amount" to 1.0)
+        phone.ledger.save(Target.Saved(row.id), EntryForm(amount = "2", date = LocalDate.of(2026, 10, 26)))
+        phone.sync()
+        assertEquals(2.0, server.live("transactions").single().getDouble("amount"), 0.0)
+    }
+
+    @Test fun offlineIsNotAnError() = test {
+        val phone = Phone("a")
+        phone.signIn()
+        phone.byHand("Tea")
+        phone.sync()
+        phone.byHand("Biscuits")
+        server.offline = true
+        assertEquals(SyncStatus.Offline, phone.syncer.sync())
+        assertEquals(1, phone.replica.toSend.first())
+        server.offline = false
+        phone.sync()
+        assertEquals(0, phone.replica.toSend.first())
+    }
+
+    @Test fun oneBadRowDoesNotHoldUpTheOthers() = test {
+        val phone = Phone("a")
+        phone.signIn()
+        val bad = phone.byHand("Bad")
+        phone.dao.put(bad.copy(categoryId = "nobody knows"))
+        phone.byHand("Good")
+        val status = phone.syncer.sync() as SyncStatus.Failed
+        assertTrue(status.why, status.why.startsWith("1 could not be sent. The first: transactions: insert on transactions violates foreign key"))
+        assertEquals(listOf("Good"), server.live("transactions").map { it.getString("merchant") })
+    }
+
+    @Test fun manyRowsComeInPages() = test {
+        val small = FakeSupabase(pageSize = 7)
+        val a = Phone("a", small); val b = Phone("b", small)
+        a.signIn()
+        repeat(250) { a.byHand("Shop $it") }
+        a.sync()
+        b.signIn()
+        assertEquals(250, b.entries().size)
+        assertEquals("in groups, not one by one", 2, small.calls.count { it == "POST /rest/v1/transactions" })
+    }
+
+    @Test fun renewsTheSignIn() = test {
+        val phone = Phone("a")
+        phone.signIn()
+        clock = clock.plusSeconds(3590)                          // about to run out
+        phone.byHand("Tea")
+        phone.sync()
+        assertEquals("refresh2", phone.account.session?.refreshToken)
+        server.expireAccess()                                    // earlier than it said
+        phone.sync()
+        assertEquals("refresh3", phone.account.session?.refreshToken)
+    }
+
+    @Test fun whenTheServerEndsTheSignInNothingIsLost() = test {
+        val phone = Phone("a")
+        phone.signIn()
+        phone.byHand("Tea")
+        server.endSessions()
+        assertEquals("You were signed out. Sign in again to go on syncing", (phone.syncer.sync() as SyncStatus.Failed).why)
+        assertNull(phone.syncer.state.value.email)
+        assertEquals(1, phone.entries().size)
+
+        server.userId = "00000000-0000-4000-8000-000000000002"
+        val why = runCatching { phone.syncer.signIn("other@example.com", server.code) }.exceptionOrNull()
+        assertTrue("$why", why?.message.orEmpty().startsWith("This phone has the entries of another account"))
+        assertFalse(phone.syncer.signedIn)
+
+        server.userId = "00000000-0000-4000-8000-000000000001"
+        phone.syncer.signIn(server.email, server.code)
+        phone.sync()
+        assertEquals(1, server.live("transactions").size)
+    }
+
+    @Test fun signingOutClearsThePhoneAndSigningInBringsItBack() = test {
+        val phone = Phone("a")
+        phone.ledger.setKeepSms(true)
+        phone.sms(ZEPTO)
+        phone.signIn()
+        phone.syncer.signOut(disconnect = false)
+        assertTrue(phone.entries().isEmpty())
+        assertNull(phone.replica.user())
+        assertEquals("the address stays", PROJECT, phone.account.connection?.url)
+        phone.signIn()
+        assertEquals(listOf(listOf("ZEPTO", "Groceries", "SBI Credit Card")), phone.shown())
+        assertEquals("an old SMS that is saved already is not asked about again", 0, phone.ledger.addFound(listOf(FoundSms(ZEPTO, clock))).new)
+        phone.syncer.signOut(disconnect = true)
+        assertNull(phone.account.connection)
+    }
+
+    @Test fun aFirstSyncCutOffHalfwayGoesOn() = test {
+        val phone = Phone("a")
+        phone.sms(ZEPTO)
+        server.during = { if (it == "POST /rest/v1/transactions") server.offline = true }
+        assertEquals(SyncStatus.Offline, phone.signIn())          // that request still went through
+        server.during = { if (it == "POST /rest/v1/transactions") { server.during = {}; throw java.io.IOException("gone") } }
+        server.offline = false
+        val other = Phone("b")
+        other.byHand("Tea", category = "Rent")
+        assertEquals(SyncStatus.Offline, other.signIn())
+        other.sync()
+        assertEquals(setOf("ZEPTO", "Tea"), other.entries().map { it.merchant }.toSet())
+        assertEquals(2, server.live("transactions").size)
+    }
+
+    @Test fun signingOutBeforeTheFirstSyncKeepsWhatIsHere() = test {
+        val phone = Phone("a")
+        phone.byHand("Tea")
+        phone.syncer.connect(Connection(PROJECT, PUBLIC_KEY)); phone.syncer.signIn(server.email, server.code)
+        server.offline = true
+        phone.syncer.sync()
+        phone.syncer.signOut(disconnect = true)
+        assertEquals(1, phone.entries().size)
+    }
+
+    @Test fun saysWhatIsWrong() = test {
+        val phone = Phone("a")
+        suspend fun why(block: suspend () -> Unit) = runCatching { block() }.exceptionOrNull().let { (it as ServerError).message }
+        assertEquals("The project rejected this key", why { phone.syncer.test(Connection(PROJECT, "sb_publishable_wrong")) })
+        phone.syncer.connect(Connection(PROJECT, PUBLIC_KEY))
+        assertEquals("Token has expired or is invalid", why { phone.syncer.signIn(server.email, "000000") })
+        assertFalse(phone.syncer.signedIn)
+    }
+
+    @Test fun aBackupFromTheAccountIsNotAddedAgainAtSignIn() = test {
+        val a = Phone("a")
+        a.signIn()
+        a.sms(ZEPTO); a.byHand("Vet", category = "Health")
+        a.ledger.saveCategory(a.id("Groceries"), "Kirana", "expense")
+        a.sync()
+        val b = Phone("b")
+        Backup(b.db) { clock }.import(Backup(a.db) { clock }.export())
+        b.signIn()
+        assertEquals(a.shown().toSet(), b.shown().toSet())
+        assertEquals(a.ledger.known().categories.map { it.name }.toSet(), b.ledger.known().categories.map { it.name }.toSet())
+        assertEquals(a.ledger.known().categories.size, b.ledger.known().categories.size)
+        assertEquals(listOf(2, 1), listOf("transactions", "payment_methods").map { server.live(it).size })
+    }
+
+    @Test fun aNewCardAndCategoryGoAlong() = test {
+        val phone = Phone("a")
+        phone.signIn()
+        phone.ledger.saveMethod(Method(null, "Axis Debit", "debit_card", "Axis", "3344", listOf("axis")))
+        phone.ledger.saveCategory(null, "Pets", "expense")
+        phone.ledger.deleteCategory(phone.id("Rent"))
+        phone.sync()
+        assertEquals(listOf("3344", "[\"axis\"]"), server.live("payment_methods").first { it.getString("name") == "Axis Debit" }.let { listOf(it.getString("last4"), it.getJSONArray("keywords").toString()) })
+        assertEquals(listOf(true, false), listOf("Pets", "Rent").map { name -> server.live("categories").any { it.getString("name") == name } })
+    }
+}

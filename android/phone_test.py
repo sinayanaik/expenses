@@ -6,6 +6,7 @@
 
 Screenshots go to build/phone-test. Emulator only: real phones cannot be sent a pretend SMS.
 """
+import json
 import re
 import subprocess
 import sys
@@ -458,12 +459,98 @@ def scan():
     tap("Scan")
     see("10 payments. You already have them all.")
     shell("input keyevent KEYCODE_BACK")
-    tap("All entries")
+    tap("Entries")
     tap("Search all months")
     shell("input text swiggy")
     see("Spent ₹450.00")
     see("Food & dining · HDFC Credit Card ••4321")
     screenshot("16-entries")
+    check_app_is_healthy()
+
+
+@scenario
+def budget_and_stats():
+    """A budget is set, the banner tells when it runs out, and Stats adds up"""
+    open_app()
+    tap("Settings")
+    tap("Budgets")
+    tap("Everything")
+    tap("Budget")
+    shell("input text 1000")
+    tap("Save")
+    see("₹1,000.00")
+    go_home()
+    sms(f"Rs.999.00 spent on your SBI Credit Card ending 1046 at ZEPTO on {time.strftime('%d/%m/%y')}.")
+    wait("the banner asks", lambda: notified("₹999.00 at ZEPTO: SBI Credit Card · Groceries?"))
+    shade("₹999.00 at ZEPTO", "Save")
+    tap("Save")
+    wait("it tells about the budget", lambda: notified("the month's budget"))
+    open_app()                                       # still at the budgets
+    shell("input keyevent KEYCODE_BACK")
+    tap("Stats")
+    see("Last six months")
+    see("Everything")
+    screenshot("17-stats")
+    tap("Year")
+    see("Spent each month")
+    tap("Home")
+    see("Spent in ")
+    screenshot("18-home")
+    check_app_is_healthy()
+
+
+@scenario
+def sync_form():
+    """The app reaches a server over the real network, and says that this one is not a project"""
+    open_app()
+    tap("Settings")
+    tap("Sync with your other devices")
+    tap("Project URL")
+    shell("input text https://example.com")
+    tap("Public key")
+    shell("input text sb_publishable_phone_test")
+    shell("input keyevent KEYCODE_BACK")             # the keyboard
+    tap("Connect")
+    wait("it says so", lambda: find("check the URL") or find("Could not reach https://example.com"))
+    screenshot("19-sync")
+    if find("Go back", exact=True):
+        print("note  example.com cannot be reached from here", flush=True)
+        tap("Go back")
+    check_app_is_healthy()
+
+
+@scenario
+def backup():
+    """A backup file brings everything back to an empty app"""
+    open_app()
+    shell(f"am force-stop {APP}")                    # so that it starts at Home
+    open_app()
+    tap("Settings")
+    tap("Back up")
+    save = lambda: next((t for t in ("SAVE", "Save") if find(t, exact=True)), None)
+    wait("Android asks where to", save)
+    screenshot("20-save-file")
+    tap(save())
+    files = wait("the file is there", lambda: shell("find /sdcard/ -name 'expenses-*.json' 2>/dev/null").split())
+    see("Your data")
+    tables = json.loads(shell(f"cat '{files[0]}'"))["tables"]
+    if not any(t["merchant"] == "SWIGGY" and t["amount"] == 450 for t in tables["transactions"]):
+        fail(f"the backup misses an entry: {tables['transactions']}")
+
+    shell(f"pm clear {APP}")
+    allow()
+    open_app()
+    see("Nothing yet.")
+    tap("Settings")
+    tap("Restore")
+    tap(Path(files[0]).name)
+    see("Your data")
+    tap("Entries")
+    tap("Search all months")
+    shell("input text swiggy")
+    see("Spent ₹450.00")
+    see("Food & dining · HDFC Credit Card ••4321")
+    screenshot("21-restored")
     check_app_is_healthy()
 
 
@@ -478,7 +565,7 @@ def banner():
     try:
         wait("our banner is the last to drop down", lambda: banners()[-1:] == [APP], seconds=15)
         time.sleep(1)
-        screenshot("17-banner")
+        screenshot("22-banner")
         time.sleep(1.5)
         if banners()[-1:] != [APP]:
             fail("another banner covered it")

@@ -24,9 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.Access
 import io.github.sinayanaik.expenses.Screen
+import io.github.sinayanaik.expenses.core.EVERYTHING
+import io.github.sinayanaik.expenses.core.Level
+import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.headline
+import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Home
 import io.github.sinayanaik.expenses.data.Target
+import io.github.sinayanaik.expenses.data.ThisMonth
 import io.github.sinayanaik.expenses.doubt
 import io.github.sinayanaik.expenses.sms.LastSms
 import java.time.LocalDate
@@ -44,7 +49,7 @@ interface HomeActions {
 }
 
 @Composable
-fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions) = Scaffold { inner ->
+fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions, tabs: @Composable () -> Unit = {}) = Scaffold(bottomBar = tabs) { inner ->
     LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Expenses", style = MaterialTheme.typography.headlineMedium) }
         if (!access.sms || !access.notifications) item { Setup(access, actions) }
@@ -65,6 +70,7 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
             }
             if (home.waiting.size > 1) item { Button({ actions.go(Screen.Check) }) { Text("Check all (${home.waiting.size})") } }
         }
+        if (home.month.spentPaise > 0 || home.month.budgets.isNotEmpty()) item { Month(home.month) { actions.go(Screen.Stats) } }
         item { ListTitle("Recently saved") }
         if (home.recent.isEmpty()) item { Note("Nothing yet. A payment you save shows up here, and you can tap it to change it.") }
         items(home.recent, key = { "saved ${it.id}" }) {
@@ -81,6 +87,18 @@ private fun Entry(title: String, details: String, note: String? = null, onClick:
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Note(details)
         if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** Of the budgets, the one for everything and those that need care. */
+@Composable
+private fun Month(month: ThisMonth, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Spent in ${shortTitleOf(Period.Month(month.month))}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+            Text(rupees(month.spentPaise), style = MaterialTheme.typography.titleMedium)
+        }
+        for (b in month.budgets.filter { it.key == EVERYTHING || it.level != Level.FINE }) BudgetBar(b)
     }
 }
 

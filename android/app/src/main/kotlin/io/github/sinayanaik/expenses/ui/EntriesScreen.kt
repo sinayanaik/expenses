@@ -1,6 +1,10 @@
 package io.github.sinayanaik.expenses.ui
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,13 +14,19 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,61 +35,90 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.sinayanaik.expenses.Look
 import io.github.sinayanaik.expenses.R
+import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Known
+import io.github.sinayanaik.expenses.core.NONE
+import io.github.sinayanaik.expenses.core.Period
+import io.github.sinayanaik.expenses.core.accepts
+import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Entries
 import io.github.sinayanaik.expenses.data.TransactionRow
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 
-/** One month at a time, by day. A search looks through all months. The web app's js/ui/list.js. */
+/** One month (or, coming from Stats, one year) at a time, by day. A search looks through everything. The web app's js/ui/list.js. */
 @Composable
-fun EntriesScreen(entries: Entries?, onOpen: (TransactionRow) -> Unit, onBack: () -> Unit) = Scaffold { inner ->
-    var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
-    var query by rememberSaveable { mutableStateOf("") }
+fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen: (TransactionRow) -> Unit, onDelete: (TransactionRow) -> Unit, tabs: @Composable () -> Unit) = Scaffold(bottomBar = tabs) { inner ->
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    val searching = look.filter.query.isNotBlank()
     Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
-        PageTitle("All entries", onBack)
-        if (query.isBlank()) Months(month) { month = it }
-        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = 16.dp), placeholder = { Text("Search all months") }, singleLine = true)
+        Text("All entries", Modifier.padding(start = 16.dp, top = 12.dp), style = MaterialTheme.typography.titleLarge)
+        if (!searching) PeriodBar(look.period) { onLook(look.copy(period = it)) }
+        OutlinedTextField(look.filter.query, { onLook(look.copy(filter = look.filter.copy(query = it))) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            placeholder = { Text("Search all months") }, singleLine = true)
         if (entries == null) return@Column
+        Filters(look.filter, entries) { onLook(look.copy(filter = it)) }
 
-        val shown = remember(entries, month, query) { if (query.isBlank()) entries.rows.filter { it.occurredOn.startsWith("$month-") } else entries.matching(query) }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val shown = remember(entries, look) { entries.matching(look) }
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 Text("Spent ${rupees(shown.sum("debit"))} · Received ${rupees(shown.sum("credit"))}", style = MaterialTheme.typography.titleSmall)
                 Note(when {
                     shown.isNotEmpty() -> counted(shown.size, "entry", "entries")
-                    query.isNotBlank() -> "Nothing found."
+                    searching -> "Nothing found."
+                    look.filter.isOn -> "Nothing matches these filters."
+                    look.period is Period.Year -> "No entries in this year."
                     else -> "No entries in this month."
                 })
             }
             for ((day, rows) in shown.groupBy { it.occurredOn }) {
                 item(key = day) { Day(LocalDate.parse(day), rows) }
-                items(rows, key = { it.id }) { Entry(it, entries.known) { onOpen(it) } }
+                items(rows, key = { it.id }) { Entry(it, entries.known, onDelete = { deleting = it.id }) { onOpen(it) } }
             }
+        }
+        entries.rows.firstOrNull { it.id == deleting }?.let {
+            Confirm("Delete ${headline(it.amountPaise, it.direction, it.merchant)}?", "Delete", onYes = { deleting = null; onDelete(it) }, onNo = { deleting = null })
         }
     }
 }
 
-internal fun Entries.matching(query: String): List<TransactionRow> = query.trim().let { q ->
-    rows.filter { t ->
-        (listOf(t.merchant, t.notes, known.category(t.categoryId)?.name, known.methodName(t.paymentMethodId)) + t.tags).any { it?.contains(q, ignoreCase = true) == true }
-    }
-}
+internal fun Entries.matching(look: Look): List<TransactionRow> = rows.zip(money).filter { (row, money) ->
+    (look.filter.query.isNotBlank() || money.date in look.period) && look.filter.accepts(money, row.notes, known)
+}.map { it.first }
 
 private fun List<TransactionRow>.sum(direction: String) = filter { it.direction == direction }.sumOf { it.amountPaise }
 
 @Composable
-private fun Months(month: YearMonth, onChange: (YearMonth) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-    IconButton({ onChange(month.minusMonths(1)) }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Previous month") }
-    Text(month.format(DateTimeFormatter.ofPattern("MMMM yyyy")), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
-    IconButton({ onChange(month.plusMonths(1)) }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Next month", Modifier.rotate(180f)) }
+private fun Filters(f: Filter, entries: Entries, onChange: (Filter) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+    val known = entries.known
+    if (f.isOn) TextButton({ onChange(Filter(query = f.query)) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Clear") }
+    // These come from a tap on the Stats screen
+    f.merchantKey?.let { key -> InputChip(true, { onChange(f.copy(merchantKey = null)) }, { Text("${remember(entries, key) { entries.money.firstOrNull { it.merchantKey == key }?.merchant } ?: key}  ×") }) }
+    f.tag?.let { InputChip(true, { onChange(f.copy(tag = null)) }, { Text("#$it  ×") }) }
+    for ((direction, label) in listOf("debit" to "Debit", "credit" to "Credit"))
+        FilterChip(f.direction == direction, { onChange(f.copy(direction = if (f.direction == direction) null else direction)) }, { Text(label) })
+    Choice("Category", known.category(f.categoryId)?.name ?: if (f.categoryId == NONE) "No category" else null,
+        listOf(null to "All categories", NONE to "No category") + known.categories.sortedBy { it.name.lowercase() }.map { it.id to it.name }) { onChange(f.copy(categoryId = it)) }
+    Choice("Payment method", known.methodName(f.methodId) ?: if (f.methodId == NONE) "No payment method" else null,
+        listOf(null to "All payment methods", NONE to "No payment method") + known.methods.map { it.id to it.name }) { onChange(f.copy(methodId = it)) }
+    FilterChip(f.withoutTransfers, { onChange(f.copy(withoutTransfers = !f.withoutTransfers)) }, { Text("Without transfers") })
+}
+
+/** A chip that opens a list. */
+@Composable
+private fun Choice(label: String, chosen: String?, options: List<Pair<String?, String>>, onChoose: (String?) -> Unit) = Box {
+    var open by rememberSaveable { mutableStateOf(false) }
+    FilterChip(chosen != null, { open = true }, { Text(chosen ?: label) }, trailingIcon = { Icon(painterResource(R.drawable.ic_more), contentDescription = null) })
+    DropdownMenu(open, { open = false }) {
+        for ((id, name) in options) DropdownMenuItem({ Text(name, fontWeight = if (name == chosen) FontWeight.Bold else null) }, { open = false; onChoose(id) })
+    }
 }
 
 @Composable
@@ -89,13 +128,16 @@ private fun Day(date: LocalDate, rows: List<TransactionRow>) = Row(Modifier.fill
     if (spent > 0) Text(rupees(spent), style = MaterialTheme.typography.labelLarge)
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Entry(t: TransactionRow, known: Known, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
-    Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(t.merchant ?: known.category(t.categoryId)?.name ?: "Entry", style = MaterialTheme.typography.bodyLarge)
-            Note(details(t, known))
+private fun Entry(t: TransactionRow, known: Known, onDelete: () -> Unit, onClick: () -> Unit) =
+    Card(Modifier.fillMaxWidth().clip(CardDefaults.shape).combinedClickable(onLongClickLabel = "Delete", onLongClick = onDelete, onClick = onClick)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(t.merchant ?: known.category(t.categoryId)?.name ?: "Entry", style = MaterialTheme.typography.bodyLarge)
+                Note((listOf(details(t, known)) + t.tags.map { "#$it" }).joinToString(" · "))
+            }
+            Text((if (t.direction == "credit") "+" else "") + rupees(t.amountPaise), style = MaterialTheme.typography.bodyLarge,
+                color = if (t.direction == "credit") creditColor() else MaterialTheme.colorScheme.onSurface)
         }
-        Text((if (t.direction == "credit") "+" else "") + rupees(t.amountPaise), style = MaterialTheme.typography.bodyLarge)
     }
-}

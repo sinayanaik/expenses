@@ -2,6 +2,8 @@ package io.github.sinayanaik.expenses.core
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.util.Locale
+import kotlin.math.roundToLong
 
 // Amounts are whole paise, so sums never pick up rounding errors.
 
@@ -24,4 +26,14 @@ fun rupees(paise: Long): String {
     val last3 = whole.takeLast(3)
     val rest = whole.dropLast(3).reversed().chunked(2).joinToString(",").reversed()
     return "₹" + (if (rest.isEmpty()) last3 else "$rest,$last3") + "." + (paise % 100).toString().padStart(2, '0')
+}
+
+/** For a chart, where the full amount does not fit: "₹840", "₹12.4K", "₹1.2L", "₹3Cr". */
+fun compactRupees(paise: Long): String {
+    val rupees = paise / 100.0
+    for ((unit, name) in listOf(1e7 to "Cr", 1e5 to "L", 1e3 to "K")) {
+        val n = (rupees / unit * 10).roundToLong() / 10.0
+        if (n >= 1) return "₹" + (if (n >= 100 || n % 1 == 0.0) n.roundToLong().toString() else String.format(Locale.ROOT, "%.1f", n)) + name
+    }
+    return "₹${rupees.roundToLong()}"
 }

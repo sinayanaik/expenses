@@ -6,10 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.sinayanaik.expenses.core.Filter
+import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.data.Entries
 import io.github.sinayanaik.expenses.data.Home
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Ticked
+import io.github.sinayanaik.expenses.data.TransactionRow
 import io.github.sinayanaik.expenses.sms.LeftOut
 import io.github.sinayanaik.expenses.sms.ReviewNotifier
 import io.github.sinayanaik.expenses.sms.ScanResult
@@ -23,8 +26,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 
-enum class Screen { Home, Scan, Check, Entries }
+/** [under]: where Back goes. */
+enum class Screen(val under: Screen?) {
+    Home(null), Entries(Home), Stats(Home), Settings(Home),              // the bar at the bottom
+    Scan(Home), Check(Home),
+    Sync(Settings), Methods(Settings), Categories(Settings), Rules(Settings), Budgets(Settings), Tester(Settings),
+}
+
+/** What the list of entries shows. */
+data class Look(val period: Period = Period.Month(YearMonth.now()), val filter: Filter = Filter())
 
 sealed interface Scan {
     data object NotYet : Scan
@@ -51,6 +63,9 @@ class MainViewModel(private val app: App) : ViewModel() {
     val entries: StateFlow<Entries?> = ledger.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     var screen by mutableStateOf(Screen.Home); private set
+    private var cameFrom = Screen.Home
+    var look by mutableStateOf(Look())
+    var period by mutableStateOf<Period>(Period.Month(YearMonth.now()))
     /** Worth a short message at the bottom. Set back to null once shown. */
     var message by mutableStateOf<String?>(null)
 
@@ -58,8 +73,18 @@ class MainViewModel(private val app: App) : ViewModel() {
         if (screen == Screen.Scan) scanning?.cancel()
         if (next == Screen.Scan) scan = Scan.NotYet
         if (next == Screen.Check) byHand.clear()
+        cameFrom = next.under ?: Screen.Home
         screen = next
     }
+
+    fun back() = show(cameFrom)
+
+    /** From Stats to the entries behind a bar, or to the budgets, and Back leads to Stats again. */
+    fun see(filter: Filter) { look = Look(period, filter); leaveStats(Screen.Entries) }
+    fun budgets() = leaveStats(Screen.Budgets)
+    private fun leaveStats(next: Screen) { show(next); cameFrom = Screen.Stats }
+
+    fun delete(row: TransactionRow) = once { ledger.delete(row.id); message = "Deleted" }
 
     // ---- Scanning ----------------------------------------------------------------------
 
