@@ -154,9 +154,24 @@ def closed():
     return not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip()
 
 
-def shade():
+def shade(title, button):
+    """Pulls down the list of notifications and unfolds ours. Android folds all but the first, and the first is the SMS itself."""
+    time.sleep(4)                                    # its banner has come by then, so nothing moves under the finger
     shell("cmd statusbar expand-notifications")
-    time.sleep(1.5)
+    wait(f"{title!r} is in the shade", lambda: find(title))
+    for _ in range(3):
+        time.sleep(1.5)
+        if find(button, exact=True):
+            return
+        x, y = find(title) or fail(f"{title!r} went away")
+        shell(f"input swipe {x} {y} {x} {y + 400} 300")
+    fail(f"the notification has no {button!r}")
+
+
+def banners():
+    """Which app's banners dropped down since the log was cleared, in order."""
+    log = shell("logcat -d -b events -s sysui_heads_up_status:*")
+    return re.findall(r"\[\d+\|([\w.]+)\|.*,1\]", log)
 
 
 def sms(text, sender=BANK):
@@ -243,12 +258,7 @@ def one_tap():
     go_home()
     sms(ZEPTO)
     wait("the banner asks", lambda: notified("₹1,002.00 at ZEPTO: SBI Credit Card · Groceries?"))
-    for n in "abcd":                                 # the Messages app has a banner of its own: which one shows, and when?
-        time.sleep(1.5)
-        screenshot(f"05-banner-{n}")
-    lines = shell("dumpsys activity service com.android.systemui/.SystemUIService").splitlines()
-    print(*[line.strip()[:200] for line in lines if re.search("heads.?up|avalanche", line, re.I)][:60], sep="\n")
-    shade()
+    shade("₹1,002.00 at ZEPTO", "Save")
     screenshot("06-shade")
     tap("Save")
     wait("it says so", lambda: notified("Saved ₹1,002.00 at ZEPTO: Groceries · SBI Credit Card"))
@@ -260,6 +270,7 @@ def one_tap():
 def not_payments():
     """An OTP and an offer are left alone"""
     before = notifications()
+    open_app()
     sms("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
     see("Ignored: An OTP, reminder or statement")
     sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
@@ -275,7 +286,7 @@ def new_merchant():
     wait("the app is closed", closed)
     sms(CHAI.format("60.00"))
     wait("the banner asks", lambda: notified("₹60.00 at CHAI POINT: HDFC Credit Card ••4321 · Choose a category"))
-    shade()
+    shade("₹60.00 at CHAI POINT", "Choose…")
     screenshot("07-choose")
     tap("Choose…")
     tap("Food & dining")
@@ -314,7 +325,7 @@ def duplicate():
     go_home()
     sms(ZEPTO)
     wait("the banner warns", lambda: notified("₹1,002.00 at ZEPTO: Possible duplicate"))
-    shade()
+    shade("₹1,002.00 at ZEPTO", "Check")
     if find("Save", exact=True):
         fail("the banner offers to save it")
     tap("Check")
@@ -361,6 +372,25 @@ def by_hand():
     wait("it is gone", lambda: find("Recently saved") and not find("₹20.50"))
     screenshot("13-end")
     check_app_is_healthy()
+
+
+@scenario
+def banner():
+    """Our banner drops down, and stays on top of the Messages app's for the same SMS"""
+    go_home()
+    time.sleep(6)                                    # earlier banners are gone
+    check_app_is_healthy()                           # before the record of it goes
+    shell("logcat -b events -c")
+    sms("Rs.10.00 spent on your SBI Credit Card ending 1046 at BANNER TEST on 26/10/26.")
+    try:
+        wait("our banner is the last to drop down", lambda: banners()[-1:] == [APP], seconds=15)
+        time.sleep(1)
+        screenshot("14-banner")
+        time.sleep(1.5)
+        if banners()[-1:] != [APP]:
+            fail("another banner covered it")
+    finally:
+        print("Banners:", banners(), shell("logcat -d -b events | grep -i heads_up | tail -8"), sep="\n")
 
 
 # Last, make sure that a crash would have been noticed (not with wait(), which stops at the first sign of trouble)

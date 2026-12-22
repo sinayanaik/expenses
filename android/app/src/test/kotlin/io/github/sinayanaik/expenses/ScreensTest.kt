@@ -21,14 +21,17 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.data.TransactionRow
+import io.github.sinayanaik.expenses.sms.ReviewNotifier
 import io.github.sinayanaik.expenses.sms.handleSms
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -38,6 +41,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
 private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
@@ -244,7 +249,7 @@ class ScreensTest {
     // ---- The banner --------------------------------------------------------------------------
 
     private fun banner() = shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.lastOrNull()
-    private fun receive(sms: String) = runBlocking { handleSms(app, "VM-SBICRD", sms) }
+    private fun receive(sms: String) = runBlocking { handleSms(app, "VM-SBICRD", sms, bannerAfter = Duration.ZERO) }
     private fun press(button: String) {
         val action = banner()!!.actions.first { it.title == button }
         assertTrue("needs the phone unlocked", action.isAuthenticationRequired)
@@ -258,6 +263,21 @@ class ScreensTest {
         press("Save")
         until("no change") { entries().isNotEmpty() && banner()?.extras?.getString("android.title")?.startsWith("Saved") == true }
         assertEquals("Groceries · SBI Credit Card", banner()!!.extras.getString("android.text"))
+    }
+
+    @Test fun theBannerComesAfterTheOneOfTheMessagesApp() {
+        fun quiet() = banner()?.let { NotificationCompat.getGroupAlertBehavior(it) == NotificationCompat.GROUP_ALERT_SUMMARY }
+        fun receiveQuietly() = runBlocking { handleSms(app, "VM-SBICRD", ZEPTO, bannerAfter = 500.milliseconds) }
+        receiveQuietly()
+        assertEquals("in the list at once, with its buttons", listOf("Save", "Change"), banner()!!.actions.map { it.title })
+        assertEquals(true, quiet())
+        until("no banner") { quiet() == false }
+
+        ReviewNotifier(app).cancel(1)
+        receiveQuietly()
+        ReviewNotifier(app).cancel(2)
+        Thread.sleep(800)
+        assertNull("not again after it was swiped away", banner())
     }
 
     @Test fun theBannerOffersCategoriesForANewMerchant() {

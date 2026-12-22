@@ -27,27 +27,27 @@ private const val SAVED_SHOWN_FOR = 8_000L
 class ReviewNotifier(private val context: Context) {
     private val manager = NotificationManagerCompat.from(context)
 
-    /** False when notifications are turned off for the app. */
-    fun show(review: Review): Boolean {
+    /** Without [banner] it only appears in the list of notifications. False when notifications are turned off for the app. */
+    fun show(review: Review, banner: Boolean = true): Boolean {
         val open = open(Target.Waiting(review.id))
-        val banner = builder(review.title, open).setWhen(review.receivedAt.toEpochMilli())
+        val notification = builder(review.title, open).setWhen(review.receivedAt.toEpochMilli()).setSilent(!banner)
         val category = review.known.category(review.draft.categoryId)
         when {
             // No one-tap save: it may be the same payment twice
-            review.duplicate != null -> banner
+            review.duplicate != null -> notification
                 .setContentText("Possible duplicate of ${review.duplicate.title}, ${shortDate(review.duplicate.date)}")
                 .addAction(action("Check", open))
-            category != null -> banner
+            category != null -> notification
                 .setContentText(details(review))
                 .addAction(action("Save", save(review.id, category.id)))
                 .addAction(action("Change", open))
             else -> {
-                banner.setContentText(details(review))
-                for (c in quickCategories(review.known, review.draft.sms.direction)) banner.addAction(action(c.name, save(review.id, c.id)))
-                banner.addAction(action("Choose…", open(Target.Waiting(review.id), chooseCategory = true)))
+                notification.setContentText(details(review))
+                for (c in quickCategories(review.known, review.draft.sms.direction)) notification.addAction(action(c.name, save(review.id, c.id)))
+                notification.addAction(action("Choose…", open(Target.Waiting(review.id), chooseCategory = true)))
             }
         }
-        return post(review.id, banner.build())
+        return post(review.id, notification.build())
     }
 
     /** Takes the banner's place for a few seconds. Tap it to change what was saved. */
@@ -59,6 +59,7 @@ class ReviewNotifier(private val context: Context) {
             .build())
     }
 
+    fun isShown(id: Long) = manager.activeNotifications.any { it.id == id.toInt() }
     fun cancel(id: Long) = manager.cancel(id.toInt())
 
     @SuppressLint("MissingPermission")                          // areNotificationsEnabled() covers it

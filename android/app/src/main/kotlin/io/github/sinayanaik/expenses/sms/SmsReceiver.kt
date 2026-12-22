@@ -4,14 +4,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Telephony
+import io.github.sinayanaik.expenses.background
 import io.github.sinayanaik.expenses.core.SmsVerdict
 import io.github.sinayanaik.expenses.core.checkSms
+import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.ledger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Android runs this for every SMS that arrives, also when the app is closed. */
 class SmsReceiver : BroadcastReceiver() {
@@ -26,17 +31,36 @@ class SmsReceiver : BroadcastReceiver() {
     }
 }
 
-/** Keeps a payment for review and shows its banner. Of everything else only the outcome is kept, never the text. */
-suspend fun handleSms(context: Context, sender: String?, body: String, now: Instant = Instant.now()): SmsVerdict {
+/** The Messages app shows a banner for the same SMS, on top of any that is already there. So ours comes after it. */
+private val AFTER_MESSAGES = 4.seconds
+
+/**
+ * Keeps a payment for review and notifies: quietly at once, with a banner [bannerAfter] that.
+ * Of everything else only the outcome is kept, never the text.
+ */
+suspend fun handleSms(context: Context, sender: String?, body: String, now: Instant = Instant.now(), bannerAfter: Duration = AFTER_MESSAGES): SmsVerdict {
     val verdict = checkSms(sender, body, now.atZone(ZoneId.systemDefault()).toLocalDate())
     LastSms.save(context, LastSms(now, when (verdict) {
         is SmsVerdict.Ignored -> "Ignored: ${verdict.reason}"
         // Stored first: if the banner is missed, or the phone restarts, it is still under "To review"
         is SmsVerdict.Transaction ->
-            if (ReviewNotifier(context).show(context.ledger.addWaiting(body, now))) "Payment found, notification shown"
+            if (notify(context, context.ledger.addWaiting(body, now), bannerAfter)) "Payment found, notification shown"
             else "Payment found, but notifications are off"
     }))
     return verdict
+}
+
+private fun notify(context: Context, review: Review, bannerAfter: Duration): Boolean {
+    val notifier = ReviewNotifier(context)
+    if (bannerAfter == Duration.ZERO) return notifier.show(review)
+    if (!notifier.show(review, banner = false)) return false
+    // Not in the receiver: the phone hands out the next SMS, maybe a one-time code, only when every receiver is done
+    context.background.launch {
+        delay(bannerAfter)
+        // Not if you already opened it, swiped it away or saved it
+        if (notifier.isShown(review.id)) context.ledger.review(review.id)?.let { notifier.show(it) }
+    }
+    return true
 }
 
 /** Keeps the app running until [work] is done, which Android allows for about ten seconds. */

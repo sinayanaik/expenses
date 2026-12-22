@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import kotlin.time.Duration
 
 class HomeViewModel(ledger: Ledger) : ViewModel() {
     val home: StateFlow<Home?> = ledger.home.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -127,7 +128,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun showSample() {
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yy"))
-        lifecycleScope.launch { handleSms(this@MainActivity, "SAMPLE", "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on $today.") }
+        lifecycleScope.launch { handleSms(this@MainActivity, "SAMPLE", "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on $today.", bannerAfter = Duration.ZERO) }
     }
 
     private companion object {

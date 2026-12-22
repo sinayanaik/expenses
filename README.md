@@ -77,8 +77,9 @@ time they open. The `'v1'` in the repo is only a placeholder.
 The app in [`android/`](android) is a native Android app that sees bank SMS as they arrive and asks you to check them.
 It is being built in steps.
 
-- **When a payment SMS arrives**, a banner drops down. If the category is known, tap **Save**. If the shop is new, tap one
-  of your two most-used categories, or **Choose…**. It remembers your choice for next time, and saves a new card too.
+- **When a payment SMS arrives**, a banner drops down a few seconds later, after the Messages app's own. If the category
+  is known, tap **Save**. If the shop is new, tap one of your two most-used categories, or **Choose…**. It remembers your
+  choice for next time, and saves a new card too.
 - **Tap the banner** to check or change everything first: amount, date, merchant, category, payment method, tags, notes.
 - **Missed one?** It waits under **To review** in the app. A payment that looks like one you already have is never saved
   in one tap.
