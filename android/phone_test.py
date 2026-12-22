@@ -242,8 +242,11 @@ def one_tap():
     go_home()
     sms(ZEPTO)
     wait("the banner asks", lambda: notified("₹1,002.00 at ZEPTO: SBI Credit Card · Groceries?"))
-    time.sleep(1.5)
-    screenshot("05-banner")
+    for n in "abcd":                                 # the Messages app has a banner of its own: which one shows, and when?
+        time.sleep(1.5)
+        screenshot(f"05-banner-{n}")
+    lines = shell("dumpsys activity service com.android.systemui/.SystemUIService").splitlines()
+    print(*[line.strip()[:200] for line in lines if re.search("heads.?up|avalanche", line, re.I)][:60], sep="\n")
     shade()
     screenshot("06-shade")
     tap("Save")
