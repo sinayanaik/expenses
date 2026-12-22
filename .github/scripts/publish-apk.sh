@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Publishes ./expenses.apk: a numbered release from main once the permanent key is set, otherwise the branch's preview.
+# Publishes ./expenses.apk: a numbered release from main, the branch's preview from any other branch.
 set -euo pipefail
 . "$(dirname "$0")/preview-tag.sh"
 info() { sed -n "s/^$1=//p" expenses.apk.info; }
@@ -12,10 +12,11 @@ Signing certificate SHA-256: \`$(info sha256)\`"
 
 **Trial build**, signed with a throwaway key. It installs beside the real app. If an older trial is installed, uninstall that first."
 
-if [ "$BRANCH" = "$MAIN" ] && [ "$CHANNEL" = release ]; then
-  gh release create "v0.1.$NUMBER" expenses.apk -R "$REPO" --target "$GITHUB_SHA" --latest --title "Expenses $(info version)" --notes "$notes"
-  # Left over from before the permanent key was set
-  gh release delete "$(preview_tag "$BRANCH")" -R "$REPO" --cleanup-tag --yes 2>/dev/null || true
+if [ "$BRANCH" = "$MAIN" ]; then
+  # A full release, not a pre-release, also for the trial app: /releases/latest/ skips pre-releases
+  [ "$CHANNEL" = trial ] && name="Expenses (trial)" || name=Expenses
+  gh release create "v0.1.$NUMBER" expenses.apk -R "$REPO" --target "$GITHUB_SHA" --latest --title "$name 0.1.$NUMBER" --notes "$notes"
+  "$(dirname "$0")/remove-merged-previews.sh" || echo "::warning::Could not tidy up old previews"
   exit
 fi
 

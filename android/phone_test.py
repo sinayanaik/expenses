@@ -34,6 +34,25 @@ def screenshot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
 
+def fail(what):
+    screenshot("failed")
+    print("On screen:", *[repr(n.get("text")) for n in dump() if n.get("text")], sep="\n  ")
+    print("Notifications:", notifications())
+    (SHOTS / "failed-notifications.txt").write_text(shell("dumpsys notification --noredact"))
+    (SHOTS / "failed-log.txt").write_text(adb("logcat", "-d"))
+    sys.exit(f"FAIL  {what}")
+
+
+def app_trouble():
+    """Android's own record that the app crashed or froze. Its pop-ups are switched off, so nothing else would show it."""
+    return next((line for line in shell("logcat -d -b events -s am_crash:* am_anr:*").splitlines() if APP in line), None)
+
+
+def check_app_is_healthy():
+    if app_trouble():
+        fail(f"the app crashed or froze: {app_trouble()}")
+
+
 def wait(what, check, seconds=30):
     end = time.time() + seconds
     while time.time() < end:
@@ -41,13 +60,9 @@ def wait(what, check, seconds=30):
         if got:
             print(f"ok    {what}", flush=True)
             return got
+        check_app_is_healthy()
         time.sleep(0.5)
-    screenshot("failed")
-    print("On screen:", *[repr(t) for t, _ in screen() if t], sep="\n  ")
-    print("Notifications:", notifications())
-    (SHOTS / "failed-notifications.txt").write_text(shell("dumpsys notification --noredact"))
-    (SHOTS / "failed-log.txt").write_text(adb("logcat", "-d"))
-    sys.exit(f"FAIL  {what}")
+    fail(what)
 
 
 def notifications():
@@ -56,17 +71,37 @@ def notifications():
     return [m.group(1) for r in records if f"pkg={APP}" in r for m in [re.search(r"android\.title=String \((.*)\)", r)] if m]
 
 
-def screen():
-    """[(text, (x, y))] of what is on the screen."""
+def dump():
+    """The elements on the screen."""
     out = adb("exec-out", "uiautomator dump /dev/tty 2>/dev/null")
     if "<hierarchy" not in out:
         return []
-    root = ET.fromstring(out[out.index("<?xml"):out.rindex("</hierarchy>") + len("</hierarchy>")])
-    nodes = []
-    for n in root.iter("node"):
-        x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds")))
-        nodes.append((n.get("text"), ((x1 + x2) // 2, (y1 + y2) // 2)))
-    return nodes
+    return list(ET.fromstring(out[out.index("<?xml"):out.rindex("</hierarchy>") + len("</hierarchy>")]).iter("node"))
+
+
+def center(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", node.get("bounds")))
+    return (x1 + x2) // 2, (y1 + y2) // 2
+
+
+def screen():
+    """[(text, (x, y))] of what is on the screen, once pop-ups about other apps are out of the way.
+
+    The emulator's own home screen sometimes freezes on a busy machine, and Android covers our app with
+    "Pixel Launcher isn't responding". That says nothing about our app, so close it and look again.
+    """
+    nodes = dump()
+    close = next((n for n in nodes if n.get("resource-id") == "android:id/aerr_close"), None)
+    if close is not None:
+        title = next((n.get("text") for n in nodes if n.get("resource-id") == "android:id/alertTitle"), "")
+        if title.startswith("Expenses"):
+            fail(title)
+        print(f"note  closing a pop-up about another app: {title}", flush=True)
+        x, y = center(close)
+        shell(f"input tap {x} {y}")
+        time.sleep(1)
+        nodes = dump()
+    return [(n.get("text"), center(n)) for n in nodes]
 
 
 def find(text):
@@ -104,6 +139,9 @@ def go_home():
 
 SHOTS.mkdir(parents=True, exist_ok=True)
 adb("wait-for-device")
+shell("settings put global hide_error_dialogs 1")
+shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME")
+wait("the emulator's home screen is ready", lambda: find("Chrome"), seconds=120)
 adb("install", "-r", str(HERE / "app/build/outputs/apk/trial/app-trial.apk"))
 adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
 
@@ -112,7 +150,6 @@ if not re.search(r"^OK \(\d+ test", result, re.M):
     sys.exit(f"FAIL  the parser on Android matches the web app\n{result}")
 print("ok    the parser on Android matches the web app", flush=True)
 
-shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
 open_app()
 wait("asks for permission on first start", lambda: find("Cannot see SMS yet"))
 screenshot("1-first-start")
@@ -162,4 +199,14 @@ shell(f"input tap {at[0]} {at[1]}")
 wait("the sample shows a notification", lambda: "₹1,002.00 at ZEPTO" in notifications())
 time.sleep(1)
 screenshot("7-banner")
+check_app_is_healthy()
+
+# Last, make sure the check above can fail (not with wait(), which stops at the first sign of trouble)
+shell(f"am crash {APP}")
+end = time.time() + 30
+while not app_trouble():
+    if time.time() > end:
+        fail("a crash is noticed")
+    time.sleep(0.5)
+print("ok    a crash is noticed", flush=True)
 print("All phone tests passed")

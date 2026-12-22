@@ -24,9 +24,11 @@ grep -q '^application-debuggable' <<<"$badging" && fail "This is a debug build"
 if [ "$channel" = release ]; then
   certs=$("$tools/apksigner" verify --print-certs "$apk")
   grep -q 'CN=Android Debug' <<<"$certs" && fail "Signed with a debug key, not the permanent key"
-  # A different key than the last release means nobody can update, so the secret was changed by mistake
+  # A different key than the last release means nobody can update, so the secret was changed by mistake.
+  # The trial app's throwaway keys do not count: it is another app.
   if curl -sSfL "https://github.com/$REPO/releases/latest/download/expenses.apk" -o last.apk 2>/dev/null; then
-    [ "$(sha256 last.apk)" = "$print" ] || fail "Signed with a different key than the last release"
+    last=$("$tools/aapt2" dump badging last.apk)
+    if grep -q "^package: name='$id'" <<<"$last" && [ "$(sha256 last.apk)" != "$print" ]; then fail "Signed with a different key than the last release"; fi
     rm -f last.apk
   fi
 fi
