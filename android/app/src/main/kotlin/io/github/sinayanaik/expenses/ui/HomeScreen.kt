@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -63,20 +64,18 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
         if (home == null) return@LazyColumn
 
         if (home.waiting.isNotEmpty()) {
-            item { ListTitle("To review (${home.waiting.size})") }
+            item { ListTitle("To review (${home.waiting.size})", if (home.waiting.size > 1) "Check all" else null) { actions.go(Screen.Check) } }
             items(home.waiting.take(FIRST), key = { "waiting ${it.id}" }) {
                 Entry(it.title, "${details(it)} · ${shortDate(it.draft.date)}",
                     note = it.doubt) { actions.edit(Target.Waiting(it.id)) }
             }
-            if (home.waiting.size > 1) item { Button({ actions.go(Screen.Check) }) { Text("Check all (${home.waiting.size})") } }
         }
         if (home.month.spentPaise > 0 || home.month.budgets.isNotEmpty()) item { Month(home.month) { actions.go(Screen.Stats) } }
-        item { ListTitle("Recently saved") }
+        item { ListTitle("Recently saved", if (home.recent.isNotEmpty()) "All entries" else null) { actions.go(Screen.Entries) } }
         if (home.recent.isEmpty()) item { Note("Nothing yet. A payment you save shows up here, and you can tap it to change it.") }
         items(home.recent, key = { "saved ${it.id}" }) {
             Entry(headline(it.amountPaise, it.direction, it.merchant), "${details(it, home.known)} · ${shortDate(LocalDate.parse(it.occurredOn))}") { actions.edit(Target.Saved(it.id)) }
         }
-        if (home.recent.isNotEmpty()) item { OutlinedButton({ actions.go(Screen.Entries) }) { Text("All entries", color = MaterialTheme.colorScheme.primary) } }
         item { SmsStatus(access, lastSms, version, actions) }
     }
 }
@@ -100,6 +99,13 @@ private fun Month(month: ThisMonth, onClick: () -> Unit) = Card(onClick, Modifie
         }
         for (b in month.budgets.filter { it.key == EVERYTHING || it.level != Level.FINE }) BudgetBar(b)
     }
+}
+
+/** With a way to the full list, where it is in sight however long the short list is. */
+@Composable
+private fun ListTitle(text: String, all: String?, onAll: () -> Unit) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+    if (all != null) TextButton(onAll) { Text(all) }
 }
 
 /** Shown only while something is missing. */

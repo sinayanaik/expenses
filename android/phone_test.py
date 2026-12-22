@@ -243,8 +243,6 @@ def update():
     screenshot("00-updated")
 
 
-# From here on as a new user
-subprocess.run(["adb", "uninstall", APP], capture_output=True)
 adb("install", "-r", APK)
 adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
 
@@ -253,6 +251,10 @@ if not re.search(r"^OK \(\d+ test", result, re.M):
     sys.exit(f"FAIL  the parser matches the web app, the database works and a full inbox is quick, on Android itself\n{result}")
 print("ok    the parser matches the web app, the database works and a full inbox is quick, on Android itself", flush=True)
 print(shell("logcat -d -s ScanSpeed:I | grep ScanSpeed:"), flush=True)
+
+# From here on as a new user, without the SMS access the tests above needed
+subprocess.run(["adb", "uninstall", APP], capture_output=True)
+adb("install", APK)
 
 
 ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute"
