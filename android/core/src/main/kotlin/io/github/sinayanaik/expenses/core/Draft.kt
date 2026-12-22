@@ -12,12 +12,15 @@ class Known(
     rules: List<Rule> = emptyList(),
     entries: List<PastEntry> = emptyList(),
 ) {
+    private val everyMethod = methods
     val methods = methods.filterNot { it.deleted || it.archived }
     val categories = categories.filterNot { it.deleted }.sortedWith(compareBy<Category> { it.sortOrder }.thenBy { it.name.lowercase() })
     val rules = rules.filterNot { it.deleted }
     val history = buildHistory(entries)
 
     fun method(id: String?) = id?.let { methods.firstOrNull { m -> m.id == it } }
+    /** Also of an archived method, which old entries still show. */
+    fun methodName(id: String?) = id?.let { everyMethod.firstOrNull { m -> m.id == it }?.name }
     fun category(id: String?) = id?.let { categories.firstOrNull { c -> c.id == it } }
 }
 

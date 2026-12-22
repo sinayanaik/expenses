@@ -2,88 +2,72 @@ package io.github.sinayanaik.expenses
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import io.github.sinayanaik.expenses.core.ParsedSms
-import io.github.sinayanaik.expenses.core.matchPaymentMethod
-import io.github.sinayanaik.expenses.core.parseSms
-import io.github.sinayanaik.expenses.core.starterCategories
-import io.github.sinayanaik.expenses.core.suggestCategory
-import io.github.sinayanaik.expenses.core.validDate
-import io.github.sinayanaik.expenses.sms.title
+import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.sinayanaik.expenses.data.Target
+import io.github.sinayanaik.expenses.sms.ReviewNotifier
+import io.github.sinayanaik.expenses.ui.Confirm
+import io.github.sinayanaik.expenses.ui.EntrySheet
 import io.github.sinayanaik.expenses.ui.ExpensesTheme
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
-/** The card that opens over the current app when a notification is tapped. Read-only in this first version. */
+/** The card that opens over whatever is on screen: from the banner, "To review", a saved entry, or for a manual one. */
 class ReviewActivity : ComponentActivity() {
     companion object {
-        private const val SMS = "sms"
-        private const val RECEIVED_AT = "received_at"
+        private const val CHOOSE = "category"
 
-        fun intent(context: Context, sms: String, receivedAt: Instant): Intent =
-            Intent(context, ReviewActivity::class.java).putExtra(SMS, sms).putExtra(RECEIVED_AT, receivedAt.toEpochMilli())
+        /** What to edit is in the address: expenses:waiting/12, expenses:saved/<id>, expenses:new. #category opens the list. */
+        fun intent(context: Context, target: Target, chooseCategory: Boolean = false): Intent =
+            Intent(context, ReviewActivity::class.java).setData(Uri.parse("expenses:" + when (target) {
+                is Target.Waiting -> "waiting/${target.id}"
+                is Target.Saved -> "saved/${target.id}"
+                Target.Manual -> "new"
+            } + if (chooseCategory) "#$CHOOSE" else ""))
+
+        private fun target(address: Uri?): Target? {
+            val (kind, id) = address?.schemeSpecificPart.orEmpty().split('/', limit = 2) + listOf("", "")
+            return when (kind) {
+                "waiting" -> id.toLongOrNull()?.let(Target::Waiting)
+                "saved" -> Target.Saved(id)
+                "new" -> Target.Manual
+                else -> null
+            }
+        }
     }
 
-    @OptIn(ExperimentalMaterial3Api::class)
+    private val entry by viewModels<EntryViewModel> { viewModelFactory { initializer { EntryViewModel(ledger) } } }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val body = intent.getStringExtra(SMS) ?: return finish()
-        val day = Instant.ofEpochMilli(intent.getLongExtra(RECEIVED_AT, 0)).atZone(ZoneId.systemDefault()).toLocalDate()
-        val sms = parseSms(body, day)
+        val target = target(intent.data) ?: return finish()
+        entry.load(target, chooseCategory = intent.data?.fragment == CHOOSE)
         setContent {
             ExpensesTheme {
-                ModalBottomSheet(onDismissRequest = ::finish, sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded))) {
-                    Details(sms, sms.validDate(day), onClose = ::finish)
+                var asking by rememberSaveable { mutableStateOf(false) }
+                val close = { if (entry.losesChanges) asking = true else finish() }
+                BackHandler { if (entry.page != Page.Card) entry.page = Page.Card else close() }
+                EntrySheet(entry, onClose = close)
+                if (asking) Confirm("Discard your changes?", "Discard", onYes = ::finish, onNo = { asking = false })
+                LaunchedEffect(entry.done) {
+                    val message = entry.done ?: return@LaunchedEffect
+                    if (target is Target.Waiting) ReviewNotifier(this@ReviewActivity).cancel(target.id)
+                    Toast.makeText(this@ReviewActivity, message, Toast.LENGTH_SHORT).show()
+                    finish()
                 }
             }
         }
     }
-}
-
-@Composable
-private fun Details(sms: ParsedSms, date: LocalDate, onClose: () -> Unit) = Column(
-    Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 24.dp).padding(bottom = 16.dp),
-    verticalArrangement = Arrangement.spacedBy(12.dp),
-) {
-    Text(title(sms), style = MaterialTheme.typography.headlineSmall)
-    Field("Type", if (sms.direction == "credit") "Credit" else "Debit")
-    Field("Date", date.format(DateTimeFormatter.ofPattern("d MMM yyyy")))
-    Field("Paid with", matchPaymentMethod(sms, emptyList()).method?.name ?: "Not in the message")
-    Field("Category", suggestCategory(sms, emptyList(), starterCategories()).category?.name ?: "You will choose")
-    sms.ref?.let { Field("Reference", it) }
-    Text(sms.raw, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text("Checking, changing and saving come in the next version.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Button(onClick = onClose, Modifier.align(Alignment.End)) { Text("Close") }
-}
-
-@Composable
-private fun Field(label: String, value: String) = Row(Modifier.fillMaxWidth()) {
-    Text(label, Modifier.width(110.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    Text(value)
 }

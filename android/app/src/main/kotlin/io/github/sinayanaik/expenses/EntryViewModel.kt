@@ -1,0 +1,120 @@
+package io.github.sinayanaik.expenses
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.Known
+import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.plainAmount
+import io.github.sinayanaik.expenses.data.Duplicate
+import io.github.sinayanaik.expenses.data.Ledger
+import io.github.sinayanaik.expenses.data.SaveResult
+import io.github.sinayanaik.expenses.data.Target
+import io.github.sinayanaik.expenses.data.TransactionRow
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/** Which part of the card is on screen. */
+sealed interface Page {
+    data object Card : Page
+    data object Categories : Page
+    data object Methods : Page
+    data class EditMethod(val method: Method?) : Page
+}
+
+/** The card's state. Outlives turning the phone. */
+class EntryViewModel(private val ledger: Ledger) : ViewModel() {
+    lateinit var target: Target private set
+    var form by mutableStateOf<EntryForm?>(null); private set           // null while loading
+    var known by mutableStateOf(Known()); private set
+    var duplicate by mutableStateOf<Duplicate?>(null); private set
+    var warnings by mutableStateOf(emptyList<String>()); private set
+    var amountMissing by mutableStateOf(false); private set
+    var page by mutableStateOf<Page>(Page.Card)
+    /** Set when the card can close. The text is worth a short message, unless it is empty. */
+    var done by mutableStateOf<String?>(null); private set
+
+    private var original: EntryForm? = null
+    private var merchantEdited = false
+    private var busy = false
+
+    /** A manual entry that was started, or a saved one that was changed. A waiting SMS stays under "To review" anyway. */
+    val losesChanges get() = target !is Target.Waiting && form != original
+
+    fun load(target: Target, chooseCategory: Boolean) {
+        if (this::target.isInitialized) return
+        this.target = target
+        if (chooseCategory) page = Page.Categories
+        viewModelScope.launch {
+            known = ledger.known()
+            form = when (target) {
+                is Target.Waiting -> ledger.review(target.id)?.let {
+                    duplicate = it.duplicate
+                    warnings = it.draft.sms.warnings
+                    EntryForm.of(it.draft)
+                }
+                is Target.Saved -> ledger.entry(target.id)?.let(::formOf)
+                Target.Manual -> EntryForm(date = LocalDate.now(), methodId = known.methods.firstOrNull { it.isDefault }?.id)
+            }
+            original = form
+            if (form == null) done = "Already saved or skipped"
+        }
+    }
+
+    private fun formOf(row: TransactionRow) = EntryForm(
+        amount = plainAmount(row.amountPaise), direction = row.direction, date = LocalDate.parse(row.occurredOn), merchant = row.merchant.orEmpty(),
+        methodId = row.paymentMethodId, categoryId = row.categoryId, notes = row.notes.orEmpty(), tags = row.tags,
+        suggestedCategoryId = row.categoryId, raw = row.rawSms,
+    )
+
+    fun change(edit: EntryForm.() -> EntryForm) {
+        val before = form ?: return
+        form = before.edit()
+        if (form?.merchant != before.merchant) merchantEdited = true
+        if (form?.amountPaise != null) amountMissing = false
+    }
+
+    /** The merchant field was left: suggest a category for the new name. */
+    fun merchantDone() {
+        if (!merchantEdited) return
+        merchantEdited = false
+        change { suggestCategoryAgain(known) }
+    }
+
+    val lastTime get() = form?.lastTime(known, (target as? Target.Saved)?.id)
+
+    fun save() = once {
+        merchantDone()
+        val form = form ?: return@once
+        if (form.amountPaise == null) { amountMissing = true; return@once }
+        when (val result = ledger.save(target, form, evenIfDuplicate = duplicate != null)) {
+            is SaveResult.Saved -> done = "Saved ₹${form.amount.trim()}${known.category(form.categoryId)?.let { " · ${it.name}" }.orEmpty()}"
+            is SaveResult.NeedsCheck -> duplicate = result.duplicate       // the button now says "Save anyway"
+            SaveResult.AlreadyDone -> done = "Already saved or skipped"
+        }
+    }
+
+    fun skip() = once { (target as? Target.Waiting)?.let { ledger.skip(it.id) }; done = "Skipped" }
+    fun delete() = once { (target as? Target.Saved)?.let { ledger.delete(it.id) }; done = "Deleted" }
+
+    fun pickCategory(id: String?) { change { withCategory(id) }; page = Page.Card }
+    fun addCategory(name: String) = once {
+        val id = ledger.category(name, if (form?.direction == "credit") "income" else "expense")
+        known = ledger.known()
+        pickCategory(id)
+    }
+
+    fun pickMethod(id: String?) { change { withMethod(id) }; page = Page.Card }
+    fun addMethod(name: String) = once { val id = ledger.methodNamed(name); known = ledger.known(); pickMethod(id) }
+    fun saveMethod(m: Method) = once { val id = ledger.saveMethod(m); known = ledger.known(); pickMethod(known.method(id)?.id) }
+
+    /** Ignores a second tap while the first one is still being handled. */
+    private fun once(work: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        viewModelScope.launch { try { work() } finally { busy = false } }
+    }
+}

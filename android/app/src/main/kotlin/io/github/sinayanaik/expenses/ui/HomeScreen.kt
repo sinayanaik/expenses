@@ -1,0 +1,111 @@
+package io.github.sinayanaik.expenses.ui
+
+import android.text.format.DateUtils
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import io.github.sinayanaik.expenses.Access
+import io.github.sinayanaik.expenses.core.headline
+import io.github.sinayanaik.expenses.data.Home
+import io.github.sinayanaik.expenses.data.Target
+import io.github.sinayanaik.expenses.sms.LastSms
+import java.time.LocalDate
+
+interface HomeActions {
+    fun allowSms()
+    fun allowNotifications()
+    fun openAppInfo()
+    fun paste()
+    fun edit(target: Target)
+    fun showSample()
+}
+
+@Composable
+fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions) = Scaffold { inner ->
+    LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { Text("Expenses", style = MaterialTheme.typography.headlineMedium) }
+        if (!access.sms || !access.notifications) item { Setup(access, actions) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(actions::paste) { Text("Paste SMS") }
+                OutlinedButton({ actions.edit(Target.Manual) }) { Text("+ Add manually", color = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        if (home == null) return@LazyColumn
+
+        if (home.waiting.isNotEmpty()) {
+            item { ListTitle("To review (${home.waiting.size})") }
+            items(home.waiting, key = { "waiting ${it.id}" }) {
+                Entry(it.title, "${details(it)} · ${shortDate(it.draft.date)}",
+                    note = if (it.duplicate != null) "Possible duplicate" else if (it.draft.sms.warnings.isNotEmpty()) "Is this a payment?" else null) { actions.edit(Target.Waiting(it.id)) }
+            }
+        }
+        item { ListTitle("Recently saved") }
+        if (home.recent.isEmpty()) item { Note("Nothing yet. A payment you save shows up here, and you can tap it to change it.") }
+        items(home.recent, key = { "saved ${it.id}" }) {
+            Entry(headline(it.amountPaise, it.direction, it.merchant), "${details(it, home.known)} · ${shortDate(LocalDate.parse(it.occurredOn))}") { actions.edit(Target.Saved(it.id)) }
+        }
+        item { SmsStatus(access, lastSms, version, actions) }
+    }
+}
+
+@Composable
+private fun ListTitle(text: String) = Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
+
+@Composable
+private fun Entry(title: String, details: String, note: String? = null, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Note(details)
+        if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** Shown only while something is missing. */
+@Composable
+private fun Setup(access: Access, actions: HomeActions) = Section("Finish setting up") {
+    Permission(access.notifications, "Can show notifications", "Cannot show notifications", "Allow notifications", actions::allowNotifications)
+    Permission(access.sms, "Can see bank SMS", "Cannot see bank SMS", "Allow SMS", actions::allowSms)
+    if (access.locked) {
+        Text("Android locks SMS access for apps from outside the Play Store. To unlock it, once:", Modifier.padding(top = 8.dp))
+        Text("1. Tap Allow SMS. Android says access was denied: tap Close. This makes the next step possible.")
+        Text("2. Tap Open App info. Then tap ⋮ at the top right and Allow restricted settings.")
+        Text("3. Come back and tap Allow SMS again. If nothing happens, tap Open App info, then Permissions, SMS, Allow.")
+        Note("No ⋮? The page must be titled App info: if it says App permissions, go back one page. Advanced Protection also hides it.")
+        Button(actions::openAppInfo) { Text("Open App info") }
+    }
+}
+
+@Composable
+private fun Permission(given: Boolean, yes: String, no: String, button: String, onAllow: () -> Unit) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Text(if (given) "✓ $yes" else "✗ $no", Modifier.weight(1f))
+    if (!given) Button(onAllow) { Text(button) }
+}
+
+@Composable
+private fun SmsStatus(access: Access, last: LastSms?, version: String, actions: HomeActions) = Section("Bank SMS") {
+    Text(if (last == null) "No SMS seen yet." else "Last SMS seen ${DateUtils.getRelativeTimeSpanString(last.at.toEpochMilli())}.\n${last.outcome}.")
+    Note("If a bank message arrives and nothing changes here, open App info, then Battery, and allow background use. Xiaomi, Oppo, Vivo and Realme phones also have an Autostart switch.")
+    if (access.notifications) {
+        TextButton(actions::showSample, contentPadding = PaddingValues(0.dp)) { Text("Send a sample payment") }
+        Note("It behaves like a real one, so skip or delete it afterwards.")
+    }
+    Note("Version $version")
+}
