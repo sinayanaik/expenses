@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The receipt from icons/icon.svg, scaled into the adaptive icon's safe area. The clip leaves the rupee sign see-through. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
+    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.62" android:scaleY="0.62">
+        <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+            android:pathData="M128 96h256v320l-25.6-25.6-25.6 25.6-25.6-25.6-25.6 25.6-25.6-25.6-25.6 25.6-25.6-25.6-25.6 25.6-25.6-25.6L128 416z
+M195 175H317V197H290.7A45 45 0 0 1 294.6 211H317V233H291A45 45 0 0 1 248 265L292 324.6L276 339.8L195 252V243H246A23 23 0 0 0 268.5 233H195V211H270.6A23 23 0 0 0 246 197H195z" />
+    </group>
+</vector>

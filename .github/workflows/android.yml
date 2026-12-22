@@ -1,0 +1,214 @@
+# Compiles the Android app on every commit and publishes the APK for download.
+#   any branch   -> pre-release "preview-<branch>", replaced by each commit, linked from the branch's pull request
+#   main         -> numbered release, always at /releases/latest/download/expenses.apk
+# Nothing is published unless every test passes.
+# Until the two signing secrets exist (see README), all builds are the trial app, signed with a throwaway key.
+name: Android app
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+  delete:
+  workflow_dispatch:
+    inputs:
+      ownership_snippet:
+        description: "Only for registering the app with Google: the text the Android Developer Console asks you to put in adi-registration.properties"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'delete' && github.ref != 'refs/heads/main' }}
+
+env:
+  REPO: ${{ github.repository }}
+
+defaults:
+  run:
+    shell: bash                # with pipefail, so a failed check is not hidden by the command after the pipe
+
+jobs:
+  # A pushed commit is built by its push. Pull requests build here only when they come from a fork,
+  # which gets no secrets and publishes nothing.
+  build:
+    if: >-
+      github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request' && github.event.action != 'closed' &&
+       github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      channel: ${{ steps.pick.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: The Android parser is compared with today's web parser
+        run: node tests/export-golden.mjs --check
+
+      - name: Release or trial
+        id: pick
+        env:
+          HAS_KEY: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+        run: |
+          [ "$HAS_KEY" = true ] && channel=release || channel=trial
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+          echo "variant=${channel^}" >> "$GITHUB_OUTPUT"
+
+      - name: Add Google's ownership proof
+        if: inputs.ownership_snippet != ''
+        env:
+          SNIPPET: ${{ inputs.ownership_snippet }}
+        run: |
+          mkdir -p android/app/src/main/assets
+          printf '%s' "$SNIPPET" > android/app/src/main/assets/adi-registration.properties
+
+      - name: Test and compile
+        working-directory: android
+        run: ./gradlew --console=plain -PbuildNumber=${{ github.run_number }} :core:test :app:lintRelease :app:assemble${{ steps.pick.outputs.variant }}
+
+      # Only this step sees the key
+      - name: Sign
+        if: steps.pick.outputs.channel == 'release'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: .github/scripts/sign-apk.sh android/app/build/outputs/apk/release/app-release-unsigned.apk expenses.apk
+
+      - name: Collect the trial APK
+        if: steps.pick.outputs.channel == 'trial'
+        run: cp android/app/build/outputs/apk/trial/app-trial.apk expenses.apk
+
+      - name: Check what is about to be published
+        run: .github/scripts/check-apk.sh expenses.apk "${{ steps.pick.outputs.channel }}" "${{ github.run_number }}" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ inputs.ownership_snippet != '' && 'ownership-proof' || 'expenses-apk' }}
+          path: |
+            expenses.apk
+            expenses.apk.info
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-reports
+          path: android/*/build/reports
+          retention-days: 7
+
+  # Installs the app on an emulator and sends it real SMS
+  phone-test:
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'pull_request' && github.event.action != 'closed' &&
+       github.event.pull_request.head.repo.full_name != github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Let the emulator use hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Compile
+        working-directory: android
+        run: ./gradlew --console=plain :app:assembleTrial :app:assembleTrialAndroidTest
+      - uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          working-directory: android
+          script: python3 phone_test.py
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: phone-screenshots
+          path: android/build/phone-test
+          retention-days: 14
+
+  publish:
+    needs: [build, phone-test]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write        # releases
+      pull-requests: write   # the comment with the link
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: expenses-apk
+      - name: Publish the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.build.outputs.channel }}
+          BRANCH: ${{ github.ref_name }}
+          MAIN: ${{ github.event.repository.default_branch }}
+          NUMBER: ${{ github.run_number }}
+        run: .github/scripts/publish-apk.sh
+
+  # A pull request opened after its commits were built: post the link straight away
+  link:
+    if: >-
+      github.event_name == 'pull_request' && (github.event.action == 'opened' || github.event.action == 'reopened') &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.head_ref }}
+          PR: ${{ github.event.pull_request.number }}
+        run: .github/scripts/link-apk.sh
+
+  # The pull request is closed or the branch is deleted: its preview goes too
+  clean-up:
+    if: >-
+      (github.event_name == 'delete' && github.event.ref_type == 'branch') ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.event_name == 'delete' && github.event.ref || github.head_ref }}
+        run: |
+          . .github/scripts/preview-tag.sh
+          tag=$(preview_tag "$BRANCH")
+          if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then gh release delete "$tag" -R "$REPO" --cleanup-tag --yes; else echo "No preview for $BRANCH"; fi

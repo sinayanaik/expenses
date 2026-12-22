@@ -1,0 +1,135 @@
+#!/usr/bin/env python3
+"""Installs the trial app on a running emulator, sends it SMS the way a phone network would, and checks what shows up.
+
+    ./gradlew :app:assembleTrial :app:assembleTrialAndroidTest && python3 phone_test.py
+
+Screenshots go to build/phone-test. Emulator only: real phones cannot be sent a pretend SMS.
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+APP = "io.github.sinayanaik.expenses.trial"
+MAIN = f"{APP}/io.github.sinayanaik.expenses.MainActivity"
+HERE = Path(__file__).parent
+SHOTS = HERE / "build" / "phone-test"
+BANK = "57575"                                   # the emulator only takes digits as a sender, and banks do use short codes
+
+
+def adb(*args, binary=False):
+    r = subprocess.run(["adb", *args], capture_output=True, timeout=180)
+    if r.returncode:
+        sys.exit(f"adb {' '.join(args)} failed:\n{r.stdout.decode()}{r.stderr.decode()}")
+    return r.stdout if binary else r.stdout.decode()
+
+
+def shell(cmd):
+    return adb("shell", cmd)
+
+
+def screenshot(name):
+    (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+
+def wait(what, check, seconds=30):
+    end = time.time() + seconds
+    while time.time() < end:
+        got = check()
+        if got:
+            print(f"ok    {what}", flush=True)
+            return got
+        time.sleep(0.5)
+    screenshot("failed")
+    (SHOTS / "failed-notifications.txt").write_text(shell("dumpsys notification --noredact"))
+    (SHOTS / "failed-log.txt").write_text(adb("logcat", "-d"))
+    sys.exit(f"FAIL  {what}")
+
+
+def notifications():
+    """Titles of the app's notifications."""
+    records = re.split(r"\n(?=\s*NotificationRecord\()", shell("dumpsys notification --noredact").split("Notification List:")[-1])
+    return [m.group(1) for r in records if f"pkg={APP}" in r for m in [re.search(r"android\.title=String \((.*)\)", r)] if m]
+
+
+def screen():
+    """[(text, (x, y))] of what is on the screen."""
+    out = adb("exec-out", "uiautomator dump /dev/tty 2>/dev/null")
+    if "<hierarchy" not in out:
+        return []
+    root = ET.fromstring(out[out.index("<?xml"):out.rindex("</hierarchy>") + len("</hierarchy>")])
+    nodes = []
+    for n in root.iter("node"):
+        x1, y1, x2, y2 = map(int, re.findall(r"-?\d+", n.get("bounds")))
+        nodes.append((n.get("text"), ((x1 + x2) // 2, (y1 + y2) // 2)))
+    return nodes
+
+
+def find(text):
+    return next((at for t, at in screen() if text in t), None)
+
+
+def sms(text, sender=BANK):
+    adb("emu", "sms", "send", sender, text)
+
+
+def open_app():
+    shell(f"am start -W -n {MAIN}")
+
+
+SHOTS.mkdir(parents=True, exist_ok=True)
+adb("wait-for-device")
+adb("install", "-r", str(HERE / "app/build/outputs/apk/trial/app-trial.apk"))
+adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
+
+result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
+if not re.search(r"^OK \(\d+ test", result, re.M):
+    sys.exit(f"FAIL  the parser on Android matches the web app\n{result}")
+print("ok    the parser on Android matches the web app", flush=True)
+
+shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard")
+open_app()
+wait("asks for permission on first start", lambda: find("Cannot see SMS yet"))
+screenshot("1-first-start")
+
+for p in ("RECEIVE_SMS", "READ_SMS", "POST_NOTIFICATIONS"):
+    shell(f"pm grant {APP} android.permission.{p}")
+shell("input keyevent KEYCODE_HOME")
+open_app()
+wait("sees that permission was given", lambda: find("Can see new SMS"))
+wait("no SMS seen yet", lambda: find("No SMS seen yet"))
+screenshot("2-ready")
+
+shell("input keyevent KEYCODE_HOME")
+sms("Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute")
+wait("a card payment shows a notification", lambda: "₹1,002.00 at ZEPTO" in notifications())
+screenshot("3-banner")
+
+sms("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
+sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
+open_app()
+wait("an OTP and an offer are seen and ignored", lambda: find("Ignored: Looks like an offer"))
+assert notifications() == ["₹1,002.00 at ZEPTO"], notifications()
+screenshot("4-ignored")
+
+shell("input keyevent KEYCODE_HOME")
+time.sleep(1)
+shell(f"am kill {APP}")
+wait("the app is closed", lambda: not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip())
+sms("Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012. "
+    "If this was not you, call 18001234567 at once or visit your nearest branch with a photo ID. -Axis Bank")
+wait("a long SMS is noticed while the app is closed", lambda: "₹5,000.00 from RAHUL KUMAR" in notifications())
+
+shell("cmd statusbar expand-notifications")
+at = wait("the notification is in the shade", lambda: find("₹1,002.00 at ZEPTO"))
+time.sleep(1)
+screenshot("5-shade")
+at = find("₹1,002.00 at ZEPTO") or at
+shell(f"input tap {at[0]} {at[1]}")
+wait("tapping it opens the card", lambda: find("SBI Credit Card ••1046") and find("Groceries") and find("26 Oct 2026"))
+time.sleep(1)
+screenshot("6-card")
+wait("the tapped notification is gone", lambda: notifications() == ["₹5,000.00 from RAHUL KUMAR"])
+print("All phone tests passed")
