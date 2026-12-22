@@ -10,7 +10,8 @@ App id: \`$(info app_id)\`
 Signing certificate SHA-256: \`$(info sha256)\`"
 [ "$CHANNEL" = trial ] && notes="$notes
 
-**Trial build**, signed with a throwaway key. It installs beside the real app. If an older trial is installed, uninstall that first."
+Installs over an older version and keeps what you saved. Only versions up to 0.1.16 must be uninstalled first.
+Its signing key is public, so install it only from this repository."
 
 if [ "$BRANCH" = "$MAIN" ]; then
   # A full release, not a pre-release, also for the trial app: /releases/latest/ skips pre-releases

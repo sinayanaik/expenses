@@ -45,7 +45,7 @@ private val SPACES = js("""\s+""")
 private val ENDS = js("""^\s+|\s+$""")
 
 internal fun String.jsTrim() = replace(ENDS, "")
-internal fun String.collapseSpaces() = replace(SPACES, " ").jsTrim()
+fun String.collapseSpaces() = replace(SPACES, " ").jsTrim()
 
 // match[1] in JavaScript: null when the group took no part in the match
 internal fun MatchResult.group(n: Int): String? = groups[n]?.value

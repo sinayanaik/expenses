@@ -11,3 +11,5 @@ android/local.properties
 *.keystore
 *.p12
 expenses-key/
+# except the trial app's, which is public on purpose (see README)
+!android/app/trial-key.p12

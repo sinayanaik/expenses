@@ -5,13 +5,14 @@
 
     <!-- See a bank SMS as it arrives -->
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
-    <!-- "Scan inbox", only when asked. Declared from the first build so that installing it is a fair test
-         of whether Play Protect accepts the finished app. The same goes for INTERNET, which sync will use. -->
+    <!-- For "Scan inbox" (READ_SMS) and sync (INTERNET), which come next. Declared from the first build
+         so that installing it is a fair test of whether Play Protect accepts the finished app. -->
     <uses-permission android:name="android.permission.READ_SMS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
+        android:name=".App"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/no_backup"
@@ -28,13 +29,30 @@
             </intent-filter>
         </activity>
 
+        <!-- Messages: long-press an SMS, Share, Expenses. It only adds to "To review". -->
+        <activity
+            android:name=".ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.Expenses.Sheet">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- Opens over whatever is on screen when the notification is tapped -->
         <activity
             android:name=".ReviewActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Expenses.Sheet" />
+
+        <!-- The buttons on the notification -->
+        <receiver android:name=".sms.ReviewActions" android:exported="false" />
 
         <!-- The permission means only the system can send to this -->
         <receiver

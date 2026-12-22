@@ -74,9 +74,20 @@ time they open. The `'v1'` in the repo is only a placeholder.
 
 ## Android app
 
-The app in [`android/`](android) is a native Android app that notices bank SMS as they arrive. It is being built in
-steps. **This first version** gets the permissions, notices a payment and shows a notification; checking, saving,
-the other screens and sync come next.
+The app in [`android/`](android) is a native Android app that sees bank SMS as they arrive and asks you to check them.
+It is being built in steps.
+
+- **When a payment SMS arrives**, a banner drops down a few seconds later, after the Messages app's own. If the category
+  is known, tap **Save**. If the shop is new, tap one of your two most-used categories, or **Choose…**. It remembers your
+  choice for next time, and saves a new card too.
+- **Tap the banner** to check or change everything first: amount, date, merchant, category, payment method, tags, notes.
+- **Missed one?** It waits under **To review** in the app. A payment that looks like one you already have is never saved
+  in one tap.
+- **Other ways in:** *Paste SMS*, *+ Add manually*, or Messages → long-press an SMS → Share → *Expenses*.
+- **Private:** the text of an SMS that is not a payment is never stored, and skipping a payment erases its text.
+
+**Not there yet:** scanning old SMS, the full List, Stats, Settings, and sync with the web app. Until sync comes, entries
+are only on the phone.
 
 ### Download
 
@@ -92,27 +103,58 @@ the tests pass, including one that sends real SMS to an emulated phone.
 ### Install
 
 1. Open the link on your phone and open the downloaded file. Allow your browser to install apps if Android asks.
-2. Open the app and tap **Allow**. If Android refuses SMS access, open **App info → ⋮ → Allow restricted settings**,
-   then allow SMS under **Permissions**. Android does this to every app from outside the Play Store.
-3. If Play Protect blocks the install (it does this in India for apps that read SMS), install from a computer with
-   [adb](https://developer.android.com/tools/releases/platform-tools): `adb install expenses.apk`.
+2. Open the app, tap **Allow notifications**, then **Allow SMS**.
+3. Android locks SMS access for apps from outside the Play Store. When it says *App was denied access to SMS*:
+   1. Tap **Close** (or **OK**), then **Open App info** in the app.
+   2. Tap **⋮** at the top right, then **Allow restricted settings**. The page must be titled *App info*: from
+      *App permissions*, go back one page. The option only appears after Android has refused once.
+   3. Go back to the app and tap **Allow SMS** again.
 
-### Signing key (once)
+   If the option is missing (Android's *Advanced Protection* hides it), a computer with
+   [adb](https://developer.android.com/tools/releases/platform-tools) can unlock it. For the trial app, add `.trial` to the name:
 
-Android installs an update only when it is signed with the same key. Until you set yours, GitHub builds
-*Expenses (trial)*, a separate app with a new throwaway key each time, so an old trial must be uninstalled first.
+   ```sh
+   adb shell appops set io.github.sinayanaik.expenses ACCESS_RESTRICTED_SETTINGS allow
+   adb shell pm grant io.github.sinayanaik.expenses android.permission.RECEIVE_SMS
+   adb shell pm grant io.github.sinayanaik.expenses android.permission.READ_SMS
+   ```
+4. If Play Protect blocks the install (it can do this in India for apps that read SMS), install from a computer instead:
+   `adb install expenses.apk`.
 
-1. On your computer, run `bash android/make-key.sh`. It needs Java; without it, use [Google Cloud Shell](https://shell.cloud.google.com).
-2. Add the two values it names under **Settings → Secrets and variables → Actions**.
+### Updates
+
+Download the newest version and open it: it installs over the old one, and your entries and SMS access stay. Versions up to
+0.1.16 had a different key each time, so uninstall those first.
+
+Android installs an update only when it is signed with the same key as the app it replaces. That key is in this public
+repository ([`trial-key.p12`](android/app/trial-key.p12)), so nothing has to be set up. The price: anyone could sign a fake
+update with it. **Install the app only from this repository.**
+
+### Your own private key (optional)
+
+With a key only you have, nobody else can make an update your phone accepts, and you can register the app with Google. The
+app is then called *Expenses* instead of *Expenses (trial)*. To Android that is another app: it starts empty and needs SMS
+access again.
+
+1. Make the key. On a computer with Java, run `bash android/make-key.sh`. On a phone, open
+   [Google Cloud Shell](https://shell.cloud.google.com) in the browser and run:
+
+   ```sh
+   curl -sSLO https://raw.githubusercontent.com/sinayanaik/expenses/main/android/make-key.sh && bash make-key.sh
+   ```
+2. It names two files. Add the text of each as a secret with the name of the file, without `.txt`, under
+   [**Settings → Secrets and variables → Actions**](https://github.com/sinayanaik/expenses/settings/secrets/actions).
+   With the [GitHub CLI](https://cli.github.com) there is nothing to copy: `gh auth login`, then for both names
+   `gh secret set ANDROID_KEYSTORE_BASE64 -R sinayanaik/expenses < expenses-key/ANDROID_KEYSTORE_BASE64.txt`.
 3. Keep a private copy of the folder it made. If the key is lost, the app can never be updated again.
 
-Pull requests from other people's forks are tested, but never get the key and never publish anything.
+Pull requests from other people's forks are tested, but never get your private key and never publish anything.
 
-### Register with Google (once)
+### Register with Google (later)
 
 Google is making Android refuse apps whose developer it does not know, country by country from January 2027. A free
 [limited distribution account](https://developer.android.com/developer-verification/guides/limited-distribution)
-covers up to 50 of your own devices and needs no government ID. Set the signing key first.
+covers up to 50 of your own devices and needs no government ID. Set your own private key first.
 
 1. Sign up at the [Android Developer Console](https://developer.android.com/developer-verification/guides/android-developer-console)
    with a Google account that has 2-Step Verification, and choose *limited distribution*.
@@ -128,12 +170,13 @@ Without registration you can still install with `adb`, or turn on Android's *adv
 
 ```sh
 cd android
-./gradlew :core:test :app:assembleTrial     # needs Java 21 and the Android SDK
+./gradlew :core:test :app:testTrialUnitTest :app:assembleTrial     # needs Java 21 and the Android SDK
 ```
 
 `android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them.
 After changing either parser, run `node tests/export-golden.mjs`, which writes the web app's answers for the
-Android tests to compare against.
+Android tests to compare against. `android/app` holds the screens and the database, with the same tables as the web app.
+`android/phone_test.py` sends real SMS to an emulator and taps through the app.
 
 ## How it works
 

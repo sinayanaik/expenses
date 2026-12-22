@@ -11,6 +11,7 @@ data class Method(
     val bank: String? = null,
     val last4: String? = null,
     val keywords: List<String> = emptyList(),
+    val isDefault: Boolean = false,         // preselected for manual entries
     val archived: Boolean = false,
     val deleted: Boolean = false,
 )

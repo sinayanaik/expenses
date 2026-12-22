@@ -2,7 +2,7 @@
 #   any branch   -> pre-release "preview-<branch>", replaced by each commit, linked from the branch's pull request
 #   main         -> numbered release, always at /releases/latest/download/expenses.apk
 # Nothing is published unless every test passes, and a merged branch's preview is removed only after main has published.
-# Until the two signing secrets exist (see README), all builds are the trial app, signed with a throwaway key.
+# Until the two signing secrets exist (see README), all builds are the trial app, signed with the public key in android/app.
 name: Android app
 
 on:
@@ -74,9 +74,14 @@ jobs:
           mkdir -p android/app/src/main/assets
           printf '%s' "$SNIPPET" > android/app/src/main/assets/adi-registration.properties
 
+      # The Android system files that the desktop tests of the screens run on
+      - uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('android/gradle/libs.versions.toml') }}
       - name: Test and compile
         working-directory: android
-        run: ./gradlew --console=plain -PbuildNumber=${{ github.run_number }} :core:test :app:lintRelease :app:assemble${{ steps.pick.outputs.variant }}
+        run: ./gradlew --console=plain -PbuildNumber=${{ github.run_number }} :core:test :app:testTrialUnitTest :app:lintRelease :app:assemble${{ steps.pick.outputs.variant }}
 
       # Only this step sees the key
       - name: Sign

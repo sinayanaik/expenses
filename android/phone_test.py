@@ -16,6 +16,7 @@ APP = "io.github.sinayanaik.expenses.trial"
 MAIN = f"{APP}/io.github.sinayanaik.expenses.MainActivity"
 HERE = Path(__file__).parent
 SHOTS = HERE / "build" / "phone-test"
+APK = str(HERE / "app/build/outputs/apk/trial/app-trial.apk")
 BANK = "57575"                                   # the emulator only takes digits as a sender, and banks do use short codes
 
 
@@ -34,13 +35,35 @@ def screenshot(name):
     (SHOTS / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
 
 
+class Failed(Exception):
+    pass
+
+
 def fail(what):
-    screenshot("failed")
+    print(f"FAIL  {what}")
+    name = f"failed-{len(failures) + 1}"
+    screenshot(name)
     print("On screen:", *[repr(n.get("text")) for n in dump() if n.get("text")], sep="\n  ")
     print("Notifications:", notifications())
-    (SHOTS / "failed-notifications.txt").write_text(shell("dumpsys notification --noredact"))
-    (SHOTS / "failed-log.txt").write_text(adb("logcat", "-d"))
-    sys.exit(f"FAIL  {what}")
+    (SHOTS / f"{name}-notifications.txt").write_text(shell("dumpsys notification --noredact"))
+    (SHOTS / f"{name}-log.txt").write_text(adb("logcat", "-d"))
+    raise Failed(what)
+
+
+failures = []
+
+
+def scenario(f):
+    """Runs f at once. A failure is noted and the next scenario still runs, so one run shows everything that is wrong."""
+    print(f"----  {f.__doc__}", flush=True)
+    try:
+        f()
+    except Failed as e:
+        failures.append(f"{f.__doc__}: {e}")
+        # Clear away what is left on the screen. A stopped app gets no SMS until it is opened, so open it again.
+        for p in ("com.google.android.permissioncontroller", "com.android.settings", APP):
+            shell(f"am force-stop {p}")
+        shell(f"cmd statusbar collapse; am start -W -n {MAIN}; input keyevent KEYCODE_HOME")
 
 
 def app_trouble():
@@ -66,9 +89,14 @@ def wait(what, check, seconds=30):
 
 
 def notifications():
-    """Titles of the app's notifications."""
+    """The app's notifications, title: text."""
     records = re.split(r"\n(?=\s*NotificationRecord\()", shell("dumpsys notification --noredact").split("Notification List:")[-1])
-    return [m.group(1) for r in records if f"pkg={APP}" in r for m in [re.search(r"android\.title=String \((.*)\)", r)] if m]
+    texts = lambda r: [m.group(1) for k in ("title", "text") for m in [re.search(rf"android\.{k}=String \((.*)\)", r)] if m]
+    return [": ".join(texts(r)) for r in records if f"pkg={APP}" in r and texts(r)]
+
+
+def notified(text):
+    return any(text in n for n in notifications())
 
 
 def dump():
@@ -101,11 +129,49 @@ def screen():
         shell(f"input tap {x} {y}")
         time.sleep(1)
         nodes = dump()
-    return [(n.get("text"), center(n)) for n in nodes]
+    return [(t, center(n)) for n in nodes for t in (n.get("text"), n.get("content-desc")) if t]
 
 
-def find(text):
-    return next((at for t, at in screen() if text in t), None)
+def find(text, exact=False):
+    return next((at for t, at in screen() if (t == text if exact else text in t)), None)
+
+
+def tap(text, exact=True, seconds=30):
+    wait(f"{text!r} is there", lambda: find(text, exact), seconds)
+    time.sleep(0.7)                                  # whatever is sliding in has stopped by then
+    at = find(text, exact) or fail(f"{text!r} went away")
+    shell(f"input tap {at[0]} {at[1]}")
+
+
+def see(text):
+    wait(f"shows {text!r}", lambda: find(text))
+
+
+def closed():
+    """Asks Android to end the app the way it does to free memory. It refuses until the app has fully left the screen."""
+    shell(f"am kill {APP}")
+    time.sleep(0.5)
+    return not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip()
+
+
+def shade(title, button):
+    """Pulls down the list of notifications and unfolds ours. Android folds all but the first, and the first is the SMS itself."""
+    time.sleep(4)                                    # its banner has come by then, so nothing moves under the finger
+    shell("cmd statusbar expand-notifications")
+    wait(f"{title!r} is in the shade", lambda: find(title))
+    for _ in range(3):
+        time.sleep(1.5)
+        if find(button, exact=True):
+            return
+        x, y = find(title) or fail(f"{title!r} went away")
+        shell(f"input swipe {x} {y} {x} {y + 400} 300")
+    fail(f"the notification has no {button!r}")
+
+
+def banners():
+    """Which app's banners dropped down since the log was cleared, in order."""
+    log = shell("logcat -d -b events -s sysui_heads_up_status:*")
+    return re.findall(r"\[\d+\|([\w.]+)\|.*,1\]", log)
 
 
 def sms(text, sender=BANK):
@@ -126,15 +192,15 @@ def until(check, act, tries=5):
                 if check():
                     return
             time.sleep(0.5)
-    sys.exit("FAIL  the emulator does not switch screens")
+    fail("the emulator does not switch screens")
 
 
 def open_app():
-    until(lambda: in_front(APP), lambda: shell(f"am start -W -n {MAIN}"))
+    until(lambda: in_front(APP), lambda: shell(f"cmd statusbar collapse; am start -W -n {MAIN}"))
 
 
 def go_home():
-    until(lambda: not in_front(APP), lambda: shell("input keyevent KEYCODE_HOME"))
+    until(lambda: not in_front(APP), lambda: shell("cmd statusbar collapse; input keyevent KEYCODE_HOME"))
 
 
 SHOTS.mkdir(parents=True, exist_ok=True)
@@ -142,71 +208,201 @@ adb("wait-for-device")
 shell("settings put global hide_error_dialogs 1")
 shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME")
 wait("the emulator's home screen is ready", lambda: find("Chrome"), seconds=120)
-adb("install", "-r", str(HERE / "app/build/outputs/apk/trial/app-trial.apk"))
+adb("install", "-r", APK)
 adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
 
 result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
 if not re.search(r"^OK \(\d+ test", result, re.M):
-    sys.exit(f"FAIL  the parser on Android matches the web app\n{result}")
-print("ok    the parser on Android matches the web app", flush=True)
+    sys.exit(f"FAIL  the parser matches the web app and the database works, on Android itself\n{result}")
+print("ok    the parser matches the web app and the database works, on Android itself", flush=True)
 
-open_app()
-wait("asks for permission on first start", lambda: find("Cannot see SMS yet"))
-screenshot("1-first-start")
+ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute"
+CHAI = "Rs.{} spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26. Not you? Call 18002586161"
 
+
+@scenario
+def permissions():
+    """SMS access is locked, as on a phone where the app was downloaded, and the app's own steps unlock it"""
+    shell(f"appops set {APP} ACCESS_RESTRICTED_SETTINGS deny")
+    open_app()
+    see("Cannot see bank SMS")
+    screenshot("01-first-start")
+    tap("Allow notifications")
+    tap("Allow")                                     # Android's own question
+    see("Can show notifications")
+    tap("Allow SMS")
+    wait("Android refuses, as it did on a real phone", lambda: find("denied access"))
+    screenshot("02-refused")
+    tap("Close" if find("Close", exact=True) else "OK")  # depends on the Android version
+    see("Allow restricted settings")
+    screenshot("03-steps")
+    tap("Open App info")
+    tap("More options")
+    tap("Allow restricted settings")
+    time.sleep(1)
+    screenshot("04-unlocked")
+    until(lambda: in_front(APP), lambda: shell("input keyevent KEYCODE_BACK"))
+    tap("Allow SMS")
+    tap("Allow")
+    wait("nothing is left to set up", lambda: find("Paste SMS") and not find("Finish setting up"))
+
+
+# Whatever happened above, the rest is tested with access
 for p in ("RECEIVE_SMS", "READ_SMS", "POST_NOTIFICATIONS"):
     shell(f"pm grant {APP} android.permission.{p}")
-go_home()
-open_app()
-wait("sees that permission was given", lambda: find("Can see new SMS"))
-wait("no SMS seen yet", lambda: find("No SMS seen yet"))
-screenshot("2-ready")
 
-go_home()
-sms("Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute")
-wait("a card payment shows a notification", lambda: "₹1,002.00 at ZEPTO" in notifications())
 
-sms("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
-open_app()
-wait("an OTP is seen and ignored", lambda: find("Ignored: An OTP, reminder or statement"))
-sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
-wait("an offer is seen and ignored, and the open screen says so", lambda: find("Ignored: Looks like an offer"))
-assert notifications() == ["₹1,002.00 at ZEPTO"], notifications()
-screenshot("4-ignored")
+@scenario
+def one_tap():
+    """A payment with a known category is saved from the banner"""
+    go_home()
+    sms(ZEPTO)
+    wait("the banner asks", lambda: notified("₹1,002.00 at ZEPTO: SBI Credit Card · Groceries?"))
+    shade("₹1,002.00 at ZEPTO", "Save")
+    screenshot("06-shade")
+    tap("Save")
+    wait("it says so", lambda: notified("Saved ₹1,002.00 at ZEPTO: Groceries · SBI Credit Card"))
+    open_app()
+    wait("it is in the app", lambda: find("Recently saved") and find("₹1,002.00 at ZEPTO") and find("Groceries · SBI Credit Card"))
 
-go_home()
-shell(f"am kill {APP}")
-wait("the app is closed", lambda: not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip())
-sms("Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012. "
-    "If this was not you, call 18001234567 immediately or visit your nearest branch with a photo ID. -Axis Bank")
-wait("a long SMS is noticed while the app is closed", lambda: "₹5,000.00 from RAHUL KUMAR" in notifications())
 
-shell("cmd statusbar expand-notifications")
-at = wait("the notification is in the shade", lambda: find("₹1,002.00 at ZEPTO"))
-time.sleep(1)
-screenshot("5-shade")
-at = find("₹1,002.00 at ZEPTO") or at
-shell(f"input tap {at[0]} {at[1]}")
-wait("tapping it opens the card", lambda: find("SBI Credit Card ••1046") and find("Groceries") and find("26 Oct 2026"))
-time.sleep(1)
-screenshot("6-card")
-wait("the tapped notification is gone", lambda: notifications() == ["₹5,000.00 from RAHUL KUMAR"])
+@scenario
+def not_payments():
+    """An OTP and an offer are left alone"""
+    before = notifications()
+    open_app()
+    sms("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
+    see("Ignored: An OTP, reminder or statement")
+    sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
+    see("Ignored: Looks like an offer")
+    if len(notifications()) > len(before) or find("To review"):
+        fail("they were taken for payments")
 
-go_home()
-open_app()
-at = wait("the sample button is there", lambda: find("Show a sample"))
-shell(f"input tap {at[0]} {at[1]}")
-wait("the sample shows a notification", lambda: "₹1,002.00 at ZEPTO" in notifications())
-time.sleep(1)
-screenshot("7-banner")
-check_app_is_healthy()
 
-# Last, make sure the check above can fail (not with wait(), which stops at the first sign of trouble)
-shell(f"am crash {APP}")
+@scenario
+def new_merchant():
+    """A new shop and a new card, while the app is closed: choose the category, and it is remembered"""
+    go_home()
+    wait("the app is closed", closed)
+    sms(CHAI.format("60.00"))
+    wait("the banner asks", lambda: notified("₹60.00 at CHAI POINT: HDFC Credit Card ••4321 · Choose a category"))
+    shade("₹60.00 at CHAI POINT", "Choose…")
+    screenshot("07-choose")
+    tap("Choose…")
+    tap("Food & dining")
+    see("HDFC Credit Card ••4321 (new)")
+    screenshot("08-card")
+    tap("Save")
+    wait("the banner is gone", lambda: not notified("CHAI POINT"))
+    sms(CHAI.format("75.00"))
+    wait("the next one is filled in", lambda: notified("₹75.00 at CHAI POINT: HDFC Credit Card ••4321 · Food & dining?"))
+
+
+@scenario
+def missed():
+    """Banners that were missed wait in the app, also after it was closed"""
+    go_home()
+    sms("Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012. "
+        "If this was not you, call 18001234567 immediately or visit your nearest branch with a photo ID. -Axis Bank")
+    wait("a long SMS is read in one piece", lambda: notified("₹5,000.00 from RAHUL KUMAR"))
+    shell(f"am force-stop {APP}")                    # takes its notifications away too
+    wait("no banners are left", lambda: not notifications())
+    open_app()
+    see("To review (2)")
+    screenshot("09-home")
+    tap("₹75.00 at CHAI POINT")
+    see("Check this payment")
+    tap("Save")
+    see("To review (1)")
+    tap("₹5,000.00 from RAHUL KUMAR")
+    tap("Skip")
+    wait("a skipped one is not offered again", lambda: find("Recently saved") and not find("To review") and not find("RAHUL"))
+
+
+@scenario
+def duplicate():
+    """The same payment twice is never saved in one tap"""
+    go_home()
+    sms(ZEPTO)
+    wait("the banner warns", lambda: notified("₹1,002.00 at ZEPTO: Possible duplicate"))
+    shade("₹1,002.00 at ZEPTO", "Check")
+    if find("Save", exact=True):
+        fail("the banner offers to save it")
+    tap("Check")
+    see("is already saved")
+    see("Save anyway")
+    screenshot("10-duplicate")
+    tap("Skip")
+
+
+@scenario
+def share():
+    """An SMS shared from another app opens its card"""
+    go_home()
+    shell(f"am start -a android.intent.action.SEND -t text/plain -n {APP}/io.github.sinayanaik.expenses.ShareActivity "
+          "--es android.intent.extra.TEXT 'Paid Rs. 45 to Ramesh Kirana Store via UPI. Ref 612345678901'")
+    see("Ramesh Kirana Store")
+    tap("Skip")
+
+
+@scenario
+def by_hand():
+    """An entry typed in by hand, then changed and deleted, and everything still there after the app was stopped and installed again on top"""
+    open_app()
+    tap("+ Add manually")
+    tap("Amount")
+    shell("input text 20.5")
+    tap("Merchant or person")
+    shell("input text Zepto")
+    screenshot("11-typing")
+    tap("Save")
+    see("₹20.50 at Zepto")
+    shell(f"am force-stop {APP}")
+    adb("install", "-r", APK)                        # as an update does
+    open_app()
+    see("₹20.50 at Zepto")
+    see("₹75.00 at CHAI POINT")
+    tap("₹20.50 at Zepto")
+    see("Edit entry")
+    tap("Delete")
+    see("Delete this entry?")
+    screenshot("12-delete")
+    at = [at for t, at in screen() if t == "Delete"][-1]
+    shell(f"input tap {at[0]} {at[1]}")
+    wait("it is gone", lambda: find("Recently saved") and not find("₹20.50"))
+    screenshot("13-end")
+    check_app_is_healthy()
+
+
+@scenario
+def banner():
+    """Our banner drops down, and stays on top of the Messages app's for the same SMS"""
+    go_home()
+    time.sleep(6)                                    # earlier banners are gone
+    check_app_is_healthy()                           # before the record of it goes
+    shell("logcat -b events -c")
+    sms("Rs.10.00 spent on your SBI Credit Card ending 1046 at BANNER TEST on 26/10/26.")
+    try:
+        wait("our banner is the last to drop down", lambda: banners()[-1:] == [APP], seconds=15)
+        time.sleep(1)
+        screenshot("14-banner")
+        time.sleep(1.5)
+        if banners()[-1:] != [APP]:
+            fail("another banner covered it")
+    finally:
+        print("Banners:", banners(), shell("logcat -d -b events | grep -i heads_up | tail -8"), sep="\n")
+
+
+# Last, make sure that a crash would have been noticed (not with wait(), which stops at the first sign of trouble)
+shell(f"am start -W -n {MAIN}; am crash {APP}")
 end = time.time() + 30
-while not app_trouble():
-    if time.time() > end:
-        fail("a crash is noticed")
+while not app_trouble() and time.time() < end:
     time.sleep(0.5)
-print("ok    a crash is noticed", flush=True)
+if app_trouble():
+    print("ok    a crash is noticed", flush=True)
+else:
+    failures.append("a crash of the app goes unnoticed")
+
+if failures:
+    sys.exit("\n".join(["Failed:", *failures]))
 print("All phone tests passed")
