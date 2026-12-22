@@ -243,6 +243,8 @@ def update():
     screenshot("00-updated")
 
 
+# From here on as a new user
+subprocess.run(["adb", "uninstall", APP], capture_output=True)
 adb("install", "-r", APK)
 adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
 
@@ -251,10 +253,8 @@ if not re.search(r"^OK \(\d+ test", result, re.M):
     sys.exit(f"FAIL  the parser matches the web app, the database works and a full inbox is quick, on Android itself\n{result}")
 print("ok    the parser matches the web app, the database works and a full inbox is quick, on Android itself", flush=True)
 print(shell("logcat -d -s ScanSpeed:I | grep ScanSpeed:"), flush=True)
-
-# From here on as a new user, without the SMS access the tests above needed
-subprocess.run(["adb", "uninstall", APP], capture_output=True)
-adb("install", APK)
+# Only the speed test needed it. Not taken away by installing anew: the lock set in permissions() did not hold right after that.
+shell(f"pm revoke {APP} android.permission.READ_SMS")
 
 
 ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute"
@@ -264,9 +264,12 @@ CHAI = "Rs.{} spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 2
 @scenario
 def permissions():
     """SMS access is locked, as on a phone where the app was downloaded, and the app's own steps unlock it"""
+    locked = lambda: "deny" in shell(f"appops get {APP} ACCESS_RESTRICTED_SETTINGS")
     shell(f"appops set {APP} ACCESS_RESTRICTED_SETTINGS deny")
     open_app()
     see("Cannot see bank SMS")
+    if not locked():
+        fail("the emulator did not keep SMS access locked, so this says nothing about a downloaded app")
     screenshot("01-first-start")
     tap("Allow notifications")
     tap("Allow")                                     # Android's own question
