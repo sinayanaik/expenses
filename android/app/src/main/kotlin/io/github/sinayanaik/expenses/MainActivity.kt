@@ -56,9 +56,17 @@ class MainActivity : ComponentActivity() {
         setContent { ExpensesTheme { Screen() } }
     }
 
+    private var stopWatching = {}
+
     override fun onResume() {
         super.onResume()
         refresh()
+        stopWatching = LastSms.watch(this, ::refresh)            // an SMS that arrives while you are looking shows at once
+    }
+
+    override fun onPause() {
+        stopWatching()
+        super.onPause()
     }
 
     private fun refresh() {

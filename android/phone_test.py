@@ -43,6 +43,8 @@ def wait(what, check, seconds=30):
             return got
         time.sleep(0.5)
     screenshot("failed")
+    print("On screen:", *[repr(t) for t, _ in screen() if t], sep="\n  ")
+    print("Notifications:", notifications())
     (SHOTS / "failed-notifications.txt").write_text(shell("dumpsys notification --noredact"))
     (SHOTS / "failed-log.txt").write_text(adb("logcat", "-d"))
     sys.exit(f"FAIL  {what}")
@@ -108,9 +110,10 @@ wait("a card payment shows a notification", lambda: "₹1,002.00 at ZEPTO" in no
 screenshot("3-banner")
 
 sms("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
-sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
 open_app()
-wait("an OTP and an offer are seen and ignored", lambda: find("Ignored: Looks like an offer"))
+wait("an OTP is seen and ignored", lambda: find("Ignored: An OTP, reminder or statement"))
+sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
+wait("an offer is seen and ignored, and the open screen says so", lambda: find("Ignored: Looks like an offer"))
 assert notifications() == ["₹1,002.00 at ZEPTO"], notifications()
 screenshot("4-ignored")
 

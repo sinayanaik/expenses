@@ -149,6 +149,21 @@ jobs:
           name: phone-screenshots
           path: android/build/phone-test
           retention-days: 14
+      # The same pictures inside the log, for coding agents that can read logs but not download artifacts
+      - name: Print the screenshots as text
+        if: always()
+        run: |
+          python3 -m pip install --quiet --break-system-packages pillow
+          python3 - <<'PY'
+          import base64, io, pathlib
+          from PIL import Image
+          for f in sorted(pathlib.Path("android/build/phone-test").glob("*.png")):
+              im = Image.open(f).convert("RGB")
+              im = im.resize((540, im.height * 540 // im.width)).quantize(64)
+              buf = io.BytesIO()
+              im.save(buf, "PNG", optimize=True)
+              print(f"::group::{f.name}\nPNG {f.name} {base64.b64encode(buf.getvalue()).decode()}\n::endgroup::")
+          PY
 
   publish:
     needs: [build, phone-test]
