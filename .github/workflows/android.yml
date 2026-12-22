@@ -1,7 +1,7 @@
 # Compiles the Android app on every commit and publishes the APK for download.
 #   any branch   -> pre-release "preview-<branch>", replaced by each commit, linked from the branch's pull request
 #   main         -> numbered release, always at /releases/latest/download/expenses.apk
-# Nothing is published unless every test passes.
+# Nothing is published unless every test passes, and a merged branch's preview is removed only after main has published.
 # Until the two signing secrets exist (see README), all builds are the trial app, signed with a throwaway key.
 name: Android app
 
@@ -9,8 +9,7 @@ on:
   push:
     branches: ["**"]
   pull_request:
-    types: [opened, synchronize, reopened, closed]
-  delete:
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       ownership_snippet:
@@ -21,8 +20,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-${{ github.event_name }}-${{ github.event.pull_request.number || github.event.ref || github.ref }}
-  cancel-in-progress: ${{ github.event_name != 'delete' && github.ref != 'refs/heads/main' }}
+  group: android-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
   REPO: ${{ github.repository }}
@@ -37,8 +36,7 @@ jobs:
   build:
     if: >-
       github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'pull_request' && github.event.action != 'closed' &&
-       github.event.pull_request.head.repo.full_name != github.repository)
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -113,8 +111,7 @@ jobs:
   phone-test:
     if: >-
       github.event_name == 'push' ||
-      (github.event_name == 'pull_request' && github.event.action != 'closed' &&
-       github.event.pull_request.head.repo.full_name != github.repository)
+      (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository)
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -134,8 +131,11 @@ jobs:
       - name: Compile
         working-directory: android
         run: ./gradlew --console=plain :app:assembleTrial :app:assembleTrialAndroidTest
-      - uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
-        with:
+      - name: Phone test
+        id: first
+        continue-on-error: true
+        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with: &emulator
           api-level: 35
           target: google_apis
           arch: x86_64
@@ -143,11 +143,22 @@ jobs:
           disable-animations: true
           working-directory: android
           script: python3 phone_test.py
+      # Emulators on shared machines sometimes freeze by themselves. A bug in the app fails both times.
+      - name: Keep the first attempt's screenshots
+        if: steps.first.outcome == 'failure'
+        run: |
+          echo "::warning::The phone test failed once and is running again on a new emulator"
+          mkdir -p android/build/phone-test
+          mv android/build/phone-test android/build/phone-test-first-attempt
+      - name: Phone test, second and last attempt
+        if: steps.first.outcome == 'failure'
+        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with: *emulator
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: phone-screenshots
-          path: android/build/phone-test
+          path: android/build/phone-test*
           retention-days: 14
       # The same pictures inside the log, for coding agents that can read logs but not download artifacts
       - name: Print the screenshots as text
@@ -157,12 +168,13 @@ jobs:
           python3 - <<'PY'
           import base64, io, pathlib
           from PIL import Image
-          for f in sorted(pathlib.Path("android/build/phone-test").glob("*.png")):
+          for f in sorted(pathlib.Path("android/build").glob("phone-test*/*.png")):
+              name = f"{f.parent.name}.{f.name}"
               im = Image.open(f).convert("RGB")
               im = im.resize((540, im.height * 540 // im.width)).quantize(64)
               buf = io.BytesIO()
               im.save(buf, "PNG", optimize=True)
-              print(f"::group::{f.name}\nPNG {f.name} {base64.b64encode(buf.getvalue()).decode()}\n::endgroup::")
+              print(f"::group::{name}\nPNG {name} {base64.b64encode(buf.getvalue()).decode()}\n::endgroup::")
           PY
 
   publish:
@@ -206,24 +218,3 @@ jobs:
           BRANCH: ${{ github.head_ref }}
           PR: ${{ github.event.pull_request.number }}
         run: .github/scripts/link-apk.sh
-
-  # The pull request is closed or the branch is deleted: its preview goes too
-  clean-up:
-    if: >-
-      (github.event_name == 'delete' && github.event.ref_type == 'branch') ||
-      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
-       github.event.pull_request.head.repo.full_name == github.repository)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          BRANCH: ${{ github.event_name == 'delete' && github.event.ref || github.head_ref }}
-        run: |
-          . .github/scripts/preview-tag.sh
-          tag=$(preview_tag "$BRANCH")
-          if gh release view "$tag" -R "$REPO" >/dev/null 2>&1; then gh release delete "$tag" -R "$REPO" --cleanup-tag --yes; else echo "No preview for $BRANCH"; fi

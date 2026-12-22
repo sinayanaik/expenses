@@ -9,7 +9,9 @@ if notes=$(gh release view "$tag" -R "$REPO" --json body --jq .body 2>/dev/null)
   body="$marker
 ### [Download the APK](https://github.com/$REPO/releases/download/$tag/expenses.apk)
 
-$notes"
+$notes
+
+After merging, the newest version is always at https://github.com/$REPO/releases/latest/download/expenses.apk"
 else
   body="$marker
 The APK is being compiled. The download link appears here when its tests pass."

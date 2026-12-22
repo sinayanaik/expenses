@@ -85,9 +85,9 @@ the tests pass, including one that sends real SMS to an emulated phone.
 
 | Where | Which version |
 |---|---|
+| **[Download `expenses.apk`](https://github.com/sinayanaik/expenses/releases/latest/download/expenses.apk)** | The newest version on `main`. This link never changes. |
 | The comment on a pull request | The newest commit of that pull request |
-| [Releases](../../releases) → *Preview: branch* | The newest commit of that branch |
-| [`expenses.apk`](../../releases/latest/download/expenses.apk) | The newest version on `main`, once the signing key is set |
+| [Releases](../../releases) → *Preview: branch* | The newest commit of that branch, until it is merged |
 
 ### Install
 
