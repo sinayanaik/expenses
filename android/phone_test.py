@@ -77,8 +77,29 @@ def sms(text, sender=BANK):
     adb("emu", "sms", "send", sender, text)
 
 
+def in_front(what):
+    return any(what in line for line in shell("dumpsys activity activities").splitlines() if "topResumedActivity" in line)
+
+
+def until(check, act, tries=5):
+    """Repeats act until check holds: a key press and an app start sent close together can overtake each other."""
+    for _ in range(tries):
+        act()
+        for _ in range(8):
+            if check():
+                time.sleep(1)                        # let the change settle, then make sure it lasted
+                if check():
+                    return
+            time.sleep(0.5)
+    sys.exit("FAIL  the emulator does not switch screens")
+
+
 def open_app():
-    shell(f"am start -W -n {MAIN}")
+    until(lambda: in_front(APP), lambda: shell(f"am start -W -n {MAIN}"))
+
+
+def go_home():
+    until(lambda: not in_front(APP), lambda: shell("input keyevent KEYCODE_HOME"))
 
 
 SHOTS.mkdir(parents=True, exist_ok=True)
@@ -98,13 +119,13 @@ screenshot("1-first-start")
 
 for p in ("RECEIVE_SMS", "READ_SMS", "POST_NOTIFICATIONS"):
     shell(f"pm grant {APP} android.permission.{p}")
-shell("input keyevent KEYCODE_HOME")
+go_home()
 open_app()
 wait("sees that permission was given", lambda: find("Can see new SMS"))
 wait("no SMS seen yet", lambda: find("No SMS seen yet"))
 screenshot("2-ready")
 
-shell("input keyevent KEYCODE_HOME")
+go_home()
 sms("Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute")
 wait("a card payment shows a notification", lambda: "₹1,002.00 at ZEPTO" in notifications())
 screenshot("3-banner")
@@ -117,8 +138,7 @@ wait("an offer is seen and ignored, and the open screen says so", lambda: find("
 assert notifications() == ["₹1,002.00 at ZEPTO"], notifications()
 screenshot("4-ignored")
 
-shell("input keyevent KEYCODE_HOME")
-time.sleep(1)
+go_home()
 shell(f"am kill {APP}")
 wait("the app is closed", lambda: not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip())
 sms("Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012. "
