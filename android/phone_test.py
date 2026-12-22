@@ -146,6 +146,13 @@ def see(text):
     wait(f"shows {text!r}", lambda: find(text))
 
 
+def closed():
+    """Asks Android to end the app the way it does to free memory. It refuses until the app has fully left the screen."""
+    shell(f"am kill {APP}")
+    time.sleep(0.5)
+    return not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip()
+
+
 def shade():
     shell("cmd statusbar expand-notifications")
     time.sleep(1.5)
@@ -261,8 +268,7 @@ def not_payments():
 def new_merchant():
     """A new shop and a new card, while the app is closed: choose the category, and it is remembered"""
     go_home()
-    shell(f"am kill {APP}")
-    wait("the app is closed", lambda: not subprocess.run(["adb", "shell", "pidof", APP], capture_output=True).stdout.strip())
+    wait("the app is closed", closed)
     sms(CHAI.format("60.00"))
     wait("the banner asks", lambda: notified("₹60.00 at CHAI POINT: HDFC Credit Card ••4321 · Choose a category"))
     shade()
