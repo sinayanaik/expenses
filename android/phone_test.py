@@ -147,6 +147,20 @@ if not re.search(r"^OK \(\d+ test", result, re.M):
     sys.exit(f"FAIL  the parser on Android matches the web app\n{result}")
 print("ok    the parser on Android matches the web app", flush=True)
 
+# TEMPORARY: freeze the home screen. Attempt 1 with Android's pop-ups on, attempt 2 with them off.
+popups = not (HERE / "build" / "phone-test-first-attempt").exists()
+shell(f"settings put global hide_error_dialogs {0 if popups else 1}")
+adb("root")
+time.sleep(3)
+adb("wait-for-device")
+shell("kill -STOP $(pidof com.google.android.apps.nexuslauncher)")
+for _ in range(6):
+    shell("input tap 500 1200")
+    time.sleep(2)
+time.sleep(5)
+print("TEMP  home screen frozen, pop-ups", "on" if popups else "off", [n.get("text") for n in dump() if n.get("text")][:4], flush=True)
+print("TEMP ", shell("logcat -d -b events -s am_anr:*")[-300:], flush=True)
+screenshot("0-frozen")
 open_app()
 wait("asks for permission on first start", lambda: find("Cannot see SMS yet"))
 screenshot("1-first-start")
@@ -197,4 +211,5 @@ wait("the sample shows a notification", lambda: "₹1,002.00 at ZEPTO" in notifi
 time.sleep(1)
 screenshot("7-banner")
 check_app_is_healthy()
+wait("TEMPORARY deliberate failure", lambda: find("a text that is not there"), seconds=5)
 print("All phone tests passed")
