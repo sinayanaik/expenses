@@ -9,41 +9,36 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import io.github.sinayanaik.expenses.data.Home
-import io.github.sinayanaik.expenses.data.Ledger
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.sms.LastSms
 import io.github.sinayanaik.expenses.sms.handleSms
+import io.github.sinayanaik.expenses.ui.CheckScreen
+import io.github.sinayanaik.expenses.ui.EntriesScreen
 import io.github.sinayanaik.expenses.ui.ExpensesTheme
 import io.github.sinayanaik.expenses.ui.HomeActions
 import io.github.sinayanaik.expenses.ui.HomeScreen
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
+import io.github.sinayanaik.expenses.ui.ScanScreen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import kotlin.time.Duration
-
-class HomeViewModel(ledger: Ledger) : ViewModel() {
-    val home: StateFlow<Home?> = ledger.home.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-}
 
 /** What Android lets the app do. */
 data class Access(
@@ -53,9 +48,9 @@ data class Access(
     val locked: Boolean = false,
 )
 
-/** The Add screen: payments to review, other ways to add one, and what was saved last. */
+/** Payments to review, other ways to add one, and what was saved. */
 class MainActivity : ComponentActivity(), HomeActions {
-    private val model by viewModels<HomeViewModel> { viewModelFactory { initializer { HomeViewModel(ledger) } } }
+    private val model by viewModels<MainViewModel> { viewModelFactory { initializer { MainViewModel(application as App) } } }
     private var access by mutableStateOf(Access())
     private var lastSms by mutableStateOf<LastSms?>(null)
     private var smsRefused = false
@@ -74,7 +69,21 @@ class MainActivity : ComponentActivity(), HomeActions {
         enableEdgeToEdge()
         setContent {
             val home by model.home.collectAsState()
-            ExpensesTheme { HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this) }
+            val back = { model.show(Screen.Home) }
+            BackHandler(model.screen != Screen.Home, back)
+            ExpensesTheme {
+                when (model.screen) {
+                    Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this)
+                    Screen.Scan -> ScanScreen(model.scan, access.sms, home?.waiting.orEmpty().size, model::startScan, onCheck = { model.show(Screen.Check) },
+                        onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onBack = back)
+                    Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back)
+                    Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, onOpen = { edit(Target.Saved(it.id)) }, onBack = back)
+                }
+            }
+            LaunchedEffect(model.message) {
+                Toast.makeText(this@MainActivity, model.message ?: return@LaunchedEffect, Toast.LENGTH_SHORT).show()
+                model.message = null
+            }
         }
     }
 
@@ -124,7 +133,9 @@ class MainActivity : ComponentActivity(), HomeActions {
         lifecycleScope.launch { openText(text) }
     }
 
-    override fun edit(target: Target) = startActivity(ReviewActivity.intent(this, target))
+    override fun edit(target: Target, chooseCategory: Boolean) = startActivity(ReviewActivity.intent(this, target, chooseCategory))
+
+    override fun go(screen: Screen) = model.show(screen)
 
     override fun showSample() {
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yy"))

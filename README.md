@@ -83,11 +83,23 @@ It is being built in steps.
 - **Tap the banner** to check or change everything first: amount, date, merchant, category, payment method, tags, notes.
 - **Missed one?** It waits under **To review** in the app. A payment that looks like one you already have is never saved
   in one tap.
+- **Scan old SMS** finds payments in the SMS already on your phone: the last 7, 30 or 90 days, or from a date. **Check
+  payments** then lists them with ticks, to save or skip many at once. Ticked already are those it is sure about: a known
+  category, and nothing that looks like another payment. **Left out** shows the messages that name an amount but did not
+  look like a payment. Tap one to add it.
+- **The same payment is not added twice:**
+  - Scanning again leaves out what you saved, skipped or have waiting. A switch brings back what you skipped or deleted.
+  - When the bank and the UPI app both write about one payment, the UPI reference number gives it away and it is asked
+    about once. A refund with the same number is kept.
+  - Without a number it cannot be sure, for example with two equal metro fares, or an entry you made by hand. It then
+    says what the payment looks like and leaves it unticked: you decide.
+- **All entries** shows every month by day, with what you spent and received, and a search. Tap an entry to change or
+  delete it.
 - **Other ways in:** *Paste SMS*, *+ Add manually*, or Messages → long-press an SMS → Share → *Expenses*.
 - **Private:** the text of an SMS that is not a payment is never stored, and skipping a payment erases its text.
 
-**Not there yet:** scanning old SMS, the full List, Stats, Settings, and sync with the web app. Until sync comes, entries
-are only on the phone.
+**Not there yet:** Stats, Settings, export, and sync with the web app. Until sync comes, entries are only on the phone, so
+do not uninstall the app.
 
 ### Download
 
@@ -111,12 +123,12 @@ the tests pass, including one that sends real SMS to an emulated phone.
    3. Go back to the app and tap **Allow SMS** again.
 
    If the option is missing (Android's *Advanced Protection* hides it), a computer with
-   [adb](https://developer.android.com/tools/releases/platform-tools) can unlock it. For the trial app, add `.trial` to the name:
+   [adb](https://developer.android.com/tools/releases/platform-tools) can unlock it:
 
    ```sh
-   adb shell appops set io.github.sinayanaik.expenses ACCESS_RESTRICTED_SETTINGS allow
-   adb shell pm grant io.github.sinayanaik.expenses android.permission.RECEIVE_SMS
-   adb shell pm grant io.github.sinayanaik.expenses android.permission.READ_SMS
+   adb shell appops set io.github.sinayanaik.expenses.trial ACCESS_RESTRICTED_SETTINGS allow
+   adb shell pm grant io.github.sinayanaik.expenses.trial android.permission.RECEIVE_SMS
+   adb shell pm grant io.github.sinayanaik.expenses.trial android.permission.READ_SMS
    ```
 4. If Play Protect blocks the install (it can do this in India for apps that read SMS), install from a computer instead:
    `adb install expenses.apk`.
@@ -132,9 +144,8 @@ update with it. **Install the app only from this repository.**
 
 ### Your own private key (optional)
 
-With a key only you have, nobody else can make an update your phone accepts, and you can register the app with Google. The
-app is then called *Expenses* instead of *Expenses (trial)*. To Android that is another app: it starts empty and needs SMS
-access again.
+With a key only you have, nobody else can make an update your phone accepts, and you can register the app with Google. To
+Android that is another app, without `.trial` at the end of its hidden name: it starts empty and needs SMS access again.
 
 1. Make the key. On a computer with Java, run `bash android/make-key.sh`. On a phone, open
    [Google Cloud Shell](https://shell.cloud.google.com) in the browser and run:

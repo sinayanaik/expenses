@@ -22,9 +22,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -35,7 +32,6 @@ import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,9 +53,6 @@ import io.github.sinayanaik.expenses.core.Field
 import io.github.sinayanaik.expenses.core.Suggestion
 import io.github.sinayanaik.expenses.core.topTags
 import io.github.sinayanaik.expenses.data.Target
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 /** The editor: one for every way an entry comes in. */
 @Composable
@@ -102,6 +95,7 @@ private fun ColumnScope.EntryCard(entry: EntryViewModel, form: EntryForm, onClos
         entry.duplicate?.let {
             Warning("Possible duplicate", "${it.title}, ${shortDate(it.date)}, ${if (it.savedId == null) "is also waiting." else "is already saved."}")
         }
+        entry.lookalike?.let { Warning("Is it the same payment?", "This has the same amount: ${it.asked}. If it is another payment, just save it.") }
         if (entry.warnings.isNotEmpty()) Warning("Is this a payment?", entry.warnings.joinToString(". ") + ".")
 
         OutlinedTextField(form.amount, { entry.change { withAmount(it) } }, Modifier.fillMaxWidth(),
@@ -169,21 +163,4 @@ private fun Tags(entry: EntryViewModel, form: EntryForm, label: String) {
             for (t in most) SuggestionChip({ entry.change { withTag(t) } }, { Text("#$t") })
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit) {
-    var open by rememberSaveable { mutableStateOf(false) }
-    PickField(label, shortDate(date), "Choose a date") { open = true }
-    if (!open) return
-    val state = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
-    DatePickerDialog({ open = false },
-        confirmButton = {
-            TextButton({
-                state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                open = false
-            }) { Text("OK") }
-        },
-        dismissButton = { TextButton({ open = false }) { Text("Cancel") } }) { DatePicker(state) }
 }

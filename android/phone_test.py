@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Installs the trial app on a running emulator, sends it SMS the way a phone network would, and checks what shows up.
 
-    ./gradlew :app:assembleTrial :app:assembleTrialAndroidTest && python3 phone_test.py
+    curl -L --create-dirs -o build/published.apk https://github.com/sinayanaik/expenses/releases/latest/download/expenses.apk
+    ./gradlew -PbuildNumber=9999 :app:assembleTrial :app:assembleTrialAndroidTest && python3 phone_test.py
 
 Screenshots go to build/phone-test. Emulator only: real phones cannot be sent a pretend SMS.
 """
@@ -17,6 +18,7 @@ MAIN = f"{APP}/io.github.sinayanaik.expenses.MainActivity"
 HERE = Path(__file__).parent
 SHOTS = HERE / "build" / "phone-test"
 APK = str(HERE / "app/build/outputs/apk/trial/app-trial.apk")
+PUBLISHED = str(HERE / "build/published.apk")        # what people have on their phones now
 BANK = "57575"                                   # the emulator only takes digits as a sender, and banks do use short codes
 
 
@@ -208,13 +210,49 @@ adb("wait-for-device")
 shell("settings put global hide_error_dialogs 1")
 shell("input keyevent KEYCODE_WAKEUP; wm dismiss-keyguard; input keyevent KEYCODE_HOME")
 wait("the emulator's home screen is ready", lambda: find("Chrome"), seconds=120)
+
+
+def allow():
+    for p in ("RECEIVE_SMS", "READ_SMS", "POST_NOTIFICATIONS"):
+        shell(f"pm grant {APP} android.permission.{p}")
+
+
+@scenario
+def update():
+    """Installed over the published version, it keeps the entries and the SMS access"""
+    adb("install", PUBLISHED)
+    if f"package:{APP}\n" not in shell("pm list packages"):
+        print("note  the published app has a private key, so this one does not replace it")
+        return
+    allow()
+    open_app()
+    tap("+ Add manually")
+    tap("Amount")
+    shell("input text 12")
+    tap("Merchant or person")
+    shell("input text Before")
+    tap("Save")
+    see("₹12.00 at Before")
+    adb("install", "-r", APK)
+    open_app()
+    see("Scan old SMS")
+    see("₹12.00 at Before")
+    if find("Finish setting up"):
+        fail("a permission was lost")
+    screenshot("00-updated")
+
+
+# From here on as a new user
+subprocess.run(["adb", "uninstall", APP], capture_output=True)
 adb("install", "-r", APK)
 adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
 
 result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
 if not re.search(r"^OK \(\d+ test", result, re.M):
-    sys.exit(f"FAIL  the parser matches the web app and the database works, on Android itself\n{result}")
-print("ok    the parser matches the web app and the database works, on Android itself", flush=True)
+    sys.exit(f"FAIL  the parser matches the web app, the database works and a full inbox is quick, on Android itself\n{result}")
+print("ok    the parser matches the web app, the database works and a full inbox is quick, on Android itself", flush=True)
+print(shell("logcat -d -s ScanSpeed:I | grep ScanSpeed:"), flush=True)
+
 
 ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute"
 CHAI = "Rs.{} spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26. Not you? Call 18002586161"
@@ -248,8 +286,7 @@ def permissions():
 
 
 # Whatever happened above, the rest is tested with access
-for p in ("RECEIVE_SMS", "READ_SMS", "POST_NOTIFICATIONS"):
-    shell(f"pm grant {APP} android.permission.{p}")
+allow()
 
 
 @scenario
@@ -374,6 +411,62 @@ def by_hand():
     check_app_is_healthy()
 
 
+def put_in_inbox(sender, days_ago, text):
+    """An SMS from before the app was there, straight into Android's store."""
+    at = int((time.time() - days_ago * 86400) * 1000)
+    shell(f"content insert --uri content://sms/inbox --bind address:s:{sender} --bind date:l:{at} --bind 'body:s:{text}'")
+
+
+@scenario
+def scan():
+    """Payments in old SMS are found, each once, and saved together"""
+    day = lambda n: time.strftime("%d/%m/%y", time.localtime(time.time() - n * 86400))
+    shell("appops set com.android.shell WRITE_SMS allow")
+    metro = f"Rs.40.00 spent on your SBI Credit Card ending 1046 at DMRC on {day(4)}."
+    put_in_inbox("VM-HDFCBK", 5, f"Rs.450.00 spent on your HDFC Bank Credit Card ending 4321 at SWIGGY on {day(5)}.")
+    put_in_inbox("VM-SBICRD", 4.2, metro)
+    put_in_inbox("VM-SBICRD", 4, metro)
+    put_in_inbox("VM-SBICRD", 3, f"Rs.799.00 spent on your SBI Credit Card ending 1046 at KHADI BHANDAR on {day(3)}.")
+    put_in_inbox("VM-SBICRD", 60, f"Rs.888.00 spent on your SBI Credit Card ending 1046 at ZEPTO on {day(60)}.")
+    put_in_inbox("VM-HDFCBK", 2, "654321 is your OTP for txn of Rs.900.00 at MYNTRA on your HDFC Bank card ending 1234.")
+    put_in_inbox("AX-ODDBNK", 2, "Rs 350 moved from your wallet of plenty.")
+    put_in_inbox("+919876543210", 2, "Paid Rs.500 for dinner, send me your half")
+    put_in_inbox("VM-HDFCBK", 3, f"Rs 349.00 debited from A/c XX4321 to VPA zomato@icici on {day(3)}. UPI Ref No 512345678901. -HDFC Bank")
+    put_in_inbox("VM-UPIAPP", 3, "Paid Rs.349 to ZOMATO LTD via UPI. Ref 512345678901")
+    if "KHADI" not in shell("content query --uri content://sms/inbox --projection body"):
+        fail("the emulator did not store the SMS")
+
+    open_app()
+    tap("Scan old SMS")
+    tap("Scan")
+    # Already here: two of ZEPTO (one saved, one skipped), two of CHAI POINT, and the credit that was skipped
+    see("10 payments: 5 new, 5 you already have.")
+    see("1 more SMS told about the same payments")   # the UPI app about the bank's
+    screenshot("14-scan")
+    tap("Check 5 payments")
+    see("2 of 5 ticked")
+    screenshot("15-check")
+    tap("Save 2")
+    see("0 of 3 ticked")
+    tap("₹799.00 at KHADI BHANDAR")
+    tap("Shopping")
+    see("Check this payment")
+    tap("Save")
+    see("0 of 2 ticked")                             # the two equal fares, which need a look
+    shell("input keyevent KEYCODE_BACK")
+    tap("Scan old SMS")
+    tap("Scan")
+    see("10 payments. You already have them all.")
+    shell("input keyevent KEYCODE_BACK")
+    tap("All entries")
+    tap("Search all months")
+    shell("input text swiggy")
+    see("Spent ₹450.00")
+    see("Food & dining · HDFC Credit Card ••4321")
+    screenshot("16-entries")
+    check_app_is_healthy()
+
+
 @scenario
 def banner():
     """Our banner drops down, and stays on top of the Messages app's for the same SMS"""
@@ -385,7 +478,7 @@ def banner():
     try:
         wait("our banner is the last to drop down", lambda: banners()[-1:] == [APP], seconds=15)
         time.sleep(1)
-        screenshot("14-banner")
+        screenshot("17-banner")
         time.sleep(1.5)
         if banners()[-1:] != [APP]:
             fail("another banner covered it")

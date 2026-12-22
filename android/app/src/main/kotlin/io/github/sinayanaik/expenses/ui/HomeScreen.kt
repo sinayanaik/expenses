@@ -3,6 +3,7 @@ package io.github.sinayanaik.expenses.ui
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,18 +23,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.Access
+import io.github.sinayanaik.expenses.Screen
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.data.Home
 import io.github.sinayanaik.expenses.data.Target
+import io.github.sinayanaik.expenses.doubt
 import io.github.sinayanaik.expenses.sms.LastSms
 import java.time.LocalDate
+
+private const val FIRST = 3                                      // the rest is one tap away
 
 interface HomeActions {
     fun allowSms()
     fun allowNotifications()
     fun openAppInfo()
     fun paste()
-    fun edit(target: Target)
+    fun edit(target: Target, chooseCategory: Boolean = false)
+    fun go(screen: Screen)
     fun showSample()
 }
 
@@ -43,31 +49,31 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
         item { Text("Expenses", style = MaterialTheme.typography.headlineMedium) }
         if (!access.sms || !access.notifications) item { Setup(access, actions) }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(actions::paste) { Text("Paste SMS") }
                 OutlinedButton({ actions.edit(Target.Manual) }) { Text("+ Add manually", color = MaterialTheme.colorScheme.primary) }
+                OutlinedButton({ actions.go(Screen.Scan) }) { Text("Scan old SMS", color = MaterialTheme.colorScheme.primary) }
             }
         }
         if (home == null) return@LazyColumn
 
         if (home.waiting.isNotEmpty()) {
             item { ListTitle("To review (${home.waiting.size})") }
-            items(home.waiting, key = { "waiting ${it.id}" }) {
+            items(home.waiting.take(FIRST), key = { "waiting ${it.id}" }) {
                 Entry(it.title, "${details(it)} · ${shortDate(it.draft.date)}",
-                    note = if (it.duplicate != null) "Possible duplicate" else if (it.draft.sms.warnings.isNotEmpty()) "Is this a payment?" else null) { actions.edit(Target.Waiting(it.id)) }
+                    note = it.doubt) { actions.edit(Target.Waiting(it.id)) }
             }
+            if (home.waiting.size > 1) item { Button({ actions.go(Screen.Check) }) { Text("Check all (${home.waiting.size})") } }
         }
         item { ListTitle("Recently saved") }
         if (home.recent.isEmpty()) item { Note("Nothing yet. A payment you save shows up here, and you can tap it to change it.") }
         items(home.recent, key = { "saved ${it.id}" }) {
             Entry(headline(it.amountPaise, it.direction, it.merchant), "${details(it, home.known)} · ${shortDate(LocalDate.parse(it.occurredOn))}") { actions.edit(Target.Saved(it.id)) }
         }
+        if (home.recent.isNotEmpty()) item { OutlinedButton({ actions.go(Screen.Entries) }) { Text("All entries", color = MaterialTheme.colorScheme.primary) } }
         item { SmsStatus(access, lastSms, version, actions) }
     }
 }
-
-@Composable
-private fun ListTitle(text: String) = Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
 
 @Composable
 private fun Entry(title: String, details: String, note: String? = null, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {

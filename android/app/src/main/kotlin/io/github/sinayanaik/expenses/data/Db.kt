@@ -14,6 +14,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.Update
 import androidx.room.Upsert
 import org.json.JSONArray
 
@@ -124,6 +125,12 @@ interface LedgerDao {
     @Query("SELECT * FROM merchant_rules WHERE id = :id") suspend fun rule(id: String): RuleRow?
     @Query("SELECT * FROM transactions WHERE id = :id") suspend fun transaction(id: String): TransactionRow?
     @Query("SELECT * FROM transactions WHERE fingerprint = :fingerprint AND deleted_at IS NULL LIMIT 1") suspend fun withFingerprint(fingerprint: String): TransactionRow?
+    /** Also those whose amount was changed since: the fingerprint has what the SMS said. */
+    @Query("SELECT * FROM transactions WHERE deleted_at IS NULL AND (amount_paise = :paise OR fingerprint LIKE '%|' || :amount || '|%')")
+    suspend fun withAmount(paise: Long?, amount: String): List<TransactionRow>
+    /** The saved entries that came from this SMS or one just like it ("Save anyway" adds #… to the fingerprint). */
+    @Query("SELECT * FROM transactions WHERE deleted_at IS NULL AND (fingerprint = :fingerprint OR substr(fingerprint, 1, length(:fingerprint) + 1) = :fingerprint || '#')")
+    suspend fun savedFrom(fingerprint: String): List<TransactionRow>
     @Query("SELECT COUNT(*) FROM categories") suspend fun categoryCount(): Int                // deleted ones too
 
     @Upsert suspend fun put(row: MethodRow)
@@ -137,7 +144,10 @@ interface LedgerDao {
     @Insert suspend fun add(sms: PendingSms): Long
     @Query("SELECT * FROM pending_sms WHERE id = :id AND body IS NOT NULL") suspend fun waiting(id: Long): PendingSms?
     @Query("SELECT * FROM pending_sms WHERE body IS NOT NULL ORDER BY received_at DESC, id DESC") suspend fun waiting(): List<PendingSms>
-    @Query("SELECT * FROM pending_sms WHERE body IS NOT NULL AND fingerprint = :fingerprint AND id < :id ORDER BY id LIMIT 1") suspend fun waitingBefore(id: Long, fingerprint: String): PendingSms?
+    /** A bit more than asked for: [amount] as it is written in a fingerprint. */
+    @Query("SELECT * FROM pending_sms WHERE body IS NOT NULL AND fingerprint LIKE '%|' || :amount || '|%'") suspend fun waitingWithAmount(amount: String): List<PendingSms>
+    @Query("SELECT * FROM pending_sms") suspend fun everySms(): List<PendingSms>
+    @Update suspend fun change(sms: PendingSms)
     /** Erases the text, not the row. */
     @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL WHERE id = :id") suspend fun finish(id: Long)
 }

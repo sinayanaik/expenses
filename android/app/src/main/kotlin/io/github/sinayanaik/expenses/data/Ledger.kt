@@ -8,13 +8,22 @@ import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.PastEntry
 import io.github.sinayanaik.expenses.core.Rule
+import io.github.sinayanaik.expenses.core.Trace
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
 import io.github.sinayanaik.expenses.core.collapseSpaces
 import io.github.sinayanaik.expenses.core.draftFromSms
+import io.github.sinayanaik.expenses.core.fingerprint
 import io.github.sinayanaik.expenses.core.headline
+import io.github.sinayanaik.expenses.core.maybeSame
 import io.github.sinayanaik.expenses.core.merchantKey
+import io.github.sinayanaik.expenses.core.parsePaise
+import io.github.sinayanaik.expenses.core.parseSms
+import io.github.sinayanaik.expenses.core.paymentNumber
+import io.github.sinayanaik.expenses.core.plainAmount
 import io.github.sinayanaik.expenses.core.splitMessages
 import io.github.sinayanaik.expenses.core.stableId
+import io.github.sinayanaik.expenses.core.surelySame
+import io.github.sinayanaik.expenses.core.trace
 import io.github.sinayanaik.expenses.core.transactionKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -24,16 +33,31 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.UUID
+import kotlin.math.abs
 
-/** A waiting SMS, read and compared with what is already known. */
-data class Review(val id: Long, val receivedAt: Instant, val draft: Draft, val duplicate: Duplicate?, val known: Known) {
+/**
+ * A waiting SMS, read and compared with what is already known. [duplicate]: it says the same as another one.
+ * [lookalike]: only the amount and the day are the same, which can be one payment told twice, or two payments.
+ */
+data class Review(val id: Long, val receivedAt: Instant, val draft: Draft, val duplicate: Duplicate?, val lookalike: Duplicate?, val known: Known) {
     val title get() = headline(draft.sms.amountPaise, draft.sms.direction, draft.sms.merchant)
 }
 
-/** What a payment looks the same as. [savedId] is null when the other one is still waiting too. */
-data class Duplicate(val title: String, val date: LocalDate, val savedId: String?)
+/** What a payment looks the same as. [savedId] is null when the other one is still waiting too. [sure]: both name the same payment number. */
+data class Duplicate(val title: String, val date: LocalDate, val savedId: String?, val sure: Boolean = false)
 
 data class Home(val waiting: List<Review>, val recent: List<TransactionRow>, val known: Known)
+
+/** Every saved entry, newest day first. */
+data class Entries(val rows: List<TransactionRow>, val known: Known)
+
+/** A payment SMS from the phone's inbox. */
+data class FoundSms(val body: String, val receivedAt: Instant)
+/** [repeats]: SMS that tell about one of these payments again, in other words. */
+data class Added(val new: Int, val alreadyHere: Int, val repeats: Int = 0)
+
+/** A ticked payment as the list showed it: with this category, and with or without a duplicate warning. */
+data class Ticked(val id: Long, val categoryId: String?, val shownAsDuplicate: Boolean)
 
 /** What is being edited: exactly one of these. */
 sealed interface Target {
@@ -52,6 +76,8 @@ sealed interface SaveResult {
 
 private val ISO_MILLIS = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)   // as JavaScript writes it
 
+private fun Instant.day(): LocalDate = atZone(ZoneId.systemDefault()).toLocalDate()
+
 /**
  * Everything that reads or changes entries. A port of saveRow, saveStable (js/db.js), ensureSeed (js/seed.js) and
  * save, learn, methodByName, findDuplicate (js/ui/add.js). Each public function is one step: it happens fully or not at all.
@@ -63,12 +89,23 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     // ---- Reading -------------------------------------------------------------------
 
     /** Emits now and after every change. */
-    val home: Flow<Home> = db.invalidationTracker
-        .createFlow("pending_sms", "transactions", "categories", "payment_methods", "merchant_rules").map { home() }
+    private fun <T> watch(read: suspend () -> T): Flow<T> = db.invalidationTracker
+        .createFlow("pending_sms", "transactions", "categories", "payment_methods", "merchant_rules").map { read() }
+
+    val home: Flow<Home> = watch { home() }
+    val entries: Flow<Entries> = watch { entries() }
 
     suspend fun home(): Home = db.withTransaction {
         val known = known()
-        Home(dao.waiting().map { review(it, known) }, dao.newestTransactions(RECENT), known)
+        // The same amount is all that is compared, so that hundreds of them stay quick
+        val saved = if (dao.waiting().isEmpty()) emptyMap() else dao.transactions().map { it to it.trace() }.groupBy { it.second.amountPaise }
+        val waiting = dao.waiting().map { Read(it, known) }
+        val others = waiting.groupBy { it.trace.amountPaise }
+        Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known)
+    }
+
+    suspend fun entries(): Entries = db.withTransaction {
+        Entries(dao.transactions().sortedWith(compareByDescending<TransactionRow> { it.occurredOn }.thenByDescending { it.createdAt }), known())
     }
 
     suspend fun known(): Known = db.withTransaction {
@@ -86,31 +123,60 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     suspend fun entry(id: String): TransactionRow? = dao.transaction(id)?.takeIf { it.deletedAt == null }
 
-    private suspend fun review(sms: PendingSms, known: Known): Review {
-        val at = Instant.ofEpochMilli(sms.receivedAt)
-        val draft = draftFromSms(sms.body!!, at.atZone(ZoneId.systemDefault()).toLocalDate(), known)
-        return Review(sms.id, at, draft, findDuplicate(sms.id, draft.fingerprint, known), known)
+    private class Read(val sms: PendingSms, known: Known) {
+        val at: Instant = Instant.ofEpochMilli(sms.receivedAt)
+        val draft = draftFromSms(sms.body!!, at.day(), known)
+        val trace = draft.sms.trace(at.day())
+        fun asDuplicate(of: Trace) = Duplicate(headline(draft.sms.amountPaise, draft.sms.direction, draft.sms.merchant), draft.date, null, surelySame(of, trace))
     }
 
-    private suspend fun findDuplicate(id: Long, fingerprint: String, known: Known): Duplicate? {
-        dao.withFingerprint(fingerprint)?.let {
-            return Duplicate(headline(it.amountPaise, it.direction, it.merchant), LocalDate.parse(it.occurredOn), it.id)
-        }
-        val other = dao.waitingBefore(id, fingerprint) ?: return null
-        val draft = draftFromSms(other.body!!, Instant.ofEpochMilli(other.receivedAt).atZone(ZoneId.systemDefault()).toLocalDate(), known)
-        return Duplicate(headline(draft.sms.amountPaise, draft.sms.direction, draft.sms.merchant), draft.date, null)
+    private suspend fun review(sms: PendingSms, known: Known): Review {
+        val read = Read(sms, known)
+        val amount = read.trace.amountPaise
+        val inWords = amount?.let(::plainAmount).orEmpty()
+        return compare(read, dao.withAmount(amount, inWords).map { it to it.trace() }, dao.waitingWithAmount(inWords).map { Read(it, known) }, known)
+    }
+
+    /** [saved] and [waiting] have at least everything with the same amount. */
+    private suspend fun compare(it: Read, saved: List<Pair<TransactionRow, Trace>>, waiting: List<Read>, known: Known): Review {
+        fun TransactionRow.asDuplicate() = Duplicate(headline(amountPaise, direction, merchant), LocalDate.parse(occurredOn), id, surelySame(it.trace, trace()))
+        val earlier = waiting.filter { o -> o.sms.id < it.sms.id }.sortedBy { o -> o.sms.id }
+        val duplicate = dao.withFingerprint(it.draft.fingerprint)?.takeIf { row -> row.saidDirection() == it.trace.direction }?.asDuplicate()
+            ?: saved.firstOrNull { (_, trace) -> surelySame(it.trace, trace) }?.first?.asDuplicate()
+            ?: earlier.firstOrNull { o -> (o.draft.fingerprint == it.draft.fingerprint && o.trace.direction == it.trace.direction) || surelySame(it.trace, o.trace) }?.asDuplicate(it.trace)
+        val lookalike = if (duplicate != null) null
+            else saved.firstOrNull { (_, trace) -> maybeSame(it.trace, trace) }?.first?.asDuplicate()
+                ?: waiting.firstOrNull { o -> o.sms.id != it.sms.id && maybeSame(it.trace, o.trace) }?.asDuplicate(it.trace)
+        return Review(it.sms.id, it.at, it.draft, duplicate, lookalike, known)
+    }
+
+    /** A refund can have its payment's number, and so its fingerprint. So the direction counts too: that of the SMS, not what you made of it. */
+    private fun TransactionRow.saidDirection() = rawSms?.let(::parseSms)?.direction ?: direction
+
+    /** What its SMS said, also when you changed the entry since. */
+    private fun TransactionRow.trace(): Trace {
+        val said = fingerprint?.split('|').orEmpty()             // date | amount | last4 | ref or merchant
+        return Trace(said.getOrNull(1)?.takeIf { it.isNotEmpty() }?.let(::parsePaise) ?: amountPaise, direction,
+            runCatching { LocalDate.parse(said.first()) }.getOrElse { LocalDate.parse(occurredOn) }, paymentNumber(refNo, rawSms), merchantKey)
     }
 
     // ---- SMS waiting for you ---------------------------------------------------------
 
     /** Keeps a payment SMS until you save or skip it. */
     suspend fun addWaiting(body: String, receivedAt: Instant = now()): Review = db.withTransaction {
-        val known = known()
-        val day = receivedAt.atZone(ZoneId.systemDefault()).toLocalDate()
-        val row = PendingSms(body = body, bodyHash = stableId(":sms:${body.collapseSpaces()}"),
-            fingerprint = draftFromSms(body, day, known).fingerprint, receivedAt = receivedAt.toEpochMilli())
-        review(row.copy(id = dao.add(row)), known)
+        val row = FoundSms(body, receivedAt).row()
+        review(row.copy(id = dao.add(row)), known())
     }
+
+    /** The same for an SMS that just arrived. Null when it is surely about a payment that is here already: no need to ask twice. */
+    suspend fun addArrived(body: String, receivedAt: Instant = now()): Review? = db.withTransaction {
+        val review = addWaiting(body, receivedAt)
+        if (review.duplicate?.sure != true) return@withTransaction review
+        dao.finish(review.id)
+        null
+    }
+
+    private fun FoundSms.row() = PendingSms(body = body, bodyHash = hash(body), receivedAt = receivedAt.toEpochMilli(), fingerprint = fingerprint(parseSms(body, receivedAt.day())))
 
     /** Pasted or shared text: one or many SMS. */
     suspend fun addText(text: String): List<Review> = db.withTransaction {
@@ -119,31 +185,92 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         messages.map { addWaiting(it) }
     }
 
+    /**
+     * Keeps payments from the inbox, except those that are here already: saved, skipped or waiting. The same text twice
+     * in the inbox (two equal fares on one day) is two payments, so what counts is how often it is here. But when it
+     * names a payment number, or another message names the same one, it is one payment.
+     * With [again], those that were skipped or whose entry was deleted wait once more.
+     */
+    suspend fun addFound(found: List<FoundSms>, again: Boolean = false): Added = db.withTransaction {
+        fun FoundSms.trace() = parseSms(body, receivedAt.day()).trace(receivedAt.day())
+        val here = dao.everySms().groupBy { it.bodyHash }
+        val seen = mutableListOf<Pair<PendingSms, FoundSms>>()
+        val unseen = mutableListOf<FoundSms>()
+        val back = mutableListOf<Pair<PendingSms, FoundSms>>()
+        for ((hash, same) in found.sortedBy { it.receivedAt }.groupBy { hash(it.body) }) {
+            val left = same.toMutableList()
+            val pairs = here[hash].orEmpty().mapNotNull { old ->
+                left.minByOrNull { abs(it.receivedAt.toEpochMilli() - old.receivedAt) }?.let { left.remove(it); old to it }
+            }
+            val finished = if (again) pairs.filter { (old, _) -> old.body == null } else emptyList()
+            val gone = if (finished.isEmpty()) emptyList() else finished.drop(dao.savedFrom(same.first().row().fingerprint!!).count { it.saidDirection() == same.first().trace().direction })
+            back += gone; seen += pairs - gone.toSet(); unseen += left
+        }
+
+        val told = mutableMapOf<String, MutableList<Trace>>()    // by payment number
+        fun tell(trace: Trace) { trace.ref?.let { told.getOrPut(it) { mutableListOf() } += trace } }
+        dao.transactions().forEach { tell(it.trace()) }
+        here.values.flatten().forEach { sms -> sms.body?.let { tell(FoundSms(it, Instant.ofEpochMilli(sms.receivedAt)).trace()) } }
+        seen.forEach { (_, sms) -> tell(sms.trace()) }
+
+        var new = 0
+        var repeats = 0
+        // Of two messages about one payment, the one that names the card or account is worth more. Otherwise oldest first:
+        // of two that look the same, the later one is the possible duplicate.
+        val (withAccount, without) = (unseen.map { null to it } + back).sortedBy { (_, sms) -> sms.receivedAt }.partition { (_, sms) -> parseSms(sms.body).last4 != null }
+        for ((old, sms) in withAccount + without) {
+            val trace = sms.trace()
+            if (told[trace.ref].orEmpty().any { surelySame(it, trace) }) { repeats++; continue }
+            if (old == null) dao.add(sms.row()) else dao.change(sms.row().copy(id = old.id))
+            tell(trace)
+            new++
+        }
+        Added(new, found.size - new - repeats, repeats)
+    }
+
+    /** Whether this text is or was here, waiting, saved or skipped. */
+    suspend fun seenBefore(): (String) -> Boolean {
+        val here = dao.everySms().mapTo(HashSet()) { it.bodyHash }
+        return { hash(it) in here }
+    }
+
     suspend fun skip(id: Long) = dao.finish(id)
+    suspend fun skipAll(ids: Collection<Long>) = db.withTransaction { ids.forEach { dao.finish(it) } }
+
+    private fun hash(body: String) = stableId(":sms:${body.collapseSpaces()}")
 
     // ---- Saving ----------------------------------------------------------------------
 
     /** The one-tap save on the banner, with the category that was shown there. */
-    suspend fun saveAsShown(id: Long, categoryId: String?): SaveResult = db.withTransaction {
-        val review = review(id) ?: return@withTransaction SaveResult.AlreadyDone
+    suspend fun saveAsShown(id: Long, categoryId: String?): SaveResult = db.withTransaction { saveAsShown(id, categoryId, false, known()) }
+
+    private suspend fun saveAsShown(id: Long, categoryId: String?, evenIfDuplicate: Boolean, known: Known): SaveResult {
+        val review = dao.waiting(id)?.let { review(it, known) } ?: return SaveResult.AlreadyDone
         val form = EntryForm.of(review.draft).let { if (categoryId == null || categoryId == it.categoryId) it else it.withCategory(categoryId) }
-        save(Target.Waiting(id), form)
+        return save(Target.Waiting(id), form, evenIfDuplicate, known)
+    }
+
+    /** Saves the ticked payments, oldest first. One that has become a duplicate since the list was shown stays. Returns how many were saved. */
+    suspend fun saveAll(ticked: List<Ticked>): Int = db.withTransaction {
+        // Read once: what one save adds, a card or a rule, is looked up again where it matters
+        val known = known()
+        ticked.sortedBy { it.id }.count { saveAsShown(it.id, it.categoryId, it.shownAsDuplicate, known) is SaveResult.Saved }
     }
 
     /** [form] must have an amount. [evenIfDuplicate] is the answer to a [SaveResult.NeedsCheck]. */
-    suspend fun save(target: Target, form: EntryForm, evenIfDuplicate: Boolean = false): SaveResult = db.withTransaction {
+    suspend fun save(target: Target, form: EntryForm, evenIfDuplicate: Boolean = false): SaveResult = db.withTransaction { save(target, form, evenIfDuplicate, known()) }
+
+    private suspend fun save(target: Target, form: EntryForm, evenIfDuplicate: Boolean, known: Known): SaveResult {
         val amount = requireNotNull(form.amountPaise) { "No amount" }
-        ensureSeed()
-        val waiting = (target as? Target.Waiting)?.let { dao.waiting(it.id) ?: return@withTransaction SaveResult.AlreadyDone }
-        val saved = (target as? Target.Saved)?.let { entry(it.id) ?: return@withTransaction SaveResult.AlreadyDone }
+        val waiting = (target as? Target.Waiting)?.let { dao.waiting(it.id) ?: return SaveResult.AlreadyDone }
+        val saved = (target as? Target.Saved)?.let { entry(it.id) ?: return SaveResult.AlreadyDone }
 
-        val known = known()
         val review = waiting?.let { review(it, known) }
-        if (review?.duplicate != null && !evenIfDuplicate) return@withTransaction SaveResult.NeedsCheck(review.duplicate)
+        if (review?.duplicate != null && !evenIfDuplicate) return SaveResult.NeedsCheck(review.duplicate)
 
-        // A payment that only looks like a saved one gets its own fingerprint, so both are kept. One that looks like
-        // another waiting SMS keeps it, so that the other one is then known to be a duplicate.
-        val fingerprint = review?.draft?.fingerprint?.let { if (review.duplicate?.savedId == null) it else "$it#${UUID.randomUUID().toString().take(8)}" }
+        // A payment with the fingerprint of a saved one gets its own, so both are kept. One that looks like another
+        // waiting SMS keeps it, so that the other one is then known to be a duplicate.
+        val fingerprint = review?.draft?.fingerprint?.let { if (dao.withFingerprint(it) == null) it else "$it#${UUID.randomUUID().toString().take(8)}" }
         val key = fingerprint?.let(::transactionKey)
         val id = saved?.id ?: key?.let { stableId(owner + it) } ?: UUID.randomUUID().toString()
         val before = saved ?: dao.transaction(id)                // may be there, deleted
@@ -170,7 +297,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         if (key != null) rememberLocalRows()
         learn(row, form.suggestedCategoryId)
         waiting?.let { dao.finish(it.id) }
-        SaveResult.Saved(row)
+        return SaveResult.Saved(row)
     }
 
     suspend fun delete(id: String) = db.withTransaction {
@@ -259,7 +386,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     private fun MethodRow.toCore() = Method(id, name, type, bank, last4, keywords, isDefault, archived)
 
     private companion object {
-        const val RECENT = 20
+        const val RECENT = 5
         const val MAX_TEXT = 20_000
     }
 }

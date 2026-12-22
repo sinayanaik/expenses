@@ -31,6 +31,7 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
     var form by mutableStateOf<EntryForm?>(null); private set           // null while loading
     var known by mutableStateOf(Known()); private set
     var duplicate by mutableStateOf<Duplicate?>(null); private set
+    var lookalike by mutableStateOf<Duplicate?>(null); private set
     var warnings by mutableStateOf(emptyList<String>()); private set
     var amountMissing by mutableStateOf(false); private set
     var page by mutableStateOf<Page>(Page.Card)
@@ -53,6 +54,7 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
             form = when (target) {
                 is Target.Waiting -> ledger.review(target.id)?.let {
                     duplicate = it.duplicate
+                    lookalike = it.lookalike
                     warnings = it.draft.sms.warnings
                     EntryForm.of(it.draft)
                 }

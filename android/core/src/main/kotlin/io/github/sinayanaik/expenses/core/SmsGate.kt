@@ -7,7 +7,8 @@ import java.time.LocalDate
 
 sealed interface SmsVerdict {
     data class Transaction(val sms: ParsedSms) : SmsVerdict
-    data class Ignored(val reason: String) : SmsVerdict
+    /** [couldBePayment]: a business sent it and it names an amount, so it is worth a look when a payment is missing. */
+    data class Ignored(val reason: String, val couldBePayment: Boolean = true) : SmsVerdict
 }
 
 private fun i(pattern: String) = js(pattern, ignoreCase = true)
@@ -31,9 +32,9 @@ private val SENTENCE_END = js("""[.!?]\s""")
 fun checkSms(sender: String?, body: String, receivedOn: LocalDate = LocalDate.now()): SmsVerdict {
     fun ignored(reason: String) = SmsVerdict.Ignored(reason)
 
-    if (!looksLikeBusiness(sender)) return ignored("Sent from a phone number, not a business")
+    if (!looksLikeBusiness(sender)) return SmsVerdict.Ignored("Sent from a phone number, not a business", couldBePayment = false)
     val sms = parseSms(body, receivedOn)
-    if (sms.amountPaise == null || sms.amountPaise == 0L) return ignored("No amount")
+    if (sms.amountPaise == null || sms.amountPaise == 0L) return SmsVerdict.Ignored("No amount", couldBePayment = false)
 
     val s = body.collapseSpaces()
     if (NOT_A_TXN.containsMatchIn(s.replace(SAFETY_ADVICE, ""))) return ignored("An OTP, reminder or statement")

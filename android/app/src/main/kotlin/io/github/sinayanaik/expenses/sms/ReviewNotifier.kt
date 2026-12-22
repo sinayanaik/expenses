@@ -17,6 +17,7 @@ import io.github.sinayanaik.expenses.core.quickCategories
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.data.TransactionRow
+import io.github.sinayanaik.expenses.ui.asked
 import io.github.sinayanaik.expenses.ui.details
 import io.github.sinayanaik.expenses.ui.shortDate
 
@@ -36,6 +37,9 @@ class ReviewNotifier(private val context: Context) {
             // No one-tap save: it may be the same payment twice
             review.duplicate != null -> notification
                 .setContentText("Possible duplicate of ${review.duplicate.title}, ${shortDate(review.duplicate.date)}")
+                .addAction(action("Check", open))
+            review.lookalike != null -> notification
+                .setContentText("Same as ${review.lookalike.asked}?")
                 .addAction(action("Check", open))
             category != null -> notification
                 .setContentText(details(review))
