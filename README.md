@@ -72,6 +72,69 @@ Netlify or Cloudflare Pages also work if you drag the folder in (bump `VERSION` 
 the commit hash on every deploy, so installed apps update by themselves the next
 time they open. The `'v1'` in the repo is only a placeholder.
 
+## Android app
+
+The app in [`android/`](android) is a native Android app that notices bank SMS as they arrive. It is being built in
+steps. **This first version** gets the permissions, notices a payment and shows a notification; checking, saving,
+the other screens and sync come next.
+
+### Download
+
+GitHub compiles the app on every commit ([`android.yml`](.github/workflows/android.yml)). Nothing is published unless
+the tests pass, including one that sends real SMS to an emulated phone.
+
+| Where | Which version |
+|---|---|
+| The comment on a pull request | The newest commit of that pull request |
+| [Releases](../../releases) → *Preview: branch* | The newest commit of that branch |
+| [`expenses.apk`](../../releases/latest/download/expenses.apk) | The newest version on `main`, once the signing key is set |
+
+### Install
+
+1. Open the link on your phone and open the downloaded file. Allow your browser to install apps if Android asks.
+2. Open the app and tap **Allow**. If Android refuses SMS access, open **App info → ⋮ → Allow restricted settings**,
+   then allow SMS under **Permissions**. Android does this to every app from outside the Play Store.
+3. If Play Protect blocks the install (it does this in India for apps that read SMS), install from a computer with
+   [adb](https://developer.android.com/tools/releases/platform-tools): `adb install expenses.apk`.
+
+### Signing key (once)
+
+Android installs an update only when it is signed with the same key. Until you set yours, GitHub builds
+*Expenses (trial)*, a separate app with a new throwaway key each time, so an old trial must be uninstalled first.
+
+1. On your computer, run `bash android/make-key.sh`. It needs Java; without it, use [Google Cloud Shell](https://shell.cloud.google.com).
+2. Add the two values it names under **Settings → Secrets and variables → Actions**.
+3. Keep a private copy of the folder it made. If the key is lost, the app can never be updated again.
+
+Pull requests from other people's forks are tested, but never get the key and never publish anything.
+
+### Register with Google (once)
+
+Google is making Android refuse apps whose developer it does not know, country by country from January 2027. A free
+[limited distribution account](https://developer.android.com/developer-verification/guides/limited-distribution)
+covers up to 50 of your own devices and needs no government ID. Set the signing key first.
+
+1. Sign up at the [Android Developer Console](https://developer.android.com/developer-verification/guides/android-developer-console)
+   with a Google account that has 2-Step Verification, and choose *limited distribution*.
+2. Register the package name `io.github.sinayanaik.expenses` with your key's SHA-256 fingerprint. `make-key.sh` prints
+   it, and every release shows it.
+3. If the console asks for proof, copy the text it gives you. In this repository, open **Actions → Android app → Run
+   workflow**, paste it and run. Unzip the `ownership-proof` file from that run and upload the APK to the console.
+4. Authorise your phone with the QR code or link from the console.
+
+Without registration you can still install with `adb`, or turn on Android's *advanced flow* once, which takes 24 hours.
+
+### Build it yourself
+
+```sh
+cd android
+./gradlew :core:test :app:assembleTrial     # needs Java 21 and the Android SDK
+```
+
+`android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them.
+After changing either parser, run `node tests/export-golden.mjs`, which writes the web app's answers for the
+Android tests to compare against.
+
 ## How it works
 
 ```
@@ -90,6 +153,8 @@ js/ui/                       add.js, list.js, stats.js, settings.js, dom.js, pic
 tests/fixtures.js            SMS samples + expected fields
 tests/history-check.js       checks for js/history.js
 tests/parser.html, run.mjs   test runners (browser / Node)
+tests/export-golden.mjs      writes the web parser's answers for the Android tests
+android/                     the native Android app
 supabase/schema.sql          tables, triggers, RLS, report view
 ```
 
@@ -129,13 +194,13 @@ Bank SMS formats change and differ by bank. When one parses wrong:
 1. Add it to `tests/fixtures.js` with the fields you expected.
 2. Fix the regex in `js/parser/parse.js` (or the keyword map in `js/parser/resolve.js`).
 3. Rerun `tests/parser.html` or `node tests/run.mjs`.
+4. Make the same change in `android/core` (`Parser.kt` or `Resolver.kt`), then run `node tests/export-golden.mjs`.
 
 **Settings → Parser tester** shows what the parser reads from any SMS you paste.
 
 ## Limits
 
-- A PWA cannot read your SMS inbox (that needs a native Android app). Paste and
-  share are as close as the web gets.
+- The web app cannot read your SMS. Paste and share are as close as the web gets; the [Android app](#android-app) can.
 - Sync is last-write-wins per row. That is fine for one person on two devices.
   If two people edit the same row at the same moment, one edit is lost.
 - Supabase pauses free projects after a week of low activity. Daily use keeps
