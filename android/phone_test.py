@@ -175,7 +175,8 @@ def swipe(text, by):
     time.sleep(0.7)
     x, y = find(text, exact=True) or fail(f"{text!r} went away")
     x = 200 if by > 0 else 880                       # of 1080
-    shell(f"input swipe {x} {y} {x + by} {y} 250")
+    # Not a quick flick: the emulator sends only a few points of one, and when it is busy the last can be far short of the end
+    shell(f"input swipe {x} {y} {x + by} {y} 600")
 
 
 def see(text):
