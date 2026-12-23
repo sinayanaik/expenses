@@ -8,10 +8,13 @@ import kotlin.math.abs
 // asMessage() then writes it as an SMS, so that everything after it, here and in the web app, needs to know nothing of images.
 
 /** One line of text in an image, in pixels. */
-data class TextLine(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int) {
+data class TextLine(val text: String, val left: Int, val top: Int, val right: Int, val bottom: Int, val signs: List<Sign> = emptyList()) {
     internal val height get() = bottom - top
     internal val middle get() = (top + bottom) / 2
 }
+
+/** One letter or digit of a line, and how sure the reader is of it, from 0 to 1. */
+data class Sign(val text: String, val left: Int, val right: Int, val sure: Float)
 
 data class Receipt(
     val amountPaise: Long?,
@@ -38,16 +41,17 @@ private fun i(pattern: String) = js(pattern, ignoreCase = true)
 private val TO = i("""^(?:paid|sent|transferred|payment|transfer|money sent) to:?$""")
 private val FROM = i("""^(?:(?:money |payment )?received|payment) from:?$""")
 private val NOT_DONE = i("""^(?:(?:transaction|payment|transfer|request)\s+(?:has\s+|is\s+)?)?(failed|declined|unsuccessful|cancelled|canceled|expired|pending|processing|in progress)\b""")
+private val STILL_OPEN = i("""pending|processing|in progress""")
 private val ACCOUNT = i("""^(?:debited from|credited to|deposited to):?$""")
 private val MESSAGE = i("""^(?:message|note|remarks?):?$""")
-private val HEADING = i("""^(?:(?:payment|transfer|transaction|bill) details|(?:\w+ )?transaction id|(?:upi )?ref(?:erence)?\b.*|utr\b.*|powered by|banking name\b.*)$""")
+private val HEADING = i("""^(?:\S{1,2} )?(?:(?:payment|transfer|transaction|bill) details|(?:\w+ )?transaction id|(?:upi )?ref(?:erence)?\b.*|utr\b.*|powered by|banking name\b.*)$""")
 private val ADDRESS = i("""\S+@\S+|^\+?[\dx*]{2}[\s-]?[\dx*\s]{10,12}$""")            // name@bank, or a phone number
 
 /** Lines of text in any order, as the reader found them. */
 fun readReceipt(lines: List<TextLine>): ReceiptVerdict {
     val all = lines.map { it.copy(text = it.text.collapseSpaces()) }.filter { it.text.isNotEmpty() }.sortedWith(compareBy({ it.top }, { it.left }))
     val who = all.firstOrNull { TO.containsMatchIn(it.text) || FROM.containsMatchIn(it.text) } ?: return ReceiptVerdict.No("There is no payment receipt in this image")
-    all.filter { it.top < who.top }.firstNotNullOfOrNull { NOT_DONE.find(it.text) }?.let { return ReceiptVerdict.No("Not added: this payment is ${it.groupValues[1].lowercase()}") }
+    all.filter { it.top < who.top }.firstNotNullOfOrNull { NOT_DONE.find(it.text) }?.let { return ReceiptVerdict.No(if (STILL_OPEN.containsMatchIn(it.value)) "Not added: this payment is not done yet" else "Not added: this payment did not go through") }
 
     fun isHeading(l: TextLine) = listOf(TO, FROM, ACCOUNT, MESSAGE, HEADING).any { it.containsMatchIn(l.text) }
     fun under(heading: TextLine?) = if (heading == null) emptyList() else all.filter { it.top > heading.middle }.takeWhile { !isHeading(it) }
@@ -81,7 +85,7 @@ private fun nameIn(block: List<TextLine>): String? {
     return names.filter { abs(it.left - start) < it.height }.joinToString(" ") { it.text }.ifEmpty { null }
 }
 
-private val LOOKS_LIKE_AMOUNT = i("""^(?:₹|Rs\.?|INR)?\s*[\d,]*\d(?:\.\d{1,2})?$""")
+private val LOOKS_LIKE_AMOUNT = js("""^\D{0,3}\d[\d,]*(?:\.\d{1,3})?$""")
 private val MASKED = i("""[x*•]{2,}\s*(\d{2,6})$""")
 
 // "UTR: 612345678901". The bank's SMS has the same number.
@@ -99,11 +103,44 @@ private val PHONEPE = js("""\bT(\d{2})(\d{2})(\d{2})\d{12,}\b""")
 private fun dateInNumber(text: String) = PHONEPE.find(text)?.destructured?.let { (y, m, d) -> day(2000 + y.toInt(), m.toInt(), d.toInt()) }
 private fun dayMonth(d: LocalDate) = "${d.dayOfMonth} ${MONTH_NAMES[d.monthValue - 1].replaceFirstChar { it.uppercase() }} ${d.year}"
 
+// ---- The amount --------------------------------------------------------------------------
+
 private class Amount(val paise: Long?, val doubt: String?)
 
+/** [clear]: it is known where the ₹ ends and the number starts. */
+private class Reading(val number: String, val clear: Boolean) { val paise = paiseIn(number) }
+
+private const val NOT_THAT_DIGIT = 0.3f
+
+/**
+ * The reader does not know the ₹. It leaves it out, or takes it for a letter or a digit: ₹27 becomes "727", and that can
+ * happen to both amounts on a receipt. What gives it away, measured on receipts:
+ *  - left out, the box of the first digit covers both, so it is wider than high. No digit is.
+ *  - taken for something else, it is very unsure of that: 0.09 to 0.17. Of real digits it is at least 0.4 sure, but it can be less
+ *    of one that covers both. So the box comes first.
+ */
+private fun reading(line: TextLine): Reading {
+    val signs = line.signs.dropWhile { s -> s.text.none { it.isDigit() } }
+    val first = signs.firstOrNull() ?: return line.text.dropWhile { !it.isDigit() }.let { Reading(it, clear = it != line.text) }
+    val coversBoth = first.right - first.left > line.height
+    val isSign = !coversBoth && first.sure < NOT_THAT_DIGIT
+    val number = if (isSign) signs.drop(1) else signs
+    val found = coversBoth || isSign || signs.size < line.signs.size
+    return Reading(number.joinToString("") { it.text }, found && number.drop(if (coversBoth) 1 else 0).all { it.sure >= NOT_THAT_DIGIT })
+}
+
+/** "1,250", also when the comma was taken for a point. */
+private fun paiseIn(number: String) = parsePaise(number.replace(THOUSANDS, ""))?.takeIf { it > 0 }
+private val THOUSANDS = js("""[.,](?=\d{3}(?!\d))""")
+
+/** The receipt says it twice: beside the name and beside your account. */
 private fun amountOf(lines: List<TextLine>): Amount {
-    val read = lines.filter { LOOKS_LIKE_AMOUNT.containsMatchIn(it.text) }.mapNotNull { parsePaise(it.text) }
-    return Amount(read.firstOrNull(), null)
+    val all = lines.filter { LOOKS_LIKE_AMOUNT.containsMatchIn(it.text) }.map(::reading).filter { it.paise != null }
+    val clear = all.filter { it.clear }
+    val best = clear.firstOrNull() ?: all.firstOrNull() ?: return Amount(null, "The amount could not be read.")
+    val other = (if (clear.isEmpty()) all.mapNotNull { paiseIn(it.number.drop(1)) } else emptyList()) + (if (clear.isEmpty()) all else clear).map { it.paise!! }
+    val also = other.filter { it != best.paise }.distinct()
+    return Amount(best.paise, if (also.isEmpty() && clear.isNotEmpty()) null else if (also.isEmpty()) "Check the amount." else "The amount could also be ${also.joinToString(" or ") { rupees(it) }}.")
 }
 
 // ---- As an SMS ---------------------------------------------------------------------------

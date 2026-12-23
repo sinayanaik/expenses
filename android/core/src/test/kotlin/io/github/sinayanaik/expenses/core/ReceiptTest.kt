@@ -107,11 +107,46 @@ class ReceiptTest {
     }
 
     @Test fun nothingToAdd() {
-        assertEquals("Not added: this payment is failed", no(phonePe(status = "Transaction Failed")))
-        assertEquals("Not added: this payment is pending", no(phonePe(status = "Payment Pending")))
+        assertEquals("Not added: this payment did not go through", no(phonePe(status = "Transaction Failed")))
+        assertEquals("Not added: this payment is not done yet", no(phonePe(status = "Payment Pending")))
         assertEquals("Test Kirana Store", paid(phonePe(name = listOf("Test Kirana Store"), note = "Pending rent")).payee)
         assertEquals("There is no payment receipt in this image", no(emptyList()))
         assertEquals("There is no payment receipt in this image", no(listOf(line(10, 10, "Good morning"), line(10, 80, "₹130"))))
         assertEquals("There is no payment receipt in this image", no(listOf(line(10, 10, "Paid to"), line(10, 80, "a dream"))))
+    }
+
+    // ---- The amount: what the reader really gave for made-up receipts -------------------
+
+    /** "7@1123-1145:0.11 2@1150-1174:0.75" */
+    private fun measured(top: Int, bottom: Int, signs: String): TextLine {
+        val all = signs.split(' ').map { s -> Regex("(.)@(\\d+)-(\\d+):(.+)").matchEntire(s)!!.destructured.let { (t, l, r, c) -> Sign(t, l.toInt(), r.toInt(), c.toFloat()) } }
+        return TextLine(all.joinToString("") { it.text }, all.first().left, top, all.last().right, bottom, all)
+    }
+    private fun amounts(vararg lines: TextLine) = paid(phonePe(amounts = emptyList(), more = lines.toList())).let { it.amountPaise to it.doubt }
+
+    @Test fun theRupeeSignTakenForADigitOrLetter() {
+        assertEquals(27_00L to null, amounts(measured(330, 366, "7@1123-1145:0.11 2@1150-1174:0.75 7@1178-1201:0.92"), measured(1024, 1056, "T@1126-1148:0.11 2@1154-1174:0.76 7@1180-1202:0.92")))
+        assertEquals(7_00L to null, amounts(measured(1024, 1056, "7@1154-1176:0.12 7@1180-1202:0.61")))
+        assertEquals(45_50L to null, amounts(measured(332, 366, "F@1046-1069:0.09 4@1073-1099:0.87 5@1104-1128:0.93 .@1133-1141:0.84 5@1147-1171:0.98 0@1175-1202:0.81")))
+        assertEquals(271_00L to null, amounts(measured(332, 366, "2@1104-1168:0.72 7@1172-1187:0.95 1@1192-1201:0.85"), measured(1023, 1057, "7@1108-1130:0.10 2@1135-1156:0.80 7@1161-1183:0.95 1@1187-1200:0.83")))
+    }
+
+    @Test fun theRupeeSignLeftOut() {
+        assertEquals(130_00L to null, amounts(measured(332, 366, "F@1100-1122:0.09 1@1126-1140:0.65 3@1146-1170:0.97 0@1176-1200:0.69"), measured(1024, 1058, "1@1104-1164:0.68 3@1171-1189:0.97 0@1194-1202:0.81")))
+        assertEquals(1250_00L to null, amounts(measured(332, 374, "1@1056-1106:0.56 ,@1107-1123:0.63 2@1128-1150:0.92 5@1160-1182:0.98 0@1188-1202:0.83")))
+        assertEquals(1250_00L to null, amounts(measured(332, 374, "1@1056-1106:0.56 .@1107-1123:0.63 2@1128-1150:0.92 5@1160-1182:0.98 0@1188-1202:0.83")), "the comma taken for a point")
+        val hundred = measured(1024, 1058, "7@1104-1126:0.17 1@1130-1142:0.71 0@1148-1172:0.89 0@1178-1202:0.88")
+        assertEquals(100_00L to null, amounts(measured(332, 366, "1@1098-1162:0.34 0@1169-1187:0.77 0@1193-1200:0.77"), hundred))
+        assertEquals(100_00L to null, amounts(measured(332, 366, "1@1098-1162:0.24 0@1169-1187:0.77 0@1193-1200:0.77"), hundred), "even less sure of the digit that covers both")
+    }
+
+    @Test fun anAmountThatIsNotClearSaysSo() {
+        val sure7 = measured(1024, 1056, "7@1123-1145:0.80 2@1150-1174:0.75 7@1178-1201:0.92")
+        assertEquals(727_00L to "The amount could also be ₹27.00.", amounts(sure7), "nothing tells what the first 7 is")
+        assertEquals(27_00L to null, amounts(sure7, measured(330, 366, "7@1123-1145:0.11 2@1150-1174:0.75 7@1178-1201:0.92")), "but the other one does")
+        val different = amounts(measured(332, 366, "1@1100-1155:0.80 3@1164-1185:0.94 0@1192-1200:0.68"), measured(1024, 1058, "1@1104-1164:0.64 8@1171-1189:0.97 0@1194-1202:0.80"))
+        assertEquals(130_00L to "The amount could also be ₹180.00.", different)
+        assertEquals(null to "The amount could not be read.", amounts())
+        assertEquals(5_00L to "Check the amount.", amounts(measured(1024, 1056, "5@1180-1202:0.61")))
     }
 }

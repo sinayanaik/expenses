@@ -287,8 +287,8 @@ adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-tri
 
 result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
 if not re.search(r"^OK \(\d+ test", result, re.M):
-    sys.exit(f"FAIL  the parser matches the web app, the database works and a full inbox is quick, on Android itself\n{result}")
-print("ok    the parser matches the web app, the database works and a full inbox is quick, on Android itself", flush=True)
+    sys.exit(f"FAIL  the parser matches the web app, the database works, receipts are read and a full inbox is quick, on Android itself\n{result}")
+print("ok    the parser matches the web app, the database works, receipts are read and a full inbox is quick, on Android itself", flush=True)
 print(shell("logcat -d -s ScanSpeed:I | grep ScanSpeed:"), flush=True)
 # Only the speed test needed it. Not taken away by installing anew: the lock set in permissions() did not hold right after that.
 shell(f"pm revoke {APP} android.permission.READ_SMS")
@@ -426,6 +426,25 @@ def share():
     shell(f"am start -a android.intent.action.SEND -t text/plain -n {APP}/io.github.sinayanaik.expenses.ShareActivity "
           "--es android.intent.extra.TEXT 'Paid Rs. 45 to Ramesh Kirana Store via UPI. Ref 612345678901'")
     see("Ramesh Kirana Store")
+    tap("Skip")
+
+
+@scenario
+def share_receipt():
+    """A receipt shared as an image opens its card, filled in"""
+    adb("push", str(HERE / "app/src/androidTest/assets/receipts/dark-27.jpg"), "/sdcard/Pictures/receipt.jpg")
+    shell("content call --uri content://media --method scan_file --arg /sdcard/Pictures/receipt.jpg")
+    found = wait("the image is in the gallery", lambda: re.search(r"_id=(\d+), _display_name=receipt\.jpg",
+                 shell("content query --uri content://media/external/images/media --projection _id:_display_name")))
+    image = f"content://media/external/images/media/{found.group(1)}"
+    go_home()
+    # Another app hands over the right to read the image. The shell can only do that for the address of the intent, so it is there too.
+    shell(f"am start -a android.intent.action.SEND -d {image} -t image/jpeg --grant-read-uri-permission "
+          f"--eu android.intent.extra.STREAM {image} -n {APP}/io.github.sinayanaik.expenses.ShareActivity")
+    see("Test Kirana Store")
+    for text in ("27.00", "SBI Credit Card", "14 Nov", "Green tea"):
+        see(text)
+    screenshot("receipt")
     tap("Skip")
 
 

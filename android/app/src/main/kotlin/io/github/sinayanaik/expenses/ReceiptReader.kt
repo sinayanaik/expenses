@@ -9,6 +9,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import io.github.sinayanaik.expenses.core.Sign
 import io.github.sinayanaik.expenses.core.TextLine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -38,13 +39,14 @@ class PhoneReader(private val context: Context) : ImageReader {
 
     /** The name and the amount stand on one line, far apart. Often that is read as one text. */
     private fun pieces(line: Text.Line): List<TextLine> {
-        val words = line.elements.mapNotNull { e -> e.boundingBox?.let { e.text to it } }
         val pieces = mutableListOf<TextLine>()
-        for ((text, box) in words) {
+        for (word in line.elements) {
+            val box = word.boundingBox ?: continue
+            val signs = word.symbols.mapNotNull { s -> s.boundingBox?.let { Sign(s.text, it.left, it.right, s.confidence) } }
             val last = pieces.lastOrNull()
             if (last != null && box.left - last.right < box.height())
-                pieces[pieces.lastIndex] = TextLine("${last.text} $text", last.left, minOf(last.top, box.top), box.right, maxOf(last.bottom, box.bottom))
-            else pieces += TextLine(text, box.left, box.top, box.right, box.bottom)
+                pieces[pieces.lastIndex] = TextLine("${last.text} ${word.text}", last.left, minOf(last.top, box.top), box.right, maxOf(last.bottom, box.bottom), last.signs + signs)
+            else pieces += TextLine(word.text, box.left, box.top, box.right, box.bottom, signs)
         }
         return pieces
     }

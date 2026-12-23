@@ -1018,7 +1018,7 @@ class ScreensTest {
 
     @Test fun anImageWithoutAPaymentSaysWhy() {
         assertNull(shareImages(image("1") to receiptLines("Mr. Sharma", status = "Transaction Failed")))
-        assertEquals("Not added: this payment is failed", ShadowToast.getTextOfLatestToast())
+        assertEquals("Not added: this payment did not go through", ShadowToast.getTextOfLatestToast())
         assertNull(shareImages(image("2") to null))
         assertEquals("This image could not be opened", ShadowToast.getTextOfLatestToast())
         assertTrue(stillWaiting().isEmpty())
