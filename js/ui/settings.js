@@ -6,7 +6,8 @@ import { configured, sendCode, verifyCode, signOut, currentUser,
 import { syncNow } from '../sync.js';
 import { parseSms } from '../parser/parse.js';
 import { matchPaymentMethod, suggestCategory, fingerprint } from '../parser/resolve.js';
-import { h, $, mount, toast, download, formDialog } from './dom.js';
+import { toCsv } from '../csv.js';
+import { h, $, mount, toast, download, formDialog, today, monthKey, shiftMonth, monthLabel } from './dom.js';
 import { installCard } from './install.js';
 import { TYPES, editMethod } from './pickers.js';
 
@@ -227,34 +228,45 @@ async function del(table, row, label) {
 
 function dataSection() {
   const file = h('input', { type: 'file', accept: 'application/json,.json', hidden: true, onchange: e => importJson(e.target.files[0]) });
+  const now = monthKey(), last = shiftMonth(now, -1), year = now.slice(0, 4);
+  const spans = [                            // [first day, last day, name of the file, label]
+    [`${now}-01`, `${now}-31`, now, `This month (${monthLabel(now)})`],
+    [`${last}-01`, `${last}-31`, last, `Last month (${monthLabel(last)})`],
+    [`${year}-01-01`, `${year}-12-31`, year, `This year (${year})`],
+    [null, null, `all-${today()}`, 'Everything'],
+  ];
+  const span = h('select', {}, spans.map(([, , , label], i) => h('option', { value: String(i) }, label)));
+  const messages = h('input', { type: 'checkbox', checked: true });
   return h('section', { class: 'card' },
-    h('h3', {}, 'Your data'),
+    h('h3', {}, 'Spreadsheet (CSV)'),
+    h('p', { class: 'muted' }, 'One line for each entry, for Excel, Google Sheets or any other spreadsheet.'),
+    h('div', { class: 'export' },
+      h('label', {}, h('span', {}, 'Which entries'), span),
+      h('label', { class: 'check' }, messages, ' With the original messages'),
+      h('button', { class: 'primary', onclick: () => exportCsv(spans[span.value], messages.checked) }, 'Export CSV')),
+    h('h3', {}, 'Backup'),
+    h('p', { class: 'muted' }, 'Everything in one file. This app and the Android app can both read it back.'),
     h('div', { class: 'row gap wrap' },
-      h('button', { onclick: exportCsv }, 'Export CSV'),
       h('button', { onclick: exportJson }, 'Export JSON (backup)'),
       h('button', { onclick: () => file.click() }, 'Import JSON'), file));
 }
 
-const stamp = () => new Date().toLocaleDateString('en-CA');
 const strip = r => Object.fromEntries(Object.entries(r).filter(([k]) => !LOCAL_ONLY.includes(k)));
 
 async function exportJson() {
   const tables = {};
   for (const t of TABLES) tables[t] = (await db[t].toArray()).map(strip);
-  download(`expenses-${stamp()}.json`, JSON.stringify({ app: 'expense-pwa', version: 1, exported_at: new Date().toISOString(), tables }, null, 2),
+  download(`expenses-${today()}.json`, JSON.stringify({ app: 'expense-pwa', version: 1, exported_at: new Date().toISOString(), tables }, null, 2),
     'application/json');
 }
 
-async function exportCsv() {
-  const [txs, categories, methods] = await Promise.all(['transactions', 'categories', 'payment_methods'].map(liveRows));
-  const cat = new Map(categories.map(c => [c.id, c.name]));
-  const pm = new Map(methods.map(m => [m.id, m.name]));
-  const cell = v => /[",\n]/.test(String(v ?? '')) ? `"${String(v).replace(/"/g, '""')}"` : String(v ?? '');
-  const lines = [['date', 'direction', 'amount', 'merchant', 'category', 'payment_method', 'notes', 'tags', 'source', 'ref_no']];
-  for (const t of txs.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on)))
-    lines.push([t.occurred_on, t.direction, Number(t.amount).toFixed(2), t.merchant, cat.get(t.category_id), pm.get(t.payment_method_id),
-                t.notes, (t.tags || []).join('; '), t.source, t.ref_no]);
-  download(`expenses-${stamp()}.csv`, lines.map(l => l.map(cell).join(',')).join('\n'), 'text/csv');
+async function exportCsv([from, to, name], messages) {
+  const [rows, categories, methods] = await Promise.all(['transactions', 'categories', 'payment_methods'].map(liveRows));
+  const n = rows.filter(t => (!from || t.occurred_on >= from) && (!to || t.occurred_on <= to)).length;
+  if (!n) return toast('No entries in that time');
+  rows.sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));   // on one day: in the order you added them
+  download(`expenses-${name}.csv`, toCsv({ rows, categories, methods, from, to, messages }), 'text/csv;charset=utf-8');
+  toast(`Exported ${n} ${n === 1 ? 'entry' : 'entries'}`);
 }
 
 async function importJson(f) {

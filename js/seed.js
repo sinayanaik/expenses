@@ -35,6 +35,8 @@ async function addNewStarters(owner) {
   }
 }
 
+const REFERENCES = ['category_id', 'payment_method_id', 'parent_id', 'pays_from'];   // columns with the id of another row
+
 // First sign-in after using the app signed out: rows with stable ids made for
 // 'local' get the ids they would have had for this account, and every reference
 // to them follows. Rows with random ids need nothing, they are unique already.
@@ -52,8 +54,8 @@ export async function adoptLocalRows(uid) {
     for (const t of TABLES) {
       for (const r of await db[t].toArray()) {
         const next = { ...r, id: remap(r.id) };
-        for (const f of ['category_id', 'payment_method_id', 'parent_id']) if (r[f]) next[f] = remap(r[f]);
-        if (['id', 'category_id', 'payment_method_id', 'parent_id'].every(f => next[f] === r[f])) continue;
+        for (const f of REFERENCES) if (r[f]) next[f] = remap(r[f]);
+        if (['id', ...REFERENCES].every(f => next[f] === r[f])) continue;
         if (next.id !== r.id) await db[t].delete(r.id);
         await db[t].put({ ...next, dirty: 1 });
       }

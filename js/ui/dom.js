@@ -26,7 +26,8 @@ export const mount = (el, ...children) =>
   el.replaceChildren(...children.flat(Infinity).filter(c => c != null && c !== false));
 
 const inr = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const money = n => '₹' + inr.format(Number(n) || 0);
+export const money = n => (n < 0 ? '−' : '') + '₹' + inr.format(Math.abs(Number(n) || 0));
+export const fromPaise = p => money(p / 100);
 
 export const today = () => new Date().toLocaleDateString('en-CA');   // local YYYY-MM-DD
 
@@ -44,10 +45,16 @@ export const monthLabel = month =>
 export const dayLabel = date =>
   new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
-export function toast(message, ms = 2500) {
-  const el = h('div', { class: 'toast', role: 'status' }, message);
+export const shortDate = date => new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+
+// A short message at the bottom, one at a time. With `undo` it has a button that takes the step back, and stays longer.
+let shown = null;
+export function toast(message, { undo } = {}) {
+  shown?.remove();
+  const el = shown = h('div', { class: 'toast', role: 'status' }, h('span', {}, message),
+    undo && h('button', { type: 'button', onclick: async () => { el.remove(); await undo(); } }, 'Undo'));
   document.body.append(el);
-  setTimeout(() => el.remove(), ms);
+  setTimeout(() => el.remove(), undo ? 7000 : 2500);
 }
 
 // Save a string as a file the user downloads
@@ -60,11 +67,13 @@ export function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// A modal form. fields: [{ name, label, type: 'text'|'select'|'checkbox', options: [[value, label]] }]
+// A modal form. fields: [{ name, label, type: 'text'|'select'|'checkbox', options: [[value, label]], note, show }]
+// show(values): whether the field makes sense with what is entered so far. label can be a function of the values too.
 // Resolves to the entered values, or null when cancelled.
 export function formDialog(title, fields, values = {}) {
   return new Promise(resolve => {
-    const inputs = {};
+    const inputs = {}, shows = [];
+    const entered = () => Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
     const form = h('form', { method: 'dialog', class: 'form' },
       h('h3', {}, title),
       fields.map(f => {
@@ -79,19 +88,25 @@ export function formDialog(title, fields, values = {}) {
                                required: f.required, inputmode: f.inputmode, maxlength: f.maxlength, pattern: f.pattern });
         }
         inputs[f.name] = input;
-        return f.type === 'checkbox'
-          ? h('label', { class: 'check' }, input, ' ', f.label)
-          : h('label', {}, h('span', {}, f.label), input);
+        const label = h('span', {}, typeof f.label === 'string' ? f.label : '');
+        const el = f.type === 'checkbox' ? h('label', { class: 'check' }, input, ' ', label) : h('label', {}, label, input, f.note && h('small', {}, f.note));
+        if (f.show || typeof f.label !== 'string') shows.push(values => {
+          if (f.show) { el.hidden = !f.show(values); input.disabled = el.hidden; }      // a hidden field must not hold up Save
+          if (typeof f.label !== 'string') label.textContent = f.label(values);
+        });
+        return el;
       }),
       h('div', { class: 'actions' },
         h('button', { type: 'button', onclick: () => dlg.close('cancel') }, 'Cancel'),
         h('button', { type: 'submit', class: 'primary', value: 'ok' }, 'Save')));
+    const adapt = () => { const now = entered(); shows.forEach(fit => fit(now)); };
+    form.addEventListener('input', adapt);
+    adapt();
     const dlg = h('dialog', {}, form);
     dlg.addEventListener('close', () => {
       dlg.remove();
       if (dlg.returnValue !== 'ok') return resolve(null);
-      resolve(Object.fromEntries(Object.entries(inputs).map(([k, el]) =>
-        [k, el.type === 'checkbox' ? el.checked : el.value.trim()])));
+      resolve(entered());
     });
     document.body.append(dlg);
     dlg.showModal();

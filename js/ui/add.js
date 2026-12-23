@@ -1,17 +1,19 @@
-// Add screen: paste one or many SMS -> one draft card each -> check -> save.
+// Add screen: paste one or many SMS -> one draft card each -> check -> save. Several at once show as one line each.
 // The same card, filled from a saved row, is the editor the List screen opens.
-import { db, saveRow, saveStable, softDelete, liveRows, live, getMeta } from '../db.js';
+import { db, saveRow, saveStable, stableId, softDelete, undo, liveRows, live, getMeta } from '../db.js';
 import { owner } from '../supabase.js';
 import { parseSms, splitMessages, merchantKey } from '../parser/parse.js';
-import { matchPaymentMethod, suggestCategory, fingerprint } from '../parser/resolve.js';
-import { h, $, mount, money, today, toast } from './dom.js';
+import { matchPaymentMethod, suggestCategory, fingerprint, hasRole, CASHBACK, REFUNDS } from '../parser/resolve.js';
+import { h, $, mount, money, today, shortDate, toast } from './dom.js';
 import { installCard } from './install.js';
 import { buildHistory, lastTimeSuggestion } from '../history.js';
-import { categoryField, tagInput, editMethod } from './pickers.js';
+import { pickCategory, categoryField, tagInput, editMethod } from './pickers.js';
+import { swipeable } from './swipe.js';
 
 let drafts = [];                             // cards waiting on the Add screen
 let ctx = { methods: [], categories: [], rules: [], history: buildHistory([]) };
 const OTHER = '__other__';                 // the "Other… (type a name)" payment method option
+const NEW = '__new__';                     // the card or account that the SMS names and that is not in the list yet
 
 async function loadContext() {
   const [methods, categories, rules, txs] = await Promise.all(
@@ -45,6 +47,7 @@ function build(root) {
         h('button', { onclick: readBox }, 'Read text'),
         h('button', { onclick: addManual }, '+ Add manually'))),
     installCard({ compact: true }),
+    h('p', { id: 'swipe-hint', class: 'muted', hidden: true }, 'Swipe right to save, left to skip. Tap a payment to change it.'),
     h('div', { id: 'drafts' }),
     h('div', { id: 'save-all', class: 'save-all', hidden: true },
       h('button', { class: 'primary wide', onclick: saveAll }, 'Save all')));
@@ -63,7 +66,7 @@ export async function parseIntoDrafts(text) {
   if (!msgs.length) msgs.push(text);
   await loadContext();
   const first = drafts.length;
-  for (const raw of msgs) addCard(await fromSms(raw));
+  for (const raw of msgs) addCard(await fromSms(raw), { short: msgs.length > 1 });
   drafts[first]?.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
@@ -103,18 +106,23 @@ function addManual() {
       kind: 'draft', auto: {}, suggestedCategoryId: null,
       tx: { amount: null, direction: 'debit', occurred_on: today(), merchant: null, payment_method_id: def?.id ?? null,
             category_id: null, notes: null, tags: [], source: 'manual', fingerprint: null },
-    }, true);
+    }, { top: true });
   });
 }
 
-function addCard(d, top = false) {
-  const card = d.kind === 'notice' ? noticeCard(d) : draftCard(d, { onDone: () => removeCard(card) });
-  drafts.push(card);
-  const list = $('#drafts');
-  top ? list.prepend(card.el) : list.append(card.el);
-  updateSaveAll();
+// short: one line instead of the whole card
+function addCard(d, { top = false, short = false } = {}) {
+  const card = d.kind === 'notice' ? noticeCard(d) : draftCard(d, { onDone: saved => dismiss(card, saved) });
+  if (short && d.kind === 'draft') shorten(card);
+  putBack(card, top ? 0 : drafts.length);
   if (top) card.el.querySelector('input')?.focus();
   return card;
+}
+
+function putBack(card, at) {
+  $('#drafts').insertBefore(card.el, drafts[at]?.el ?? null);
+  drafts.splice(at, 0, card);
+  updateSaveAll();
 }
 
 function removeCard(card) {
@@ -123,22 +131,97 @@ function removeCard(card) {
   updateSaveAll();
 }
 
+const savedAs = row => `Saved ${money(row.amount)}${row.merchant ? ' · ' + row.merchant : ''}`;
+
+// A card is done: saved ({ row, steps } from commit()) or skipped (null). Undo puts it back where it was.
+function dismiss(card, saved) {
+  const at = drafts.indexOf(card);
+  removeCard(card);
+  if (saved) learned();
+  toast(saved ? savedAs(saved.row) : 'Skipped', { undo: async () => {
+    if (saved) await undo(saved.steps);
+    await restore(card, at);
+  } });
+}
+
+async function restore(card, at) {
+  card.reset?.();
+  putBack(card, Math.min(at, drafts.length));
+  await learned();
+}
+
+// What was just saved, or taken back, can say more about the others: payments to the same shop get its category
+async function learned() {
+  await loadContext();
+  drafts.forEach(c => { c.suggestAgain?.(); c.refresh(); });
+}
+
 function updateSaveAll() {
   const n = drafts.filter(c => c.d.kind === 'draft' && !c.d.dup).length;
   const bar = $('#save-all');
   bar.hidden = n < 2;
   bar.querySelector('button').textContent = `Save all (${n})`;
+  $('#swipe-hint').hidden = !drafts.some(c => c.isShort?.());
 }
 
 async function saveAll() {
-  let n = 0;
-  for (const c of [...drafts]) if (c.d.kind === 'draft' && !c.d.dup && await c.save(true)) n++;
-  if (n) toast(`Saved ${n} ${n === 1 ? 'entry' : 'entries'}`);
+  const done = [];
+  for (const card of [...drafts]) {
+    if (card.d.kind !== 'draft' || card.d.dup) continue;
+    const saved = await card.commit(true);
+    if (!saved) continue;
+    done.push({ card, at: drafts.indexOf(card), steps: saved.steps });
+    removeCard(card);
+  }
+  if (!done.length) return;
+  toast(`Saved ${done.length} ${done.length === 1 ? 'entry' : 'entries'}`, { undo: async () => {
+    for (const { card, at, steps } of done.reverse()) { await undo(steps); await restore(card, at); }
+  } });
+}
+
+// Turns a card into one line, so that many payments fit on the screen. Push it right to save, left to skip, tap it for the card.
+function shorten(card) {
+  const text = h('button', { type: 'button', class: 'line-main', onclick: () => expand() });
+  const quick = (label, sign, run) => h('button', { type: 'button', class: 'quick', 'aria-label': label, title: label, onclick: run }, sign);
+  const line = h('div', { class: 'line' }, text, quick('Skip', '✕', () => skip()), quick('Save', '✓', () => save()));
+  const swipe = swipeable(line, { right: { label: 'Save', className: 'good', run: () => save() }, left: { label: 'Skip', run: () => skip() } });
+  const whole = card.el, refresh = card.refresh;
+  whole.hidden = true;
+  card.el = h('div', { class: 'line-item' }, swipe, whole);
+
+  function paint() {
+    const b = card.brief();
+    mount(text,
+      h('span', { class: 'tx-main' },
+        h('span', { class: 'tx-title' }, b.merchant || (b.direction === 'credit' ? 'Money in' : 'Payment')),
+        h('span', { class: 'tx-sub' }, [b.category, b.method || 'Unknown card or account', shortDate(b.date)].filter(Boolean).join(' · ')),
+        card.d.dup ? h('span', { class: 'tx-sub error' }, 'Possible duplicate') : !b.category && h('span', { class: 'tx-sub todo' }, 'Choose a category')),
+      h('span', { class: `tx-amt ${b.direction}` }, b.amount ? (b.direction === 'credit' ? '+' : '') + money(b.amount) : 'No amount'));
+  }
+  function expand() {
+    swipe.hidden = true;
+    whole.hidden = false;
+    updateSaveAll();
+    return false;                            // for swipeable(): the line does not go away
+  }
+  async function save() {
+    // Something to look at first, so not in one move
+    if (card.d.dup || !card.brief().amount) return expand();
+    if (!card.brief().category && !await card.chooseCategory()) return false;
+    const saved = await card.commit();
+    return saved ? dismiss(card, saved) : false;
+  }
+  const skip = () => dismiss(card, null);
+
+  card.isShort = () => !swipe.hidden;
+  card.reset = () => swipe.reset();
+  card.refresh = () => { refresh(); paint(); };
+  paint();
 }
 
 // SMS that is not a transaction (OTP, bill reminder, statement)
 function noticeCard(d) {
-  const self = { d, refresh() {}, save: async () => false };
+  const self = { d, refresh() {} };
   self.el = h('div', { class: 'card notice' },
     h('strong', {}, 'Not a transaction'),
     h('p', { class: 'muted' }, d.p.warnings.join(' · ')),
@@ -146,7 +229,7 @@ function noticeCard(d) {
     h('div', { class: 'actions' },
       h('button', { onclick: () => removeCard(self) }, 'Ignore'),
       h('button', { onclick: async () => {
-        const next = draftCard(await fromSms(d.p.raw, true), { onDone: () => removeCard(next) });
+        const next = draftCard(await fromSms(d.p.raw, true), { onDone: saved => dismiss(next, saved) });
         drafts[drafts.indexOf(self)] = next;
         self.el.replaceWith(next.el);
         updateSaveAll();
@@ -155,10 +238,11 @@ function noticeCard(d) {
 }
 
 // The draft card. d = { tx, auto, suggestedCategoryId, newMethod?, dup? }
+// onDone gets what commit() gave, or null when you skip or cancel.
 function draftCard(d, { editing = false, onDone }) {
   const tx = d.tx;
   let dir = tx.direction || 'debit';
-  let categoryTouched = false;
+  let categoryTouched = false, methodTouched = false, busy = false;
   let suggestion = null;                     // what the "Last time" strip would apply
   let stripKey = '';                         // what the strip currently shows, so it is only redrawn when that changes
 
@@ -187,7 +271,9 @@ function draftCard(d, { editing = false, onDone }) {
                                   'aria-label': 'New payment method name', oninput: mark });
   const newBtn = h('button', { type: 'button', class: 'mini', onclick: newMethod }, '+ New');
   const editBtn = h('button', { type: 'button', class: 'mini', onclick: editSelected }, 'Edit');
-  let chip = d.newMethod && !tx.payment_method_id
+  // The last four digits make a new card certain enough to choose it. A bank name alone is only offered.
+  const sure = /^\d{4}$/.test(d.newMethod?.last4 ?? '');
+  let chip = d.newMethod && !sure && !tx.payment_method_id
     ? h('button', { type: 'button', class: 'chip new', onclick: saveNewMethod }, `New: ${d.newMethod.name} · Save`)
     : null;
 
@@ -208,7 +294,7 @@ function draftCard(d, { editing = false, onDone }) {
   const tagsFieldEl = h('div', { class: 'field wide' }, h('span', {}, 'Tags'), tags.el);
   const suggest = h('div', { class: 'last-time wide', hidden: true });
 
-  const saveBtn = h('button', { class: 'primary', onclick: () => save() }, d.dup ? 'Save anyway' : 'Save');
+  const saveBtn = h('button', { class: 'primary', onclick: async () => { const saved = await commit(); if (saved) onDone(saved); } }, d.dup ? 'Save anyway' : 'Save');
   const el = h('div', { class: 'card draft' },
     d.dup && h('div', { class: 'banner warn' },
       h('strong', {}, 'Possible duplicate'), ` — ${money(d.dup.tx.amount)} · ${d.dup.tx.merchant || 'no merchant'} · ${d.dup.tx.occurred_on}, ${d.dup.where}.`),
@@ -224,10 +310,10 @@ function draftCard(d, { editing = false, onDone }) {
     tx.raw_sms && h('details', { class: 'sms' }, h('summary', {}, 'Original SMS'), h('p', {}, tx.raw_sms)),
     h('div', { class: 'actions' },
       editing && h('button', { class: 'danger', onclick: remove }, 'Delete'),
-      h('button', { onclick: () => onDone(false) }, editing ? 'Cancel' : 'Skip'),
+      h('button', { onclick: () => onDone(null) }, editing ? 'Cancel' : 'Skip'),
       saveBtn));
 
-  const self = { el, d, refresh, save };
+  const self = { el, d, refresh, commit, brief, chooseCategory, suggestAgain };
 
   function paintDir() {
     segs.forEach(b => b.classList.toggle('on', b.dataset.v === dir));
@@ -240,20 +326,21 @@ function draftCard(d, { editing = false, onDone }) {
     select.value = current && items.some(r => r.id === current) ? current : '';
   }
 
-  const selectedMethodId = () => method.value && method.value !== OTHER ? method.value : null;
+  const selectedMethodId = () => method.value && method.value !== OTHER && method.value !== NEW ? method.value : null;
   const syncMethodButtons = () => { editBtn.disabled = !selectedMethodId(); };
 
   function refresh() {
     let m = method.value || tx.payment_method_id;
     // A method saved from another card (or device) may be the one this SMS was asking for
-    if (!m && d.newMethod) {
-      const hit = ctx.methods.find(x => x.last4 && x.last4 === d.newMethod.last4 && x.bank === d.newMethod.bank);
-      if (hit) { m = hit.id; chip?.remove(); chip = null; }
-    }
+    const wanted = d.newMethod && (m === NEW || (!m && !methodTouched));
+    const hit = wanted && ctx.methods.find(x => x.last4 && x.last4 === d.newMethod.last4 && x.bank === d.newMethod.bank);
+    if (hit) { m = hit.id; chip?.remove(); chip = null; }
+    else if (wanted && sure) m = NEW;
     const other = method.value === OTHER;
     fill(method, ctx.methods, other ? '' : m, '— Payment method —');
+    if (sure && !hit) method.append(h('option', { value: NEW }, `${d.newMethod.name} (new)`));
     method.append(h('option', { value: OTHER }, 'Other… (type a name)'));
-    if (other) method.value = OTHER;
+    if (other || m === NEW) method.value = other ? OTHER : NEW;
     category.paint();
     syncMethodButtons();
     mark();
@@ -270,6 +357,7 @@ function draftCard(d, { editing = false, onDone }) {
 
   function onMethod(e) {
     dropBadge(e);
+    methodTouched = true;
     chip?.remove(); chip = null;
     methodName.hidden = method.value !== OTHER;
     if (method.value === OTHER) methodName.focus();
@@ -281,13 +369,25 @@ function draftCard(d, { editing = false, onDone }) {
   // Typed or corrected merchant: suggest its category, unless you already picked one
   function resuggest() {
     if (categoryTouched) return;
-    const name = merchant.value.trim();
-    const sug = suggestCategory({ merchant: name, merchantKey: merchantKey(name), direction: dir, raw: tx.raw_sms || '' },
-                                ctx.rules, ctx.categories);
-    if (!sug.category) return;
-    category.set(sug.category.id);
-    d.suggestedCategoryId = sug.category.id;
+    const id = guess();
+    if (!id) return;
+    category.set(id);
+    d.suggestedCategoryId = id;
     mark();
+  }
+
+  // The same for a card that waits, when something was learned or forgotten since
+  function suggestAgain() {
+    if (categoryTouched || editing) return;
+    d.suggestedCategoryId = guess() ?? tx.category_id ?? null;
+    category.set(d.suggestedCategoryId);
+  }
+
+  function guess() {
+    const name = merchant.value.trim();
+    return suggestCategory({ merchant: name, merchantKey: merchantKey(name), direction: dir, raw: tx.raw_sms || '',
+                                  instrumentType: tx.raw_sms ? parseSms(tx.raw_sms).instrumentType : null },
+                                ctx.rules, ctx.categories).category?.id ?? null;
   }
 
   // "Last time: Groceries · SBI Credit Card · #veg  [Apply]" when this merchant was saved before
@@ -332,6 +432,7 @@ function draftCard(d, { editing = false, onDone }) {
   }
 
   async function afterMethodChange(id) {
+    methodTouched = true;
     await loadContext();
     chip?.remove(); chip = null;
     methodName.hidden = true;
@@ -342,7 +443,7 @@ function draftCard(d, { editing = false, onDone }) {
   }
 
   async function newMethod() {
-    const seed = chip && d.newMethod ? { ...d.newMethod, keywords: [] } : {};   // start from the card the SMS named
+    const seed = d.newMethod && (chip || method.value === NEW) ? { ...d.newMethod, keywords: [] } : {};   // start from the card the SMS named
     const row = await editMethod(seed);
     if (row) await afterMethodChange(row.id);
   }
@@ -355,50 +456,73 @@ function draftCard(d, { editing = false, onDone }) {
   }
 
   async function saveNewMethod() {
-    const m = await saveRow('payment_methods', { ...d.newMethod, keywords: [] });
-    toast(`Saved ${m.name}`);
-    await afterMethodChange(m.id);
+    const id = await namedInSms(d.newMethod);
+    toast(`Saved ${d.newMethod.name}`);
+    await afterMethodChange(id);
   }
 
-  async function save(fromSaveAll = false) {
-    const amt = Number(amount.value.replace(/[,₹\s]/g, ''));
-    if (!(amt > 0)) { if (!fromSaveAll) { amount.focus(); toast('Enter the amount'); } return false; }
+  // What the card says now, for the line that stands for it
+  function brief() {
+    return { amount: amountNow(), direction: dir, merchant: merchant.value.trim(), date: date.value || today(),
+             category: ctx.categories.find(c => c.id === category.value)?.name ?? null,
+             method: method.value && method.value !== OTHER ? method.selectedOptions[0].textContent : null };
+  }
+
+  const amountNow = () => { const n = Number(amount.value.replace(/[,₹\s]/g, '')); return n > 0 ? Math.round(n * 100) / 100 : null; };
+
+  // Opens the list of categories. False when you close it without choosing.
+  async function chooseCategory() {
+    const c = await pickCategory({ categories: ctx.categories, catUse: ctx.history.catUse, current: category.value, kind: dir === 'credit' ? 'income' : 'expense' });
+    if (!c?.id) return false;
+    await loadContext();                     // it may be a new one
+    category.set(c.id);
+    categoryTouched = true;
+    return true;
+  }
+
+  // Saves what the card says. Gives { row, steps }, and undo(steps) takes it back. Null when it could not be saved.
+  async function commit(quiet = false) {
+    if (busy) return null;
+    busy = true;
+    try { return await write(quiet); } finally { busy = false; }
+  }
+
+  async function write(quiet) {
+    const amt = amountNow();
+    if (!amt) { if (!quiet) { amount.focus(); toast('Enter the amount'); } return null; }
     const own = await owner();
     const name = merchant.value.trim() || null;
-    const methodId = method.value === OTHER ? await methodByName(methodName.value) : selectedMethodId();
+    const methodId = method.value === OTHER ? await methodByName(methodName.value) : method.value === NEW ? await namedInSms(d.newMethod) : selectedMethodId();
     const row = {
       ...tx,
-      amount: Math.round(amt * 100) / 100, direction: dir, occurred_on: date.value || today(),
+      amount: amt, direction: dir, occurred_on: date.value || today(),
       merchant: name, merchant_key: merchantKey(name),
       payment_method_id: methodId, category_id: category.value || null,
       notes: notes.value.trim() || null,
       tags: tags.get(),
       deleted_at: null,
     };
-    let saved;
+    let saved, before = null;
     if (row.id) {
+      before = await db.transactions.get(row.id);
       saved = await saveRow('transactions', row);                       // editing a saved entry
     } else {
       if (!(await getMeta('keepRawSms', true))) row.raw_sms = null;
       if (row.fingerprint) {
         if (d.dup) row.fingerprint += '#' + crypto.randomUUID().slice(0, 8);   // "Save anyway": its own fingerprint
         // Same SMS saved on two devices before they sync -> same id -> one row
+        before = await db.transactions.get(await stableId(`${own}:tx:${row.fingerprint}`)) ?? null;     // may be there, deleted
         saved = await saveStable('transactions', own, `:tx:${row.fingerprint}`, row);
       } else {
         saved = await saveRow('transactions', row);
       }
     }
-    await learn(saved, d.suggestedCategoryId, own);
-    if (!fromSaveAll) toast(`Saved ${money(saved.amount)}${saved.merchant ? ' · ' + saved.merchant : ''}`);
-    onDone(true);
-    return true;
+    return { row: saved, steps: [{ table: 'transactions', id: saved.id, before }, ...await learn(saved, d.suggestedCategoryId, own)] };
   }
 
   async function remove() {
-    if (!confirm('Delete this entry?')) return;
-    await softDelete('transactions', tx.id);
-    toast('Deleted');
-    onDone(true);
+    await deleteEntry(tx);
+    onDone(null);
   }
 
   paintDir();
@@ -418,24 +542,62 @@ async function methodByName(name) {
   return m.id;
 }
 
-// Learning step: a merchant's category (and method) is remembered, so its next SMS is filled in
+// The card or account that an SMS names. It may have been saved from another SMS by now.
+async function namedInSms(m) {
+  const hit = (await liveRows('payment_methods')).find(x => x.last4 && x.last4 === m.last4 && x.bank === m.bank);
+  if (hit) return hit.id;
+  const { id, ...row } = m;
+  const saved = await saveRow('payment_methods', { ...row, last4: /^\d{4}$/.test(m.last4 ?? '') ? m.last4 : null, keywords: [] });   // the server takes nothing else
+  await loadContext();
+  drafts.forEach(c => c.refresh());
+  return saved.id;
+}
+
+// Learning step: a merchant's category (and method) is remembered, so its next SMS is filled in.
+// Gives the steps that undo() needs to forget it again.
 async function learn(tx, suggestedId, own) {
-  if (!tx.merchant_key || !tx.category_id) return;
+  if (!tx.merchant_key || !tx.category_id) return [];
+  const category = await db.categories.get(tx.category_id);
+  if (hasRole(category, CASHBACK) || hasRole(category, REFUNDS)) return [];     // says nothing about the next purchase there
   const rule = live(await db.merchant_rules.where('merchant_key').equals(tx.merchant_key).toArray())[0];
   if (rule && rule.category_id === tx.category_id && tx.category_id === suggestedId
-      && (!tx.payment_method_id || rule.payment_method_id === tx.payment_method_id)) return;   // nothing new
+      && (!tx.payment_method_id || rule.payment_method_id === tx.payment_method_id)) return [];   // nothing new
+  const id = await stableId(`${own}:rule:${tx.merchant_key}`), before = await db.merchant_rules.get(id) ?? null;
   await saveStable('merchant_rules', own, `:rule:${tx.merchant_key}`, {
     merchant_key: tx.merchant_key, category_id: tx.category_id,
     payment_method_id: tx.payment_method_id ?? rule?.payment_method_id ?? null,
     hits: (rule?.hits ?? 0) + 1, deleted_at: null,
   });
+  return [{ table: 'merchant_rules', id, before }];
+}
+
+// ---- Saved entries, for the List screen -------------------------------------------
+
+export async function deleteEntry(tx) {
+  const before = await db.transactions.get(tx.id);
+  await softDelete('transactions', tx.id);
+  toast('Deleted', { undo: () => undo([{ table: 'transactions', id: tx.id, before }]) });
+}
+
+// Another category for a saved entry. False when you close the list without choosing.
+export async function changeCategory(tx) {
+  await loadContext();
+  const c = await pickCategory({ categories: ctx.categories, catUse: ctx.history.catUse, current: tx.category_id, kind: tx.direction === 'credit' ? 'income' : 'expense' });
+  if (!c || c.id === (tx.category_id ?? '')) return false;
+  const before = await db.transactions.get(tx.id);
+  const row = await saveRow('transactions', { ...before, category_id: c.id || null });
+  const steps = [{ table: 'transactions', id: tx.id, before }, ...await learn(row, before.category_id, await owner())];
+  toast(`${row.merchant || money(row.amount)} · ${c.name || 'No category'}`, { undo: () => undo(steps) });
 }
 
 // List screen: tap a row to edit it in the same card
 export async function openEditor(tx) {
   await loadContext();
   const dlg = h('dialog', { class: 'editor' });
-  const card = draftCard({ tx: { ...tx }, auto: {}, suggestedCategoryId: tx.category_id }, { editing: true, onDone: () => dlg.close() });
+  const card = draftCard({ tx: { ...tx }, auto: {}, suggestedCategoryId: tx.category_id }, { editing: true, onDone: saved => {
+    dlg.close();
+    if (saved) toast(savedAs(saved.row), { undo: () => undo(saved.steps) });
+  } });
   dlg.append(card.el);
   dlg.addEventListener('close', () => dlg.remove());
   document.body.append(dlg);

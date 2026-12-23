@@ -21,9 +21,13 @@ export const TABLES = ['payment_methods', 'categories', 'merchant_rules', 'trans
 //   updated_at / user_id - owned by the server
 export const LOCAL_ONLY = ['dirty', '_v', 'seed', 'stable_key', 'updated_at', 'user_id'];
 
+// Columns that came with supabase/accounts.sql. A project that has not had it yet does not know them.
+export const LATER = { payment_methods: ['balance', 'balance_at', 'credit_limit', 'bill_day', 'pays_from'] };
+
 // Every row has every column, so bulk upserts send the same keys
 const TEMPLATES = {
-  payment_methods: { name: '', type: 'bank_account', bank: null, last4: null, keywords: [], is_default: false, archived: false, deleted_at: null },
+  payment_methods: { name: '', type: 'bank_account', bank: null, last4: null, keywords: [], is_default: false, archived: false, deleted_at: null,
+                     balance: null, balance_at: null, credit_limit: null, bill_day: null, pays_from: null },
   categories:      { name: '', kind: 'expense', icon: null, color: null, parent_id: null, sort_order: 0, deleted_at: null },
   merchant_rules:  { merchant_key: '', category_id: null, payment_method_id: null, hits: 1, deleted_at: null },
   transactions:    { amount: 0, direction: 'debit', occurred_on: null, merchant: null, merchant_key: null,
@@ -45,6 +49,13 @@ export async function saveRow(table, row) {
 }
 
 export const softDelete = (table, id) => saveRow(table, { id, deleted_at: new Date().toISOString() });
+
+// Undo. steps: [{ table, id, before }], where before is the row as it was, or null when there was none.
+// The other devices may have heard of the change already, so this is another edit, not a step back.
+export async function undo(steps) {
+  for (const { table, id, before } of steps)
+    if (await db[table].get(id)) await saveRow(table, before ?? { id, deleted_at: new Date().toISOString() });
+}
 
 // Same text -> same UUID on every device. Use it for seeded categories
 // (userId + ':cat:Groceries') and merchant rules (userId + ':rule:zepto'), so two
