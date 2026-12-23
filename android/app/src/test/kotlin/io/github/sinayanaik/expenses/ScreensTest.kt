@@ -182,6 +182,9 @@ class ScreensTest {
             row("₹1,002.00 at ZEPTO").performTouchInput { moveBy(Offset(-width * 0.45f, 0f)); advanceEventTime(500); moveBy(Offset(1f, 0f)); up() }
             see("To review (2)")
             assertEquals("a small push does nothing", listOf(2, 0), listOf(waits(), everything().size))
+            row("₹1,002.00 at ZEPTO").performTouchInput { down(center); moveBy(Offset(-width * 0.45f, 0f)); moveBy(Offset(width * 0.45f, 0f)); up() }
+            see("To review (2)")
+            assertEquals("pushed back is not skipped", listOf(2, 0), listOf(waits(), everything().size))
 
             right("₹1,002.00 at ZEPTO")
             see("Saved ₹1,002.00 at ZEPTO"); see("To review (1)")

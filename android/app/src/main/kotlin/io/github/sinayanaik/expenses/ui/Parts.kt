@@ -1,6 +1,6 @@
 package io.github.sinayanaik.expenses.ui
 
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -34,6 +34,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import io.github.sinayanaik.expenses.core.BudgetUse
 import io.github.sinayanaik.expenses.core.Level
 import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.rupees
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -73,7 +75,8 @@ import kotlin.math.roundToInt
 class Swipe(val label: String, val color: Color, val run: suspend () -> Boolean)
 
 private const val FAR = 0.35f                                    // of the width of the row: let go beyond this and it happens
-private val FLICK = 900.dp                                       // per second: a quick flick is enough too
+private val FLICK = 900.dp                                       // per second: a quick flick is enough too ...
+private val FLICKED = 40.dp                                      // ... once the row has come this far
 
 /**
  * A row you can push aside: [right] is what a push to the right does. Give [row] the modifier it gets: it has the same
@@ -82,28 +85,29 @@ private val FLICK = 900.dp                                       // per second: 
 @Composable
 fun SwipeRow(right: Swipe, left: Swipe, modifier: Modifier = Modifier, row: @Composable (Modifier) -> Unit) {
     val scope = rememberCoroutineScope()
-    val at = remember { Animatable(0f) }
+    var x by remember { mutableFloatStateOf(0f) }                // moves with the finger at once, so that letting go sees where it is
     var width by remember { mutableIntStateOf(0) }
-    val flick = with(LocalDensity.current) { FLICK.toPx() }
+    var sliding by remember { mutableStateOf<Job?>(null) }
+    val density = LocalDensity.current
+    suspend fun slide(to: Float) = animate(x, to) { value, _ -> x = value }
     // What was pushed aside is saved or gone, so the row leaves the list. If it is still here after a moment, it is not.
-    suspend fun finish(swipe: Swipe) { if (swipe.run()) delay(1500); at.animateTo(0f) }
+    suspend fun finish(swipe: Swipe) { if (swipe.run()) delay(1500); slide(0f) }
+    fun letGo(speed: Float) {
+        val from = x
+        val flicked = with(density) { abs(from) > FLICKED.toPx() && abs(speed) > FLICK.toPx() } && from * speed > 0
+        sliding = scope.launch {
+            if (width == 0 || !flicked && abs(from) < width * FAR) return@launch slide(0f)
+            slide(if (from > 0) width.toFloat() else -width.toFloat())
+            finish(if (from > 0) right else left)
+        }
+    }
 
     Box(modifier.fillMaxWidth().clip(CardDefaults.shape).onSizeChanged { width = it.width }) {
-        val side = if (at.value > 0) right else if (at.value < 0) left else null
-        if (side != null) Box(Modifier.matchParentSize().background(if (abs(at.value) >= width * FAR) side.color else Color.Gray).padding(horizontal = 20.dp).clearAndSetSemantics { },
+        val side = if (x > 0) right else if (x < 0) left else null
+        if (side != null) Box(Modifier.matchParentSize().background(if (abs(x) >= width * FAR) side.color else Color.Gray).padding(horizontal = 20.dp).clearAndSetSemantics { },
             contentAlignment = if (side === right) Alignment.CenterStart else Alignment.CenterEnd) { Text(side.label, color = Color.White, style = MaterialTheme.typography.labelLarge) }
-        Box(Modifier.offset { IntOffset(at.value.roundToInt(), 0) }.draggable(
-            rememberDraggableState { by -> scope.launch { at.snapTo(at.value + by) } }, Orientation.Horizontal,
-            onDragStopped = { speed ->
-                val x = at.value
-                val far = abs(x) >= width * FAR || abs(speed) > flick && x * speed > 0
-                scope.launch {
-                    if (!far || width == 0) { at.animateTo(0f); return@launch }
-                    at.animateTo(if (x > 0) width.toFloat() else -width.toFloat())
-                    finish(if (x > 0) right else left)
-                }
-            },
-        )) {
+        Box(Modifier.offset { IntOffset(x.roundToInt(), 0) }.draggable(rememberDraggableState { x += it }, Orientation.Horizontal,
+            onDragStarted = { sliding?.cancel() }, onDragStopped = { letGo(it) })) {
             row(Modifier.semantics { customActions = listOf(right, left).map { CustomAccessibilityAction(it.label) { scope.launch { finish(it) }; true } } })
         }
     }
