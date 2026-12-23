@@ -202,7 +202,7 @@ class LedgerTest {
     @Test fun theScreenHearsAboutChanges() = test {
         assertTrue(ledger.home.first().waiting.isEmpty())
         add(ZEPTO)
-        assertEquals("₹1,002.00 at ZEPTO", ledger.home.first { it.waiting.isNotEmpty() }.waiting.single().title)
+        assertEquals("₹1,002.00 at Zepto", ledger.home.first { it.waiting.isNotEmpty() }.waiting.single().title)
     }
 
     // ---- Undo ----
@@ -227,7 +227,7 @@ class LedgerTest {
         val undo = ledger.skip(id)
         assertNull("not on the phone while it is skipped", dao.everySms().single().body)
         ledger.undo(undo)
-        assertEquals("₹1,002.00 at ZEPTO", ledger.home().waiting.single().title)
+        assertEquals("₹1,002.00 at Zepto", ledger.home().waiting.single().title)
     }
 
     @Test fun takesBackADeleteAndAnotherCategory() = test {
@@ -318,7 +318,7 @@ class LedgerTest {
             FoundSms(metro, at("18:00")), FoundSms(metro, at("09:00")))
 
         assertEquals(Added(new = 2, alreadyHere = 3), ledger.addFound(inbox))
-        assertEquals("two equal fares are two payments", listOf("₹40.00 at DMRC", "₹1,002.00 at ZEPTO", "₹40.00 at DMRC"), titles())
+        assertEquals("two equal fares are two payments", listOf("₹40.00 at DMRC", "₹1,002.00 at Zepto", "₹40.00 at DMRC"), titles())
         val (evening, _, morning) = ledger.home().waiting
         assertNull(morning.duplicate)
         assertEquals("the later one is the possible duplicate", at("18:00"), evening.receivedAt)
@@ -510,7 +510,7 @@ class LedgerTest {
         Db.open(context).run { Ledger(this).run { addWaiting(ZEPTO); saveAsShown(addWaiting(CHAI).id, null) }; close() }
         Db.open(context).run {
             val home = Ledger(this).home()
-            assertEquals(listOf("₹1,002.00 at ZEPTO"), home.waiting.map { it.title })
+            assertEquals(listOf("₹1,002.00 at Zepto"), home.waiting.map { it.title })
             assertEquals(listOf("CHAI POINT"), home.recent.map { it.merchant })
             close()
         }

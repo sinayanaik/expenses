@@ -3,7 +3,7 @@
 import { db, saveRow, saveStable, stableId, softDelete, undo, liveRows, live, getMeta } from '../db.js';
 import { owner } from '../supabase.js';
 import { parseSms, splitMessages, merchantKey } from '../parser/parse.js';
-import { matchPaymentMethod, suggestCategory, fingerprint, hasRole, CASHBACK, REFUNDS } from '../parser/resolve.js';
+import { matchPaymentMethod, suggestCategory, ruleFor, ruleKey, fingerprint, hasRole, CASHBACK, REFUNDS } from '../parser/resolve.js';
 import { h, $, mount, money, today, shortDate, toast } from './dom.js';
 import { installCard } from './install.js';
 import { buildHistory, lastTimeSuggestion } from '../history.js';
@@ -75,7 +75,7 @@ async function fromSms(raw, force = false) {
   if (p.warnings.length && !force) return { kind: 'notice', p };
   const pm = matchPaymentMethod(p, ctx.methods);
   const sug = suggestCategory(p, ctx.rules, ctx.categories);
-  const rule = p.merchantKey && ctx.rules.find(r => r.merchant_key === p.merchantKey);
+  const rule = ruleFor(p, ctx.rules, ctx.categories);
   // No card or account in the SMS (e.g. a bare UPI alert): use the method you picked for this merchant last time
   const methodId = pm.isNew ? (!pm.method && rule?.payment_method_id) || null : pm.method.id;
   const fp = fingerprint(p);
@@ -260,7 +260,7 @@ function draftCard(d, { editing = false, onDone }) {
   const amount = h('input', { type: 'text', inputmode: 'decimal', class: 'amount', placeholder: '0.00', 'aria-label': 'Amount',
                               value: tx.amount != null ? tx.amount.toFixed(2) : '', oninput: e => { dropBadge(e); mark(); } });
   const segs = ['debit', 'credit'].map(v => h('button', { type: 'button', class: 'seg', dataset: { v },
-    onclick: e => { dir = v; dropBadge(e); paintDir(); } }, v === 'debit' ? 'Debit' : 'Credit'));
+    onclick: e => { dir = v; dropBadge(e); paintDir(); updateSuggestion(); } }, v === 'debit' ? 'Debit' : 'Credit'));
   const date = h('input', { type: 'date', value: tx.occurred_on || today(), onchange: dropBadge });
   const merchant = h('input', { type: 'text', value: tx.merchant || '', placeholder: 'Merchant or person',
                                 oninput: e => { dropBadge(e); mark(); updateSuggestion(); },
@@ -386,15 +386,15 @@ function draftCard(d, { editing = false, onDone }) {
 
   function guess() {
     const name = merchant.value.trim();
-    return suggestCategory({ merchant: name, merchantKey: merchantKey(name), direction: dir, raw: tx.raw_sms || '',
-                                  instrumentType: tx.raw_sms ? parseSms(tx.raw_sms).instrumentType : null },
-                                ctx.rules, ctx.categories).category?.id ?? null;
+    const { instrumentType = null, viaUpi = false } = tx.raw_sms ? parseSms(tx.raw_sms) : {};
+    return suggestCategory({ merchant: name, merchantKey: merchantKey(name), direction: dir, raw: tx.raw_sms || '', instrumentType, viaUpi },
+      ctx.rules, ctx.categories).category?.id ?? null;
   }
 
   // "Last time: Groceries · SBI Credit Card · #veg  [Apply]" when this merchant was saved before
   function updateSuggestion() {
     const key = merchantKey(merchant.value.trim());
-    let last = key ? ctx.history.lastByMerchant.get(key) : null;
+    let last = key ? ctx.history.lastByMerchant.get(ruleKey(key, dir)) : null;
     if (last && last.id === tx.id) last = null;
     if (last) last = {                       // leave out a category or method that has since been deleted or archived
       ...last,
@@ -560,12 +560,13 @@ async function learn(tx, suggestedId, own) {
   if (!tx.merchant_key || !tx.category_id) return [];
   const category = await db.categories.get(tx.category_id);
   if (hasRole(category, CASHBACK) || hasRole(category, REFUNDS)) return [];     // says nothing about the next purchase there
-  const rule = live(await db.merchant_rules.where('merchant_key').equals(tx.merchant_key).toArray())[0];
+  const key = ruleKey(tx.merchant_key, tx.direction);        // money in and money out are learned apart
+  const rule = live(await db.merchant_rules.where('merchant_key').equals(key).toArray())[0];
   if (rule && rule.category_id === tx.category_id && tx.category_id === suggestedId
       && (!tx.payment_method_id || rule.payment_method_id === tx.payment_method_id)) return [];   // nothing new
-  const id = await stableId(`${own}:rule:${tx.merchant_key}`), before = await db.merchant_rules.get(id) ?? null;
-  await saveStable('merchant_rules', own, `:rule:${tx.merchant_key}`, {
-    merchant_key: tx.merchant_key, category_id: tx.category_id,
+  const id = await stableId(`${own}:rule:${key}`), before = await db.merchant_rules.get(id) ?? null;
+  await saveStable('merchant_rules', own, `:rule:${key}`, {
+    merchant_key: key, category_id: tx.category_id,
     payment_method_id: tx.payment_method_id ?? rule?.payment_method_id ?? null,
     hits: (rule?.hits ?? 0) + 1, deleted_at: null,
   });

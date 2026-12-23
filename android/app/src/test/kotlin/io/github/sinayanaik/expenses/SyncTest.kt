@@ -75,11 +75,11 @@ class SyncTest {
 
         assertEquals(STARTER_CATEGORIES.map { it.first }.toSet(), server.live("categories").map { it.getString("name") }.toSet())
         assertEquals("the id the web app makes for this account", stableId(server.userId + ":cat:Groceries"), phone.id("Groceries"))
-        val zepto = server.live("transactions").first { it.getString("merchant") == "ZEPTO" }
+        val zepto = server.live("transactions").first { it.getString("merchant") == "Zepto" }
         assertEquals("the same id as on every device", stableId("${server.userId}:tx:2026-10-26|1002.00|1046|zepto"), zepto.getString("id"))
         assertEquals(listOf(1002.0, 20.5), server.live("transactions").map { it.getDouble("amount") }.sortedDescending())
         assertEquals(phone.id("Groceries"), zepto.getString("category_id"))
-        assertEquals(listOf(listOf("ZEPTO", "Groceries", "SBI Credit Card"), listOf("Tea, \"hot\"", null, null)).toSet(), phone.shown().toSet())
+        assertEquals(listOf(listOf("Zepto", "Groceries", "SBI Credit Card"), listOf("Tea, \"hot\"", null, null)).toSet(), phone.shown().toSet())
         assertEquals("nothing is left to send", 0, phone.replica.toSend.first())
         server.calls.clear()
         phone.sync()
@@ -247,7 +247,7 @@ class SyncTest {
         assertNull(phone.replica.user())
         assertEquals("the address stays", PROJECT, phone.account.connection?.url)
         phone.signIn()
-        assertEquals(listOf(listOf("ZEPTO", "Groceries", "SBI Credit Card")), phone.shown())
+        assertEquals(listOf(listOf("Zepto", "Groceries", "SBI Credit Card")), phone.shown())
         assertEquals("an old SMS that is saved already is not asked about again", 0, phone.ledger.addFound(listOf(FoundSms(ZEPTO, clock))).new)
         phone.syncer.signOut(disconnect = true)
         assertNull(phone.account.connection)
@@ -264,7 +264,7 @@ class SyncTest {
         other.byHand("Tea", category = "Rent")
         assertEquals(SyncStatus.Offline, other.signIn())
         other.sync()
-        assertEquals(setOf("ZEPTO", "Tea"), other.entries().map { it.merchant }.toSet())
+        assertEquals(setOf("Zepto", "Tea"), other.entries().map { it.merchant }.toSet())
         assertEquals(2, server.live("transactions").size)
     }
 
@@ -328,7 +328,7 @@ class SyncTest {
         a.sms(ZEPTO)
         val status = a.signIn() as SyncStatus.Failed
         assertTrue(status.why, "supabase/accounts.sql" in status.why)
-        assertEquals("the entry is there", listOf("ZEPTO"), server.live("transactions").map { it.getString("merchant") })
+        assertEquals("the entry is there", listOf("Zepto"), server.live("transactions").map { it.getString("merchant") })
         assertEquals("so are the accounts", 3, server.live("payment_methods").size)
         val entered = a.details()
         assertEquals("what cannot be sent yet waits", 3, a.replica.toSend.first())

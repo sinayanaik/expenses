@@ -1,12 +1,12 @@
 import { db, TABLES, saveStable, stableId, getMeta, setMeta } from './db.js';
-import { CASHBACK, CARD_BILL, hasRole } from './parser/resolve.js';
+import { CASHBACK, CARD_BILL, PEOPLE, hasRole } from './parser/resolve.js';
 
 export const STARTER_CATEGORIES = [
   ['Groceries', 'expense'], ['Food & dining', 'expense'], ['Shopping', 'expense'], ['Transport', 'expense'],
   ['Fuel', 'expense'], ['Rent', 'expense'], ['Bills & utilities', 'expense'], ['Subscriptions', 'expense'],
   ['Entertainment', 'expense'], ['Health', 'expense'], ['Travel', 'expense'], ['Education', 'expense'],
   ['Personal care', 'expense'], ['Gifts', 'expense'], ['Transfers', 'transfer'],
-  ['Salary', 'income'], ['Refunds', 'income'],
+  ['Salary', 'income'], [PEOPLE, 'income', PEOPLE], ['Refunds', 'income'],
   [CASHBACK, 'income', CASHBACK], [CARD_BILL, 'transfer', CARD_BILL],      // the third says what it is for, see hasRole()
 ];
 
@@ -25,7 +25,7 @@ export async function ensureSeed(owner) {
     await saveStable('payment_methods', owner, key, { ...row, seed: 1 });
 }
 
-// Cashback and card bills came later than the other starter categories. A device that has been in use gets them too,
+// From people, cashback and card bills came later than the other starter categories. A device that has been in use gets them too,
 // unless you have one like it. A deleted one is still in the table, so it does not come back.
 async function addNewStarters(owner) {
   const all = await db.categories.toArray();

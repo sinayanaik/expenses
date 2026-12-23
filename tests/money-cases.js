@@ -7,6 +7,7 @@ export const CATEGORIES = [
   ['food', 'Food & dining', 'expense'], ['shop', 'Shopping', 'expense'], ['pay', 'Salary', 'income'], ['back', 'Refunds', 'income'],
   ['cash', 'Rewards', 'income', 'Cashback'],                     // renamed: the role stays
   ['bill', 'Card bill payment', 'transfer', 'Card bill payment'], ['move', 'Transfers', 'transfer'],
+  ['kin', 'Friends', 'income', 'From people'],
 ].map(([id, name, kind, icon = null]) => ({ id, name, kind, icon, sort_order: 0, deleted_at: null }));
 
 const method = (id, name, type, more = {}) => ({ id, name, type, bank: null, last4: null, keywords: [], is_default: false, archived: false, deleted_at: null,
@@ -42,6 +43,7 @@ export const ROWS = [
   entry('m', '2026-10-31', 'debit', 0.29, 'card', null, { merchant: 'Last cycle' }),
   entry('n', '2026-11-05', 'credit', 300, 'over', null),
   entry('o', '2026-11-05', 'debit', 7, null, 'deleted'),
+  entry('p', '2026-11-05', 'credit', 600, 'hdfc', 'kin', { merchant: 'ASHA RAO' }),
 ];
 
 export const CYCLES = [[15, '2026-11-15'], [15, '2026-11-16'], [31, '2026-11-05'], [31, '2026-11-30'], [31, '2026-12-01'], [30, '2027-02-28'], [30, '2027-03-01'], [1, '2026-01-01'], [1, '2026-12-31'], [29, '2028-02-29']];

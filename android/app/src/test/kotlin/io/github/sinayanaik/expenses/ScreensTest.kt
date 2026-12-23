@@ -177,25 +177,25 @@ class ScreensTest {
         waiting(ZEPTO); waiting(CHAI)
         ActivityScenario.launch(MainActivity::class.java).use {
             see("To review (2)")
-            row("₹1,002.00 at ZEPTO").performTouchInput { down(centerLeft); moveBy(Offset(width * 0.5f, 0f)) }
+            row("₹1,002.00 at Zepto").performTouchInput { down(centerLeft); moveBy(Offset(width * 0.5f, 0f)) }
             picture("swipe")
-            row("₹1,002.00 at ZEPTO").performTouchInput { moveBy(Offset(-width * 0.45f, 0f)); advanceEventTime(500); moveBy(Offset(1f, 0f)); up() }
+            row("₹1,002.00 at Zepto").performTouchInput { moveBy(Offset(-width * 0.45f, 0f)); advanceEventTime(500); moveBy(Offset(1f, 0f)); up() }
             see("To review (2)")
             assertEquals("a small push does nothing", listOf(2, 0), listOf(waits(), everything().size))
-            row("₹1,002.00 at ZEPTO").performTouchInput { down(center); moveBy(Offset(-width * 0.45f, 0f)); moveBy(Offset(width * 0.45f, 0f)); up() }
+            row("₹1,002.00 at Zepto").performTouchInput { down(center); moveBy(Offset(-width * 0.45f, 0f)); moveBy(Offset(width * 0.45f, 0f)); up() }
             see("To review (2)")
             assertEquals("pushed back is not skipped", listOf(2, 0), listOf(waits(), everything().size))
 
-            right("₹1,002.00 at ZEPTO")
-            see("Saved ₹1,002.00 at ZEPTO"); see("To review (1)")
+            right("₹1,002.00 at Zepto")
+            see("Saved ₹1,002.00 at Zepto"); see("To review (1)")
             picture("undo")
             assertEquals(listOf("Groceries", "SBI Credit Card"), names(entries().single()))
             tap("Undo"); see("To review (2)")
             assertEquals("not saved, and nothing learned", listOf(0, 0), listOf(everything().size, runBlocking { app.ledger.lists() }.rules.size))
 
-            left("₹1,002.00 at ZEPTO"); see("Skipped ₹1,002.00 at ZEPTO"); see("To review (1)")
+            left("₹1,002.00 at Zepto"); see("Skipped ₹1,002.00 at Zepto"); see("To review (1)")
             tap("Undo"); see("To review (2)")
-            assertEquals("the message is back too", ZEPTO, runBlocking { app.ledger.home() }.waiting.first { r -> r.title.endsWith("ZEPTO") }.draft.sms.raw)
+            assertEquals("the message is back too", ZEPTO, runBlocking { app.ledger.home() }.waiting.first { r -> r.title.endsWith("Zepto") }.draft.sms.raw)
 
             right("₹60.00 at CHAI POINT")                       // no category yet: it asks for one, and then saves
             see("Search or add"); see("₹60.00 at CHAI POINT")
@@ -223,7 +223,7 @@ class ScreensTest {
     @Test fun swipesAreActionsForScreenReaders() {
         waiting(ZEPTO)
         ActivityScenario.launch(MainActivity::class.java).use {
-            val actions = { row("₹1,002.00 at ZEPTO").fetchSemanticsNode().config[SemanticsActions.CustomActions] }
+            val actions = { row("₹1,002.00 at Zepto").fetchSemanticsNode().config[SemanticsActions.CustomActions] }
             assertEquals(listOf("Save", "Skip"), actions().map { a -> a.label })
             ui.runOnIdle { actions().first().action() }
             until("no change") { everything().size == 1 }
@@ -243,7 +243,7 @@ class ScreensTest {
             see("Nothing matches these filters."); see("Tea stall · Food & dining")
             tap("Undo"); see("1 entry")
             tap("No category (1)"); see("2 entries")
-            left("ZEPTO"); see("Deleted ₹1,002.00 at ZEPTO"); see("1 entry")
+            left("Zepto"); see("Deleted ₹1,002.00 at Zepto"); see("1 entry")
             tap("Undo"); see("2 entries")
         }
         assertEquals(setOf("Groceries", null), everything().map { names(it).first() }.toSet())
@@ -442,7 +442,7 @@ class ScreensTest {
             ActivityScenario.launch<ReviewActivity>(open).use { see("Food & dining"); tap("Food & dining"); see("Check this payment"); tap("Save"); until("no change") { everything().size == 1 } }
 
             see("2 of 4 ticked")                                 // the other tea has its category now
-            ui.onAllNodesWithContentDescription("Tick ₹1,002.00 at ZEPTO").onFirst().performClick()
+            ui.onAllNodesWithContentDescription("Tick ₹1,002.00 at Zepto").onFirst().performClick()
             see("3 of 4 ticked")
             tap("Save 3")
             until("no change") { everything().size == 4 }
@@ -732,7 +732,7 @@ class ScreensTest {
             tap("Sign in")
             see("Signed in as me@example.com"); see("Up to date"); see("0 changes to send")
             picture("synced")
-            assertEquals(listOf("ZEPTO"), server.live("transactions").map { it.getString("merchant") })
+            assertEquals(listOf("Zepto"), server.live("transactions").map { it.getString("merchant") })
             val jobs = app.getSystemService(JobScheduler::class.java)
             jobs.cancelAll()
             runBlocking { app.ledger.save(Target.Manual, EntryForm(amount = "20", date = LocalDate.now(), merchant = "Tea")) }

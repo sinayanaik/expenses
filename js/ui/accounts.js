@@ -69,7 +69,7 @@ function one(a, methods) {
   const source = methods.find(x => x.id === account.pays_from)?.name;
   const go = by => { state.month = shiftMonth(state.month, by); showAccounts(); };
   const rows = [                                  // [label, sum, came in?]
-    ['Spent', m.spent, false], ['Income', m.income, true], ['Refunds', m.refund, true], ['Cashback', m.cashback, true],
+    ['Spent', m.spent, false], ['Income', m.income, true], ['From people', m.people, true], ['Refunds', m.refund, true], ['Cashback', m.cashback, true],
     [card ? 'Bills you paid' : 'Card bills received', m.billIn, true], [card ? 'Card bills paid from it' : 'Card bills', m.billOut, false],
     ['Transfers in', m.movedIn, true], ['Transfers out', m.movedOut, false],
   ].filter(([label, sum]) => sum || label === 'Spent');

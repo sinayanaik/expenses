@@ -34,6 +34,7 @@ import io.github.sinayanaik.expenses.core.parsePaise
 import io.github.sinayanaik.expenses.core.parseSms
 import io.github.sinayanaik.expenses.core.paymentNumber
 import io.github.sinayanaik.expenses.core.plainAmount
+import io.github.sinayanaik.expenses.core.ruleKey
 import io.github.sinayanaik.expenses.core.splitMessages
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.core.surelySame
@@ -181,7 +182,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
             methods = dao.methods().map { it.toCore() },
             categories = dao.categories().map { it.toCore() },
             rules = dao.rules().map { Rule(it.merchantKey, it.categoryId, it.paymentMethodId) },
-            entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt) },
+            entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt, direction = it.direction) },
         )
     }
 
@@ -411,7 +412,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     /** A merchant's category and method are remembered, so its next SMS is filled in. Returns the rule as it was, if it changed. */
     private suspend fun learn(tx: TransactionRow, suggestedCategoryId: String?): Map<String, RuleRow?> {
-        val merchant = tx.merchantKey ?: return emptyMap()
+        val merchant = tx.merchantKey?.let { ruleKey(it, tx.direction) } ?: return emptyMap()      // money in and money out are learned apart
         if (tx.categoryId == null) return emptyMap()
         // Cashback from a shop says nothing about the next purchase there
         val category = dao.category(tx.categoryId)?.toCore()
@@ -513,7 +514,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     /**
      * Starter categories and payment method, only when this phone has none yet. The ids are the same on every device.
      * Everything that adds a row calls this first: a phone that already has one category counts as set up.
-     * Cashback and card bills came later than the other categories, so a phone in use gets them too, unless it has one like it.
+     * From people, cashback and card bills came later than the other categories, so a phone in use gets them too, unless it has one like it.
      * One that you deleted is still in the table, so it does not come back.
      */
     private suspend fun ensureSeed() {

@@ -106,7 +106,7 @@ private fun Month(month: ThisMonth, onClick: () -> Unit) = Card(onClick, Modifie
             Text(rupees(month.spentPaise), style = MaterialTheme.typography.titleMedium)
         }
         val s = month.sums
-        val came = listOfNotNull(s.income.takeIf { it > 0 }?.let { "${rupees(it)} income" }, s.refund.takeIf { it > 0 }?.let { "${rupees(it)} refunds" }, s.cashback.takeIf { it > 0 }?.let { "${rupees(it)} cashback" })
+        val came = listOfNotNull(s.income.takeIf { it > 0 }?.let { "${rupees(it)} income" }, s.people.takeIf { it > 0 }?.let { "${rupees(it)} from people" }, s.refund.takeIf { it > 0 }?.let { "${rupees(it)} refunds" }, s.cashback.takeIf { it > 0 }?.let { "${rupees(it)} cashback" })
         if (came.isNotEmpty()) Note("Received: ${came.joinToString(" · ")}")
         if (s.refund + s.cashback > 0) Note("Spent after refunds and cashback: ${rupees(s.net)}")
         for (b in month.budgets.filter { it.key == EVERYTHING || it.level != Level.FINE }) BudgetBar(b)

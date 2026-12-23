@@ -19,11 +19,11 @@ data class ParsedSms(
     val ref: String?,
     val warnings: List<String>,
     val raw: String,
-    /** For fingerprint() only, which decides the row id: read exactly as the first version of this parser did. */
+    /** As earlier versions read it: for fingerprint(), which decides the row id, and to find entries that can be improved. */
     val seen: Seen = Seen(last4, merchantKey),
+    /** What the account has after this payment, when the SMS says so. */
+    val balancePaise: Long? = null,
 )
-
-data class Seen(val last4: String?, val merchantKey: String?)
 
 private fun i(pattern: String) = js(pattern, ignoreCase = true)
 
@@ -39,6 +39,23 @@ private val BANKS = listOf(
     "BoB" to i("""\bBank of Baroda\b|\bBoB\b"""),
     "AU" to i("""\bAU Bank\b|AU Small Finance"""),
     "OneCard" to i("""\bOneCard\b"""),
+    "IndusInd" to i("""\bIndus ?Ind\b"""),
+    "Federal Bank" to i("""\bFederal Bank\b"""),
+    "RBL" to i("""\bRBL\b"""),
+    "Canara" to i("""\bCanara\b"""),
+    "Union Bank" to i("""\bUnion Bank\b"""),
+    "Indian Bank" to i("""\bIndian Bank\b"""),
+    "IOB" to i("""\bIndian Overseas\b|\bIOB\b"""),
+    "IDBI" to i("""\bIDBI\b"""),
+    "Bank of India" to i("""\bBank of India\b"""),
+    "Central Bank" to i("""\bCentral Bank\b"""),
+    "UCO" to i("""\bUCO\b"""),
+    "Bandhan" to i("""\bBandhan\b"""),
+    "HSBC" to i("""\bHSBC\b"""),
+    "Standard Chartered" to i("""\bStandard Chartered\b"""),
+    "DBS" to i("""\bDBS\b"""),
+    "American Express" to i("""\bAmerican Express\b|\bAMEX\b"""),
+    "slice" to i("""\bslice\s+(?:a\/c|account|bank|sfb|small finance)|-\s*slice\b"""),      // a slice of something is not a bank
 )
 
 private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
@@ -105,44 +122,77 @@ private fun parseInstrument(s: String): Pair<String?, String?> {
 // A payment that says which account it left: that one is yours, and a card named after it is what was paid
 private val FROM_ACCOUNT = i("""\bfrom\s+(?:your\s+)?([^.;]{0,30}?)\s*(?:a\/c|acct|account)[^\d]{0,15}?[x*]*\s*(\d{3,6})\b""")
 
+// Banks end with what to do when it was not you. The numbers and links there are never the shop.
+private val HELP = i("""\b(?:not (?:done by )?(?:you|u)\b|if (?:this was )?not (?:you|u|done)\b|(?:trxn|txn|transaction)\.? not done|to (?:dispute|report|block)\b|sms block\b|report at\b|call (?:us )?(?:on |at )?\+?\d{6,}|(?:never|do not|don't) share)""")
+private fun withoutHelp(s: String) = HELP.find(s)?.range?.first?.takeIf { it > 20 }?.let { s.substring(0, it) } ?: s
+
 // "MYNTRA has been credited to your ICICI Bank Card" -> "MYNTRA". "your SBI Credit Card" is not a merchant.
 private val AFTER_NAME = i("""\s+(?:has|have|is|was)\s+(?:been\s+)?(?:credited|debited|refunded|reversed|processed|received)\b.*$""")
+private val NUMBER_AFTER = i("""\s*\((?:UPI|Ref|IMPS|NEFT|VPA)\b[^)]*\)?\s*$""")         // "ASHA RAO (UPI Ref: 5123…)"
+private val DATE_AFTER = js("""\s+\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$""")                   // "AIRTEL 20/12/26 Ref …"
+private val VPA_BEFORE = i("""^VPA[\s:]+""")
+private val STARS_BEFORE = js("""^\*+""")
+private val GATEWAY = i("""^(?:IND|PTM|RAZ|PYU|CCA|BIL|PAY)\*(?=[A-Z])""")                 // "IND*AMAZON"
+private val ENDING = js("""[\s.,;:(-]+$""")
 private val OWN = i("""^(?:your|my|a\/c|acct|account)\b""")
-private fun cleanName(name: String): String? = if (OWN.containsMatchIn(name)) null else name.replace(AFTER_NAME, "").ifEmpty { null }
+private val NOT_A_NAME = i("""^(?!.*\d{10})[\d\s:.,\/-]*(?:IST|hrs|am|pm)?$""")            // "17:36:19 IST"
+private fun cleanName(name: String): String? {
+    if (OWN.containsMatchIn(name)) return null
+    val n = listOf(AFTER_NAME, NUMBER_AFTER, DATE_AFTER, VPA_BEFORE, STARS_BEFORE, GATEWAY, ENDING).fold(name) { text, part -> text.replace(part, "") }
+    return n.takeUnless { NOT_A_NAME.containsMatchIn(it) }
+}
 
-private const val END = """(?=\s+(?:on|via|ref\w*|UPI|Avl|Txn|has|is|was|credited|debited)\b|\.\s|\.?$)"""
+// "UPI/P2M/612345678999/BLINKIT/HDFC" -> "BLINKIT", "ACH/LIC OF INDIA/77" -> "LIC OF INDIA"
+private val NOT_THE_NAME = i("""^(?:UPI|P2[AMP]|ACH|NACH|ECS|NEFT|IMPS|RTGS|DR|CR|[\s.,:*-]*|[A-Z]{0,6}\d+)$""")
+private fun fromParts(info: String) = info.split('/').firstOrNull { !NOT_THE_NAME.containsMatchIn(it.jsTrim()) } ?: info
+
+private const val END = """(?=\s+(?:on|via|from|using|towards|to (?:your|a\/c)|ref\w*|UPI|Avl|Txn|has|is|was|credited|debited)\b|\.\s|\.?$)"""
 private val TO_NAME = i("""\b(?:trf to|to)\s+(?!VPA\b)(.+?)$END""")               // paid to SWIGGY on ...
 private val FROM_NAME = i("""\bfrom\s+(?!(?:your|a\/c)\b)(.+?)$END""")            // from RAHUL KUMAR.
-private val MERCHANT = listOf(
-    i("""\bat\s+(.+?)\s+on\s+\d"""),                                              // ... at ZEPTO on 26/10/26
-    i("""\bat\s+(.+?)(?:\.|\s+Avl|\s+Txn|\s+Ref|$)"""),                           // ... at AMAZON. Avl Lmt
+private val INFO = i("""\bInfo[\s:]+(.+?)(?:\.|$)""")                             // Info: UPI/BLINKIT/...
+private val NAMES = listOf(
+    i("""\bfor\s+UPI[-\/]\d{9,}[-\/](.+?)(?=\.(?:\s|$)|\s+(?:on|to)\b|$)"""),     // for UPI-612345678999-Youtube.
+    i("""\b(?:NEFT|RTGS|IMPS)\/[A-Z0-9]+\/(.+?)(?=[.\/]|\s+(?:on|via|ref|credited|debited)\b|$)"""),  // NEFT/CITIN00612345678/ACME
+    i("""\b(?:NEFT|RTGS|IMPS)\s*-\s*([A-Z].*?)\s*-\s*\d{6,}"""),                  // IMPS -ACMELIMITED- 612345678999
+    i("""\bat\s+(?:www\.)?(.+?)\s+on\s+\d"""),                                    // ... at ZEPTO on 26/10/26
+    i("""\bat\s+(?:www\.)?(.+?)(?:\.|\s+Avl|\s+Txn|\s+Ref|$)"""),                 // ... at AMAZON. Avl Lmt
+    i("""\bon\s+\d{1,2}-[A-Z]{3}-\d{2,4}\s+on\s+(.+?)(?:\.(?:\s|$)|\s+Avl|$)"""),  // ... on 04-Nov-26 on IND*AMAZON. Avl Limit
     i("""\b(?:to|trf to)\s+VPA\s+(\S+?)(?:\s|$)"""),                              // to VPA zomato@icici
     js(""";\s*([A-Z][A-Za-z0-9 .&'-]{1,40}?)\s+credited"""),                      // ...; ZOMATO LTD credited
-    i("""\bInfo[\s:]+(.+?)(?:\.|$)"""),                                           // Info: UPI/BLINKIT/...
 )
-private val TRAILING_PUNCTUATION = js("""[.,;:]+$""")
 
-/** The first name that is somebody else's. With [asBefore], the first of all, as the first version of this parser had it. */
-private fun parseMerchant(s: String, direction: String, asBefore: Boolean = false): String? {
-    val last = if (direction == "credit") listOf(FROM_NAME, TO_NAME) else listOf(TO_NAME, FROM_NAME)
-    val names = (MERCHANT + last).asSequence().mapNotNull { it.find(s) }.map { it.groupValues[1].collapseSpaces().replace(TRAILING_PUNCTUATION, "") }
-    return if (asBefore) names.firstOrNull() else names.firstNotNullOfOrNull(::cleanName)
+/** The first name that is somebody else's. */
+private fun parseMerchant(s: String, direction: String): String? {
+    val patterns = NAMES + INFO + if (direction == "credit") listOf(FROM_NAME, TO_NAME) else listOf(TO_NAME, FROM_NAME)
+    return patterns.firstNotNullOfOrNull { p -> p.find(s)?.groupValues?.get(1)?.let { cleanName((if (p === INFO) fromParts(it) else it).collapseSpaces()) } }
+        ?.let { brandOf(it)?.name ?: it }
 }
 
-private val UPI_PARTS = js("""upi\/|\/.*$""")
-private val COMPANY_WORDS = js("""\b(pvt|private|ltd|limited|india|technologies|tech|retail|marketplace|payments?|services|online|com|www)\b""")
-private val NOT_ALNUM = js("""[^a-z0-9]+""")
+/** Stable key for learned rules: "AMAZON PAY IN" -> "amazon pay", "MAKEMYTRIPINDIAPAYU" -> "makemytrip" */
+fun merchantKey(name: String?): String? = firstKey(brandOf(name)?.name ?: name)
 
-/** Stable key for learned rules: "AMAZON PAY IN" -> "amazon pay" */
-fun merchantKey(name: String?): String? {
-    if (name.isNullOrEmpty()) return null
-    var k = name.lowercase(Locale.ROOT)
-    if ('@' in k) k = k.substringBefore('@')                                      // VPA
-    k = k.replace(UPI_PARTS, "").replace(COMPANY_WORDS, "").replace(NOT_ALNUM, " ").jsTrim()   // UPI/BLINKIT/... -> blinkit
-    return k.split(' ').take(2).joinToString(" ").ifEmpty { null }
+// Every transfer has a number, and not every bank writes "Ref" before it
+private val UPI_NUMBER = i("""\bUPI\b[^A-Za-z0-9]{0,3}(?:P2[AMP][^A-Za-z0-9_])?(\d{12})\b(?!@)""")
+private val BANK_NUMBER = i("""\b(?:NEFT|RTGS|IMPS)\b[^A-Za-z0-9_]{0,3}(?:[A-Z ]+-\s*)?([A-Z]{0,6}\d{9,20})\b""")
+private fun refIn(s: String, first: String?): String? =
+    if (first.orEmpty().any { it in '0'..'9' }) first else (UPI_NUMBER.find(s) ?: BANK_NUMBER.find(s))?.groupValues?.get(1)
+
+// "Avl bal INR 32,196.36": what the account has after this payment. A card's "Avl limit" is something else.
+private val BALANCE = i("""\b(?:avl|avail(?:able)?|a\/c|acct?|clr|closing|current|updated|net|total)\.?\s*bal(?:ance)?\.?\s*(?:is|:|-)?\s*(?:Rs\.?|INR|₹)\s*(-?[\d,]*\d(?:\.\d{1,2})?)""")
+fun balanceIn(raw: String?): Long? {
+    if (raw == null || !raw.contains("bal", ignoreCase = true)) return null
+    val text = BALANCE.find(raw.collapseSpaces())?.groupValues?.get(1)?.replace(",", "") ?: return null
+    return parsePaise(text.removePrefix("-"))?.let { if (text.startsWith("-")) -it else it }
 }
 
-private val REF = i("""\b(?:UPI\s*)?(?:Ref(?:erence)?|Txn(?:\s*ID)?)\s*(?:no|num(?:ber)?|id)?\.?[\s:#]*(\d{6,}|[A-Z0-9]{8,})""")
+private fun bankIn(text: String) = BANKS.firstOrNull { (_, re) -> re.containsMatchIn(text) }?.first
+private val CARD_OR_ACCOUNT = i("""\b(?:card|a\/c|acct?|account)\b""")
+private val PART_END = js("""[.;:!?]""")
+private val SIGNATURE = js("""-\s*[A-Za-z .]{2,25}$""")
+/** The bank just before "card" or "a/c": "HDFC Bank Debit Card XX3344 at SBI CARDS" is a card of HDFC. */
+private fun bankOf(s: String): String? =
+    CARD_OR_ACCOUNT.findAll(s).firstNotNullOfOrNull { m -> bankIn(s.substring(maxOf(0, m.range.first - 30), m.range.first).split(PART_END).last()) }
+        ?: SIGNATURE.find(s)?.let { bankIn(it.value) } ?: bankIn(s)                 // signed "- slice", or named anywhere
 
 /** [receivedOn] fills in for an SMS without a date (or without a year): the day it arrived, not the day it is read. */
 fun parseSms(raw: String, receivedOn: LocalDate = LocalDate.now()): ParsedSms {
@@ -153,25 +203,26 @@ fun parseSms(raw: String, receivedOn: LocalDate = LocalDate.now()): ParsedSms {
     val named = parseInstrument(s)
     val from = if (direction == "debit" && named.first != "debit_card") FROM_ACCOUNT.find(s) else null
     val (type, last4) = if (from == null) named else "bank_account" to from.groupValues[2].takeLast(4)
-    fun bankIn(text: String) = BANKS.firstOrNull { (_, re) -> re.containsMatchIn(text) }?.first
-    val merchant = parseMerchant(s, direction)
+    val merchant = parseMerchant(withoutHelp(s), direction)
+    val seen = firstReading(s, named.second, words, direction)
     return ParsedSms(
         amountPaise = amount,
         direction = direction,
         date = parseDate(s, receivedOn) ?: receivedOn.toString(),
-        bank = from?.let { bankIn(it.groupValues[1]) } ?: bankIn(s),
+        bank = from?.let { bankIn(it.groupValues[1]) } ?: bankOf(s),
         instrumentType = type,
         last4 = last4,
         viaUpi = UPI.containsMatchIn(s),
         merchant = merchant,
         merchantKey = merchantKey(merchant),
-        ref = REF.find(s)?.groupValues?.get(1),
+        ref = refIn(s, seen.ref),
         warnings = buildList {
             if (amount == null) add("No amount found")
             if (looksLikeAlert(s)) add("Looks like an alert, not a transaction")
         },
         raw = raw.jsTrim(),
-        seen = Seen(named.second, merchantKey(parseMerchant(s, words, asBefore = true))),
+        seen = seen,
+        balancePaise = if (type == "credit_card") null else balanceIn(s),
     )
 }
 

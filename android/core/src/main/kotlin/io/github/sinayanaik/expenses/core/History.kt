@@ -17,9 +17,11 @@ data class PastEntry(
     val occurredOn: String,
     val createdAt: String,
     val deleted: Boolean = false,
+    val direction: String = "debit",
 )
 
 data class TagUse(val tag: String, val count: Int)
+/** [lastByMerchant]: by ruleKey(), so money in and out apart. What a friend sent you is not what you pay them for. */
 data class History(val categoryUse: Map<String, Int>, val tagUse: Map<String, TagUse>, val lastByMerchant: Map<String, PastEntry>)
 data class CategoryGroup(val label: String, val items: List<Category>)
 data class RankedCategories(val groups: List<CategoryGroup>, val exact: Category?)
@@ -47,7 +49,7 @@ fun buildHistory(entries: List<PastEntry>): History {
             val seen = tagUse[tag.lower()]
             tagUse[tag.lower()] = TagUse(seen?.tag ?: tag, (seen?.count ?: 0) + 1)
         }
-        t.merchantKey?.let { key ->
+        t.merchantKey?.let { ruleKey(it, t.direction) }?.let { key ->
             val prev = last[key]
             if (prev == null || compareValuesBy(t, prev, { it.occurredOn }, { it.createdAt }) > 0) last[key] = t
         }

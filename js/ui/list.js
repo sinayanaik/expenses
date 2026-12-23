@@ -66,7 +66,7 @@ export async function showList() {
       select('category', [{ id: NONE, name: 'No category' }, ...categories.sort((a, b) => a.name.localeCompare(b.name))], 'All categories'),
       select('method', methods.filter(m => !m.archived), 'All methods'),
       ['', 'debit', 'credit'].map(v => chip({ '': 'All', debit: 'Debit', credit: 'Credit' }[v], state.direction === v, () => set('direction', v)))),
-    h('p', { class: 'summary' }, `Spent ${fromPaise(sums.spent)} · Received ${fromPaise(sums.income + sums.refund + sums.cashback)} · ${shown.length} ${shown.length === 1 ? 'entry' : 'entries'}`,
+    h('p', { class: 'summary' }, `Spent ${fromPaise(sums.spent)} · Received ${fromPaise(sums.income + sums.people + sums.refund + sums.cashback)} · ${shown.length} ${shown.length === 1 ? 'entry' : 'entries'}`,
       moved.length > 0 && h('br'), moved.length > 0 && `Not counted: card bills and transfers, ${moved.join(', ')}`),
     shown.length ? h('p', { class: 'muted hint' }, 'Swipe right to change the category, left to delete.') : null,
     shown.length ? null : h('p', { class: 'empty' }, rows.length ? 'Nothing matches these filters.' : 'No entries this month yet.'),

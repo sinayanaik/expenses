@@ -81,7 +81,7 @@ class BackupTest {
         here.ledger.saveCategory(null, "pets", "expense")
         here.ledger.setBudget(EVERYTHING, 1_00)
         assertEquals("the same SMS is one entry", Imported(1, 0, 1, 0), here.backup.import(file))
-        assertEquals(setOf("ZEPTO", "Tea", "Vet"), here.shown().map { it[0] }.toSet())
+        assertEquals(setOf("Zepto", "Tea", "Vet"), here.shown().map { it[0] }.toSet())
         assertEquals("one category for pets", 1, here.ledger.known().categories.count { it.name.equals("pets", ignoreCase = true) })
         assertEquals("pets", here.shown().first { it[0] == "Vet" }[2])
         assertEquals("a budget set here stays", 1_00L, here.ledger.lists().budgets[EVERYTHING])
@@ -124,8 +124,8 @@ class BackupTest {
         val lines = phone.backup.csv().removePrefix("\uFEFF").split("\r\n")
         assertEquals("Date,Type,Money out,Money in,Merchant,Category,Account,Account type,Tags,Notes,Reference,Added from,Original message", lines[0])
         assertEquals("""2026-10-25,Spent,500.50,,Vet,Pets,Axis Debit,Debit card,cat,"a ""check-up"", yearly",,By hand,""", lines[1])
-        assertEquals("""2026-10-26,Spent,1002.00,,ZEPTO,Groceries,SBI Credit Card,Credit card,,,,SMS,"$ZEPTO"""", lines[2])
-        assertEquals(listOf("2026-10-26,Spent,1002.00,,ZEPTO,Groceries,SBI Credit Card,Credit card,,,,SMS"),
+        assertEquals("""2026-10-26,Spent,1002.00,,Zepto,Groceries,SBI Credit Card,Credit card,,,,SMS,"$ZEPTO"""", lines[2])
+        assertEquals(listOf("2026-10-26,Spent,1002.00,,Zepto,Groceries,SBI Credit Card,Credit card,,,,SMS"),
             phone.backup.csv(from = LocalDate.of(2026, 10, 26), messages = false).trim().split("\r\n").drop(1))
         assertEquals("only the head", 1, phone.backup.csv(to = LocalDate.of(2026, 9, 30)).trim().split("\r\n").size)
     }

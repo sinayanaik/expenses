@@ -169,7 +169,7 @@ private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMont
 private fun Sums(m: Flows, card: Boolean) {
     Fact("Spent", rupees(m.spent))
     for ((label, paise, came) in listOf(
-        Triple("Income", m.income, true), Triple("Refunds", m.refund, true), Triple("Cashback", m.cashback, true),
+        Triple("Income", m.income, true), Triple("From people", m.people, true), Triple("Refunds", m.refund, true), Triple("Cashback", m.cashback, true),
         Triple(if (card) "Bills you paid" else "Card bills received", m.billIn, true), Triple(if (card) "Card bills paid from it" else "Card bills", m.billOut, false),
         Triple("Transfers in", m.movedIn, true), Triple("Transfers out", m.movedOut, false),
     )) if (paise > 0) { if (came) Fact(label, "+${rupees(paise)}", color = creditColor()) else Fact(label, rupees(paise)) }

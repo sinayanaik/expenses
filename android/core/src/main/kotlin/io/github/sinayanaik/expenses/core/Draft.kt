@@ -42,7 +42,7 @@ fun draftFromSms(raw: String, receivedOn: LocalDate, known: Known): Draft {
     val pm = matchPaymentMethod(p, known.methods)
     val category = suggestCategory(p, known.rules, known.categories)
     // No card or account in the SMS (e.g. a bare UPI alert): the method picked for this merchant last time
-    val fromRule = if (pm.method == null) known.rules.firstOrNull { p.merchantKey != null && it.merchantKey == p.merchantKey }?.paymentMethodId else null
+    val fromRule = if (pm.method == null) ruleFor(p, known.rules, known.categories)?.paymentMethodId else null
     return Draft(
         sms = p,
         date = p.validDate(receivedOn),

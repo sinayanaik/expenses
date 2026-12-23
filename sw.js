@@ -2,7 +2,7 @@ const VERSION = 'v1';                      // the Pages workflow replaces this w
 const SHELL = [
   './', './index.html', './manifest.webmanifest', './css/app.css',
   './js/app.js', './js/accounts.js', './js/csv.js', './js/db.js', './js/history.js', './js/seed.js', './js/supabase.js', './js/sync.js',
-  './js/parser/parse.js', './js/parser/resolve.js',
+  './js/parser/parse.js', './js/parser/resolve.js', './js/parser/brands.js', './js/parser/first.js',
   './js/ui/dom.js', './js/ui/install.js', './js/ui/pickers.js', './js/ui/swipe.js', './js/ui/add.js', './js/ui/list.js', './js/ui/accounts.js', './js/ui/stats.js', './js/ui/settings.js',
   './icons/icon.svg', './icons/icon-maskable.svg',
 ];

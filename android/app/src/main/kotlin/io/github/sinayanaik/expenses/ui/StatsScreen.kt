@@ -79,7 +79,7 @@ fun StatsScreen(entries: Entries?, period: Period, onPeriod: (Period) -> Unit, o
         val regular = remember(entries, today) { regularPayments(entries.money, entries.known, today) }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "sums") { Sums(s) }
-            if (s.flows.refund + s.flows.cashback > 0) item(key = "received") { Received(s) }
+            if (s.flows.people + s.flows.refund + s.flows.cashback > 0) item(key = "received") { Received(s) }
             item(key = "months") { Months(s, onPeriod) }
             if (period is Period.Month) item(key = "budgets") { Budgets(budgets, onBudgets) }
             item(key = "category") { Shares("Spend by category", s.byCategory, s.spent, { Filter(categoryId = it.key ?: NONE) }, onSee) }
@@ -122,10 +122,9 @@ internal fun Tile(label: String, value: String, modifier: Modifier, notes: @Comp
 /** What came in, told apart, and what your spending really cost you. */
 @Composable
 private fun Received(s: Stats) = Section("What you received") {
-    for ((label, paise) in listOf("Income" to s.flows.income, "Refunds" to s.flows.refund, "Cashback" to s.flows.cashback))
+    for ((label, paise) in listOf("Income" to s.flows.income, "From people" to s.flows.people, "Refunds" to s.flows.refund, "Cashback" to s.flows.cashback))
         if (paise > 0) Fact(label, "+${rupees(paise)}", color = creditColor())
-    HorizontalDivider()
-    Fact("Spent after refunds and cashback", rupees(s.flows.net), strong = true)
+    if (s.flows.refund + s.flows.cashback > 0) { HorizontalDivider(); Fact("Spent after refunds and cashback", rupees(s.flows.net), strong = true) }
 }
 
 /** One column a month. The month on screen stands out, and a tap goes to another. */

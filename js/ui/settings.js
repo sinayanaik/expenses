@@ -199,10 +199,13 @@ function rulesSection(rules, categories) {
   const cat = new Map(categories.map(c => [c.id, c.name]));
   rules.sort((a, b) => a.merchant_key.localeCompare(b.merchant_key));
   return listSection('Learned rules', rules,
-    r => [r.merchant_key, `→ ${cat.get(r.category_id) || 'deleted category'} · used ${r.hits}×`],
-    null, r => del('merchant_rules', r, `the rule for “${r.merchant_key}”`), null,
+    r => [ruleName(r.merchant_key), `→ ${cat.get(r.category_id) || 'deleted category'} · used ${r.hits}×`],
+    null, r => del('merchant_rules', r, `the rule for “${ruleName(r.merchant_key)}”`), null,
     'Rules are learned when you save an entry. Delete one to go back to the built-in guess.');
 }
+
+// Rules for money in have a + in front, see ruleKey()
+const ruleName = key => key.startsWith('+') ? `from ${key.slice(1)}` : key;
 
 function listSection(title, rows, describe, edit, remove, addLabel, note) {
   return h('section', { class: 'card' },

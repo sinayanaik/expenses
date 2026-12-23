@@ -6,12 +6,12 @@ val STARTER_CATEGORIES = listOf(
     "Fuel" to "expense", "Rent" to "expense", "Bills & utilities" to "expense", "Subscriptions" to "expense",
     "Entertainment" to "expense", "Health" to "expense", "Travel" to "expense", "Education" to "expense",
     "Personal care" to "expense", "Gifts" to "expense", "Transfers" to "transfer",
-    "Salary" to "income", "Refunds" to "income",
+    "Salary" to "income", PEOPLE to "income", "Refunds" to "income",
     CASHBACK to "income", CARD_BILL to "transfer",
 )
 
 /** The starter categories that carry what they are for. They came later, so phones in use get them as well. */
-val STARTER_ROLES = setOf(CASHBACK, CARD_BILL)
+val STARTER_ROLES = setOf(PEOPLE, CASHBACK, CARD_BILL)
 
 /** The starter categories with the ids every device gives them. [owner] is the account id, or "local" while signed out. */
 fun starterCategories(owner: String = "local"): List<Category> =

@@ -78,7 +78,7 @@ fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen:
         val sums = remember(shown) { shown.flows(entries.known) }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                Text("Spent ${rupees(sums.spent)} · Received ${rupees(sums.income + sums.refund + sums.cashback)}", style = MaterialTheme.typography.titleSmall)
+                Text("Spent ${rupees(sums.spent)} · Received ${rupees(sums.received)}", style = MaterialTheme.typography.titleSmall)
                 Note(when {
                     shown.isNotEmpty() -> counted(shown.size, "entry", "entries")
                     searching -> "Nothing found."

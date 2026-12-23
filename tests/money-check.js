@@ -11,8 +11,8 @@ const line = text => csv.split('\r\n').find(l => l.includes(text));
 
 const cases = [
   ['what each entry is', ROWS.map(t => flowOf(t, cat(t.category_id))),
-    ['spent', 'spent', 'spent', 'cashback', 'refund', 'bill', 'bill', 'spent', 'income', 'moved', 'moved', 'refund', 'spent', 'income', 'spent']],
-  ['savings: what you entered, then everything later, also from its debit card', acc('hdfc').balance, 5000050 - 20020 - 450000 - 6005 + 8200000 - 50000],
+    ['spent', 'spent', 'spent', 'cashback', 'refund', 'bill', 'bill', 'spent', 'income', 'moved', 'moved', 'refund', 'spent', 'income', 'spent', 'people']],
+  ['savings: what you entered, then everything later, also from its debit card', acc('hdfc').balance, 5000050 - 20020 - 450000 - 6005 + 8200000 - 50000 + 60000],
   ['card: what you owe goes up with spending, down with refunds, cashback and bills', acc('card').balance, 120000 + 100200 - 5000 - 79900 - 450000],
   ['card: what is left of the limit', acc('card').left, 6000000 - acc('card').balance],
   ['card: spent since the last bill', acc('card').cycle, { from: '2026-11-01', bill: '2026-11-30', spent: 100200 }],
@@ -22,7 +22,7 @@ const cases = [
   ['an archived account without entries this month is left out', acc('old'), undefined],
   ['totals', [seen.have, seen.owe], [acc('hdfc').balance, acc('card').balance - 20000]],
   ['the month of an account', acc('hdfc').month,
-    { spent: 36035, income: 8200000, refund: 0, cashback: 0, billIn: 0, billOut: 450000, movedIn: 0, movedOut: 50000, in: 8200000, out: 536035 }],
+    { spent: 36035, income: 8200000, people: 60000, refund: 0, cashback: 0, billIn: 0, billOut: 450000, movedIn: 0, movedOut: 50000, in: 8260000, out: 536035 }],
   ['bill cycles', CYCLES.map(([d, t]) => { const c = billCycle(d, t); return `${c.from} ${c.bill}`; }),
     ['2026-10-16 2026-11-15', '2026-11-16 2026-12-15', '2026-11-01 2026-11-30', '2026-11-01 2026-11-30', '2026-12-01 2026-12-31',
      '2027-01-31 2027-02-28', '2027-03-01 2027-03-30', '2025-12-02 2026-01-01', '2026-12-02 2027-01-01', '2028-01-30 2028-02-29']],

@@ -28,13 +28,14 @@ fun parityDifferences(goldenJson: String): List<String> {
         val got = mapOf(
             "amount" to p.amountPaise?.let(::plainAmount), "direction" to p.direction, "date" to p.date, "bank" to p.bank,
             "instrumentType" to p.instrumentType, "last4" to p.last4, "viaUpi" to p.viaUpi.toString(), "merchant" to p.merchant,
-            "merchantKey" to p.merchantKey, "ref" to p.ref, "raw" to p.raw, "fingerprint" to fingerprint(p),
+            "merchantKey" to p.merchantKey, "ref" to p.ref, "balance" to p.balancePaise?.let(::plainAmount), "raw" to p.raw, "fingerprint" to fingerprint(p),
             "methodId" to pm.method?.id, "methodName" to pm.method?.name, "methodType" to pm.method?.type, "methodIsNew" to pm.isNew.toString(),
             "category" to cat.category?.name, "categorySource" to cat.source,
         )
         val expect = row.getValue("expect").jsonObject
-        check("fields of \"${sms.take(40)}\"", expect.keys - "warnings", got.keys)
+        check("fields of \"${sms.take(40)}\"", expect.keys - "warnings" - "firstNames", got.keys)
         got.forEach { (k, v) -> check("$k of \"${sms.take(40)}\"", expect.text(k), v) }
+        check("first names in \"${sms.take(40)}\"", expect.texts("firstNames"), p.seen.merchants)
         check("warnings of \"${sms.take(40)}\"", expect.strings("warnings"), p.warnings)
 
         val d = draftFromSms(sms, receivedOn, Known(methods, categories, rules))
@@ -50,6 +51,7 @@ fun parityDifferences(goldenJson: String): List<String> {
     }
     for (row in g.rows("split")) check("splitMessages", row.strings("parts"), splitMessages(row.text("text")!!))
     for (row in g.rows("merchantKeys")) check("merchantKey(${row.text("name")})", row.text("key"), merchantKey(row.text("name")))
+    for (row in g.rows("brands")) check("brandOf(${row.text("name")})", listOf(row.text("brand"), row.text("category")), brandOf(row.text("name")).let { listOf(it?.name, it?.category) })
     money(g.getValue("money").jsonObject, ::check)
     for (row in g.rows("stableIds")) check("stableId(${row.text("text")})", row.text("id"), stableId(row.text("text")!!))
     return out
@@ -81,7 +83,7 @@ private fun money(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
         check("account ${a.account.id}", listOf(w.text("side"), w.text("balance"), w.text("left"), w.strings("entries")),
             listOf(a.side?.name?.lowercase(), a.balance?.toString(), a.left?.toString(), a.entries.map { ids[it] }))
         check("month of ${a.account.id}", w.getValue("month").jsonObject.mapValues { it.value.jsonPrimitive.content.toLong() },
-            mapOf("spent" to m.spent, "income" to m.income, "refund" to m.refund, "cashback" to m.cashback, "billIn" to m.billIn, "billOut" to m.billOut,
+            mapOf("spent" to m.spent, "income" to m.income, "people" to m.people, "refund" to m.refund, "cashback" to m.cashback, "billIn" to m.billIn, "billOut" to m.billOut,
                 "movedIn" to m.movedIn, "movedOut" to m.movedOut, "in" to m.into, "out" to m.out))
         check("bill of ${a.account.id}", (w["cycle"] as? JsonObject)?.let { listOf(it.text("from"), it.text("bill"), it.text("spent")) },
             a.cycle?.let { listOf(it.from.toString(), it.bill.toString(), it.spentPaise.toString()) })
@@ -94,4 +96,5 @@ private fun money(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
 
 private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull
 private fun JsonObject.rows(key: String) = getValue(key).jsonArray.map { it.jsonObject }
+private fun JsonObject.texts(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.contentOrNull }
 private fun JsonObject.strings(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }

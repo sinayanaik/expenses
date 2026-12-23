@@ -9,6 +9,8 @@ import java.time.ZoneId
 
 enum class Flow(val label: String) {
     SPENT("Spent"), INCOME("Income"),
+    /** What others sent you: money in, but no income. */
+    PEOPLE("From people"),
     /** A credit in a spending category: money back from a shop. */
     REFUND("Refund"), CASHBACK("Cashback"),
     /** Paying a credit card. The purchases on it are what you spent, so this is not. */
@@ -22,22 +24,24 @@ fun flowOf(direction: String, category: Category?): Flow = when {
     category?.kind == "transfer" -> Flow.MOVED
     direction == "debit" -> Flow.SPENT
     category.hasRole(CASHBACK) -> Flow.CASHBACK
+    category.hasRole(PEOPLE) -> Flow.PEOPLE
     category.hasRole(REFUNDS) || category?.kind == "expense" -> Flow.REFUND
     else -> Flow.INCOME
 }
 fun flowOf(t: Money, known: Known) = flowOf(t.direction, known.category(t.categoryId))
 
 /** Sums in paise. Bills and transfers go both ways: out of your savings and into your card. */
-data class Flows(val spent: Long = 0, val income: Long = 0, val refund: Long = 0, val cashback: Long = 0,
+data class Flows(val spent: Long = 0, val income: Long = 0, val people: Long = 0, val refund: Long = 0, val cashback: Long = 0,
     val billIn: Long = 0, val billOut: Long = 0, val movedIn: Long = 0, val movedOut: Long = 0, val into: Long = 0, val out: Long = 0) {
     /** What your spending really cost you. */
     val net get() = spent - refund - cashback
+    val received get() = income + people + refund + cashback
 }
 
 fun flows(rows: List<Money>, known: Known): Flows {
     val sums = rows.groupBy { flowOf(it, known) to (it.direction == "credit") }.mapValues { (_, same) -> same.sumOf { it.amountPaise } }
     fun of(flow: Flow, credit: Boolean) = sums[flow to credit] ?: 0
-    return Flows(of(Flow.SPENT, false), of(Flow.INCOME, true), of(Flow.REFUND, true), of(Flow.CASHBACK, true),
+    return Flows(of(Flow.SPENT, false), of(Flow.INCOME, true), of(Flow.PEOPLE, true), of(Flow.REFUND, true), of(Flow.CASHBACK, true),
         of(Flow.BILL, true), of(Flow.BILL, false), of(Flow.MOVED, true), of(Flow.MOVED, false),
         into = sums.filterKeys { it.second }.values.sum(), out = sums.filterKeys { !it.second }.values.sum())
 }

@@ -1,26 +1,27 @@
 // What an entry means for your money, and what each account has or owes.
 // Pure functions, no DOM or database. android/core/.../Accounts.kt has the same, and golden.json compares the two.
 // Sums are whole paise, so they never pick up rounding errors.
-import { hasRole, CASHBACK, REFUNDS, CARD_BILL } from './parser/resolve.js';
+import { hasRole, CASHBACK, REFUNDS, CARD_BILL, PEOPLE } from './parser/resolve.js';
 
 export const paise = amount => Math.round(Number(amount || 0) * 100);
 
-export const FLOW_LABEL = { spent: 'Spent', income: 'Income', refund: 'Refund', cashback: 'Cashback', bill: 'Card bill', moved: 'Transfer' };
+export const FLOW_LABEL = { spent: 'Spent', income: 'Income', people: 'From people', refund: 'Refund', cashback: 'Cashback', bill: 'Card bill', moved: 'Transfer' };
 
-// spent, income, refund, cashback, bill (paying a credit card) or moved (between your own accounts).
+// spent, income, people (what others sent you: money in, but no income), refund, cashback, bill (paying a credit card) or moved (between your own accounts).
 // A credit in a spending category is a refund: money back from a shop.
 export function flowOf(t, category) {
   if (hasRole(category, CARD_BILL)) return 'bill';
   if (category?.kind === 'transfer') return 'moved';
   if (t.direction === 'debit') return 'spent';
   if (hasRole(category, CASHBACK)) return 'cashback';
+  if (hasRole(category, PEOPLE)) return 'people';
   if (hasRole(category, REFUNDS) || category?.kind === 'expense') return 'refund';
   return 'income';
 }
 
-// { spent, income, refund, cashback, billIn, billOut, movedIn, movedOut, in, out }
+// { spent, income, people, refund, cashback, billIn, billOut, movedIn, movedOut, in, out }
 export function flows(rows, categoryOf) {
-  const sum = { spent: 0, income: 0, refund: 0, cashback: 0, billIn: 0, billOut: 0, movedIn: 0, movedOut: 0, in: 0, out: 0 };
+  const sum = { spent: 0, income: 0, people: 0, refund: 0, cashback: 0, billIn: 0, billOut: 0, movedIn: 0, movedOut: 0, in: 0, out: 0 };
   for (const t of rows) {
     const flow = flowOf(t, categoryOf(t.category_id)), way = t.direction === 'credit' ? 'In' : 'Out', p = paise(t.amount);
     sum[flow === 'bill' || flow === 'moved' ? flow + way : flow] += p;
