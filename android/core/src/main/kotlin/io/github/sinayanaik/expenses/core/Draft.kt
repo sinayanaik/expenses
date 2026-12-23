@@ -35,10 +35,13 @@ data class Draft(
     val categoryId: String?,
     val categorySource: String?,
     val fingerprint: String,
+    val note: String? = null,
+    /** What was hard to read on a receipt. */
+    val doubt: String? = null,
 )
 
-fun draftFromSms(raw: String, receivedOn: LocalDate, known: Known): Draft {
-    val p = parseSms(raw, receivedOn)
+fun draftFromSms(raw: String, receivedOn: LocalDate, known: Known, beside: Beside? = null): Draft {
+    val p = parseSms(raw, receivedOn).let { beside?.correct(it) ?: it }
     val pm = matchPaymentMethod(p, known.methods)
     val category = suggestCategory(p, known.rules, known.categories, known.history.purchaseOf(p)?.categoryId)
     // No card or account in the SMS (e.g. a bare UPI alert): the method picked for this merchant last time
@@ -51,6 +54,8 @@ fun draftFromSms(raw: String, receivedOn: LocalDate, known: Known): Draft {
         categoryId = category.category?.id,
         categorySource = category.source.takeIf { category.category != null },
         fingerprint = fingerprint(p),
+        note = beside?.note,
+        doubt = beside?.doubt,
     )
 }
 

@@ -117,6 +117,12 @@ It does everything the web app does, and more. Use it alone, or let both share o
   payments** then lists them, to swipe one by one, or with ticks to save or skip many at once. Ticked already are those it is sure about: a known
   category, and nothing that looks like another payment. **Left out** shows the messages that name an amount but did not
   look like a payment. Tap one to add it, as a payment or as a bill to pay later.
+- **No SMS? Share the receipt.** Banks no longer have to send one for payments up to ₹500. In PhonePe, open the payment, then
+  **Share receipt → Expenses**. The phone reads the image and opens the card with the amount, date, shop, card, UPI number and your
+  message as a note. Several images at once go to **To review**.
+  - The receipt shows only the end of your card or account number. It is filled in when one of yours, and only one, ends like that.
+  - When the bank does write about the same payment, its number gives it away and it is not added twice.
+  - When something is hard to read, above all the amount, the card says so. Failed and pending payments are not added.
 - **Bills and autopay** are listed under **Coming up**, without a banner, as in the web app.
 - **The same payment is not added twice:**
   - Scanning again leaves out what you saved, skipped or have waiting. A switch brings back what you skipped or deleted.
@@ -136,7 +142,9 @@ It does everything the web app does, and more. Use it alone, or let both share o
 - **Settings** has the lists of payment methods, categories and learned rules, the export, the sync, and a page to test what
   the app reads from an SMS.
 - **Other ways in:** *Paste SMS*, *+ Add manually*, or Messages → long-press an SMS → Share → *Expenses*.
-- **Private:** the text of an SMS that is not a payment is never stored, and skipping a payment erases its text.
+- **Private:** the text of an SMS that is not a payment is never stored, and skipping a payment erases its text. Receipts are read
+  on the phone and the images are not kept. The reader is Google's ML Kit, which can send Google statistics about its use, but not
+  the image or its text.
 
 ### Sync it with the web app
 

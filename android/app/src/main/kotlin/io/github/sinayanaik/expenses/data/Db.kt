@@ -18,6 +18,7 @@ import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import io.github.sinayanaik.expenses.core.Beside
 import org.json.JSONArray
 
 // The same tables and columns as js/db.js, so that sync can send them as they are.
@@ -150,7 +151,13 @@ data class PendingSms(
     @ColumnInfo(name = "body_hash") val bodyHash: String,
     val fingerprint: String?,
     @ColumnInfo(name = "received_at") val receivedAt: Long,
-)
+    /** These three only for a receipt: what its line in [body] cannot carry, see [Beside]. Erased with it. An unknown payee is "". */
+    val payee: String? = null,
+    val note: String? = null,
+    val doubt: String? = null,
+) {
+    fun beside() = payee?.let { Beside(it, note, doubt) }
+}
 
 class Converters {
     @TypeConverter fun toJson(list: List<String>): String = JSONArray(list).toString()
@@ -222,12 +229,12 @@ interface LedgerDao {
     @Query("SELECT * FROM pending_sms") suspend fun everySms(): List<PendingSms>
     @Update suspend fun change(sms: PendingSms)
     /** Erases the text, not the row. */
-    @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL WHERE id = :id") suspend fun finish(id: Long)
+    @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL, payee = NULL, note = NULL, doubt = NULL WHERE id = :id") suspend fun finish(id: Long)
 }
 
-// 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders
-@Database(version = 3, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
+// 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders. 4: receipts that wait
+@Database(version = 4, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): LedgerDao

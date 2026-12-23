@@ -47,10 +47,12 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.core.app.NotificationCompat
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.TextLine
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.sms.LastSms
@@ -72,6 +74,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 import java.io.File
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -965,5 +968,59 @@ class ScreensTest {
             assertEquals("expenses:waiting/1", shadowOf(app).nextStartedActivity.dataString)
         }
         assertTrue("nothing saved yet", entries().isEmpty())
+    }
+
+    // ---- Receipts shared as images ---------------------------------------------------
+
+    private fun receiptLines(name: String, amount: String = "₹130", utr: String = "612345678901", status: String = "Transaction Successful") = listOf(
+        TextLine(status, 205, 31, 700, 80), TextLine("07:12 pm on 14 Nov 2026", 205, 90, 620, 125), TextLine("Paid to", 67, 217, 200, 260),
+        TextLine(name, 226, 322, 600, 370), TextLine(amount, 1100, 322, 1204, 370), TextLine("Payment Details", 181, 536, 480, 580),
+        TextLine("Message", 67, 638, 210, 675), TextLine("Green tea", 67, 696, 250, 740), TextLine("Debited from", 67, 938, 280, 975),
+        TextLine("412345XXXXXXXX46", 226, 1013, 690, 1060), TextLine(amount, 1104, 1013, 1204, 1060), TextLine("UTR: $utr", 226, 1108, 630, 1150))
+
+    private fun image(name: String) = Uri.parse("content://upi.app/$name")
+
+    /** Shares images from another app, and gives the address of what opened, if anything did. */
+    private fun shareImages(vararg images: Pair<Uri, List<TextLine>?>): String? {
+        app.reader = ImageReader { uri -> images.first { it.first == uri }.second ?: throw IOException("gone") }
+        val uris = images.map { it.first }
+        val share = Intent(app, ShareActivity::class.java).setType("image/jpeg").putExtra(Intent.EXTRA_TEXT, "Paid with my UPI app. Get it too!")
+        if (uris.size == 1) share.setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
+        else share.setAction(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+        ActivityScenario.launch<ShareActivity>(share).use { shared ->
+            var done = false
+            until("still reading") { shared.state == Lifecycle.State.DESTROYED || run { shared.onActivity { done = it.isFinishing }; done } }
+        }
+        return shadowOf(app).nextStartedActivity?.let { it.dataString ?: it.component!!.className }
+    }
+    private fun stillWaiting() = runBlocking { app.ledger.home().waiting }
+
+    @Test fun aSharedReceiptOpensItsCard() {
+        assertEquals("expenses:waiting/1", shareImages(image("1") to receiptLines("Mr. Sharma")))
+        assertTrue("nothing saved yet", entries().isEmpty())
+        card(Target.Waiting(1)).use {
+            see("Mr. Sharma")
+            see("Green tea")
+            see("Show what the receipt says")
+            picture("receipt")
+            tap("Save")
+            until("no change") { entries().isNotEmpty() }
+        }
+        assertEquals(listOf("Mr. Sharma", 130_00L, "Green tea"), entries().single().let { listOf(it.merchant, it.amountPaise, it.notes) })
+    }
+
+    @Test fun severalReceiptsWaitTogether() {
+        val opened = shareImages(image("1") to receiptLines("Mr. Sharma"), image("2") to receiptLines("Asha Rao", utr = "612345678902"), image("3") to null)
+        assertEquals(MainActivity::class.java.name, opened)
+        assertEquals(setOf("Mr. Sharma", "Asha Rao"), stillWaiting().map { it.draft.sms.merchant }.toSet())
+        assertEquals("No payment in 1 of 3 images", ShadowToast.getTextOfLatestToast())
+    }
+
+    @Test fun anImageWithoutAPaymentSaysWhy() {
+        assertNull(shareImages(image("1") to receiptLines("Mr. Sharma", status = "Transaction Failed")))
+        assertEquals("Not added: this payment is failed", ShadowToast.getTextOfLatestToast())
+        assertNull(shareImages(image("2") to null))
+        assertEquals("This image could not be opened", ShadowToast.getTextOfLatestToast())
+        assertTrue(stillWaiting().isEmpty())
     }
 }

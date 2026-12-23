@@ -35,6 +35,8 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
     var duplicate by mutableStateOf<Duplicate?>(null); private set
     var lookalike by mutableStateOf<Duplicate?>(null); private set
     var warnings by mutableStateOf(emptyList<String>()); private set
+    /** What was hard to read on a receipt. */
+    var doubt by mutableStateOf<String?>(null); private set
     var amountMissing by mutableStateOf(false); private set
     var page by mutableStateOf<Page>(Page.Card)
     /** Set when the card can close. The text is worth a short message, unless it is empty. */
@@ -58,6 +60,7 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
                     duplicate = it.duplicate
                     lookalike = it.lookalike
                     warnings = it.draft.sms.warnings
+                    doubt = it.draft.doubt
                     EntryForm.of(it.draft)
                 }
                 is Target.Saved -> ledger.entry(target.id)?.let(::formOf)

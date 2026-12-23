@@ -4,6 +4,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.sinayanaik.expenses.core.Receipt
 import io.github.sinayanaik.expenses.data.Db
 import io.github.sinayanaik.expenses.data.Ledger
 import kotlinx.coroutines.runBlocking
@@ -16,6 +17,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.LocalDate
 
 /** A new version of the app opens the database of an older one, with everything still in it. */
 @RunWith(AndroidJUnit4::class)
@@ -72,6 +74,17 @@ class UpgradeTest {
         assertEquals("500, 5", ledger.known().method("card")!!.let { "${it.balancePaise}, ${it.billDay}" })
         assertEquals(1, ledger.addText("Your Airtel postpaid bill of Rs.799.00 is due tomorrow.").reminders.size)
         assertEquals("Airtel", ledger.home().due.single().title)
+        db.close()
+    }
+
+    @Test fun fromTheThirdVersion() = runBlocking {
+        make(3) {
+            execSQL("INSERT INTO pending_sms (id, body, body_hash, fingerprint, received_at) VALUES (7, 'Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26.', 'x', '2026-10-26|60.00|4321|chai point', 1792998000000)")
+        }
+        val db = Db.open(context); val ledger = Ledger(db)
+        assertEquals("an SMS that waited still waits", "CHAI POINT", ledger.review(7)!!.draft.sms.merchant)
+        val review = ledger.addReceipt(Receipt(130_00, "debit", "Mr. Sharma", LocalDate.of(2026, 10, 26), "612345678901", null, "Green tea", null))
+        assertEquals(listOf("Mr. Sharma", "Green tea"), ledger.review(review.id)!!.draft.let { listOf(it.sms.merchant, it.note) })
         db.close()
     }
 }

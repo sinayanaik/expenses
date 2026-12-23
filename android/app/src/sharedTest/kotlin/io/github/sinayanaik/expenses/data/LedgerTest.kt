@@ -12,6 +12,7 @@ import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
 import io.github.sinayanaik.expenses.core.readReminder
 import io.github.sinayanaik.expenses.core.draftReminder
 import io.github.sinayanaik.expenses.core.Flows
+import io.github.sinayanaik.expenses.core.Receipt
 import io.github.sinayanaik.expenses.core.stableId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -685,5 +686,56 @@ class LedgerTest {
         assertEquals(listOf("Society OPEN 150000", "Airtel OPEN 79900"), due())
         assertTrue(ledger.seenBefore()(odd))
         assertEquals("nothing waits", 0, ledger.home().waiting.size)
+    }
+
+    // ---- Receipts shared as images ---------------------------------------------------
+
+    private val receipt = Receipt(130_00, "debit", "Mr. Sharma", LocalDate.parse("2026-10-25"), "612345678901", "46", "Green tea", null)
+    private val itsSms = "Rs.130.00 spent on your SBI Credit Card ending 1046 at SHARMA TEA on 25-10-26 via UPI (Ref No. 612345678901)."
+
+    @Test fun aReceiptWaitsLikeAnSms() = test {
+        val review = ledger.addReceipt(receipt)
+        val row = saved(ledger.save(Target.Waiting(review.id), EntryForm.of(review.draft)))
+        assertEquals(listOf(130_00L, "debit", "2026-10-25", "Mr. Sharma", "Green tea", "612345678901", stableId("local:pm:sbi-cc-1046")),
+            listOf(row.amountPaise, row.direction, row.occurredOn, row.merchant, row.notes, row.refNo, row.paymentMethodId))
+        assertEquals("the server only knows sms, manual and import", "sms", row.source)
+        assertEquals("Rs.130.00 paid to Mr. Sharma on 25-10-2026 from SBI Credit Card ending 1046. UPI Ref 612345678901.", row.rawSms)
+        assertTrue("nothing to improve in it, above all not the name", ledger.improvements().isEmpty())
+    }
+
+    @Test fun aReceiptAndItsSmsAreOnePayment() = test {
+        val first = ledger.addReceipt(receipt)
+        assertNull("the SMS comes while the receipt waits", ledger.addArrived(itsSms))
+        ledger.saveAsShown(first.id, null)
+        assertNull("the SMS comes later", ledger.addArrived(itsSms))
+        assertEquals("a scan of old SMS", Added(new = 0, alreadyHere = 0, repeats = 1), ledger.addFound(listOf(FoundSms("$itsSms Not you? Call 18001234567", clock))))
+        assertEquals(1, dao.transactions().size)
+    }
+
+    @Test fun anSmsAndItsReceiptAreOnePayment() = test {
+        ledger.saveAsShown(add(itsSms), null)
+        val review = ledger.addReceipt(receipt)
+        assertEquals(true, review.duplicate?.sure)
+        assertTrue(ledger.save(Target.Waiting(review.id), EntryForm.of(review.draft)) is SaveResult.NeedsCheck)
+    }
+
+    @Test fun theSameReceiptTwice() = test {
+        val first = ledger.addReceipt(receipt)
+        assertEquals("while it waits, its card opens again", first.id, ledger.addReceipt(receipt).id)
+        assertEquals(1, ledger.home().waiting.size)
+        ledger.saveAsShown(first.id, null)
+        assertEquals("Mr. Sharma", ledger.addReceipt(receipt).duplicate?.title?.substringAfter("at "))
+        val unnumbered = receipt.copy(ref = null)
+        assertNotEquals("without a number these can be two payments", ledger.addReceipt(unnumbered).id, ledger.addReceipt(unnumbered).id)
+    }
+
+    @Test fun skippingAReceiptErasesAllOfIt() = test {
+        val review = ledger.addReceipt(receipt.copy(doubt = "The amount could also be ₹30.00."))
+        assertEquals("The amount could also be ₹30.00.", ledger.review(review.id)!!.draft.doubt)
+        val undo = ledger.skip(review.id)
+        val left = dao.everySms().single()
+        assertEquals(listOf(null, null, null, null, null), listOf(left.body, left.fingerprint, left.payee, left.note, left.doubt))
+        ledger.undo(undo)
+        assertEquals(listOf("Mr. Sharma", "Green tea"), ledger.review(review.id)!!.draft.let { listOf(it.sms.merchant, it.note) })
     }
 }

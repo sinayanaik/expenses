@@ -67,6 +67,7 @@ val Review.canBeTicked get() = draft.sms.amountPaise != null && draft.categoryId
 val Review.doubt: String? get() = when {
     duplicate != null -> "Possible duplicate"
     draft.sms.warnings.isNotEmpty() -> "Is this a payment?"
+    draft.doubt != null -> "Hard to read"
     lookalike != null -> "Same as ${lookalike.asked}?"
     else -> null
 }

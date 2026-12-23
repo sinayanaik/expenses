@@ -19,6 +19,8 @@ android {
         versionCode = build
         versionName = "0.1.$build"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // The reader of receipts is a big native library: only for phones, and x86_64 for the emulator of the phone test
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
 
     signingConfigs {
@@ -48,6 +50,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true }
+    packaging.jniLibs.useLegacyPackaging = true                  // compressed, so the download is less than half
     lint {
         warningsAsErrors = false
         abortOnError = true
@@ -74,6 +77,8 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+    // Reads receipts on the phone itself. This one carries its model, so it needs no connection and no Play services download
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.test.ext)
