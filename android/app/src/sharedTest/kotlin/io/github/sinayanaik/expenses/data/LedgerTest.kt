@@ -46,7 +46,7 @@ class LedgerTest {
         assertEquals(listOf(stableId("local:pm:sbi-cc-1046")), known.methods.map { it.id })
         assertTrue(dao.categories().all { it.sync.seed && it.sync.dirty })
         ledger.known()
-        assertEquals("only once", STARTER_CATEGORIES.size, dao.categoryCount())
+        assertEquals("only once", STARTER_CATEGORIES.size, dao.everyCategory().size)
         assertEquals("true", dao.meta("hasLocalRows"))
     }
 
@@ -205,6 +205,104 @@ class LedgerTest {
         assertEquals("₹1,002.00 at ZEPTO", ledger.home.first { it.waiting.isNotEmpty() }.waiting.single().title)
     }
 
+    // ---- Undo ----
+
+    @Test fun takesBackASave() = test {
+        val id = add(CHAI)
+        val before = ledger.home()
+        val result = ledger.saveAsShown(id, categoryId("Food & dining")) as SaveResult.Saved
+        assertEquals(1, dao.rules().size)
+        ledger.undo(result.undo)
+        assertTrue(dao.transactions().isEmpty())
+        assertTrue("nothing is learned from a mistake", dao.rules().isEmpty())
+        val waiting = ledger.home().waiting.single()
+        assertEquals(before.waiting.single().draft.sms, waiting.draft.sms)
+        assertNull("not a duplicate of itself", waiting.duplicate)
+        assertEquals("saved again, it is the same row", result.row.id, saved(ledger.saveAsShown(id, categoryId("Shopping"))).id)
+        assertEquals(categoryId("Shopping"), dao.rules().single().categoryId)
+    }
+
+    @Test fun takesBackASkipAndErasesTheTextUntilThen() = test {
+        val id = add(ZEPTO)
+        val undo = ledger.skip(id)
+        assertNull("not on the phone while it is skipped", dao.everySms().single().body)
+        ledger.undo(undo)
+        assertEquals("₹1,002.00 at ZEPTO", ledger.home().waiting.single().title)
+    }
+
+    @Test fun takesBackADeleteAndAnotherCategory() = test {
+        val row = saved(ledger.saveAsShown(add(ZEPTO), null))
+        val rule = dao.rules().single()
+        val changed = ledger.changeCategory(row.id, categoryId("Shopping"))!!
+        assertEquals(categoryId("Shopping"), dao.transactions().single().categoryId)
+        assertEquals("the correction is learned", categoryId("Shopping"), dao.rules().single().categoryId)
+        ledger.undo(changed)
+        assertEquals(row.categoryId, dao.transactions().single().categoryId)
+        assertEquals(rule.categoryId, dao.rules().single().categoryId)
+
+        val deleted = ledger.delete(row.id)
+        assertTrue(dao.transactions().isEmpty())
+        ledger.undo(deleted)
+        val back = dao.transactions().single()
+        assertEquals(row.copy(sync = back.sync), back)
+        assertTrue("the other devices have to hear of it", back.sync.dirty && back.sync.version > row.sync.version)
+        assertNull("it is gone meanwhile", ledger.changeCategory("nobody", null))
+    }
+
+    @Test fun takesBackManyAtOnce() = test {
+        ledger.addFound(listOf(FoundSms(CHAI, at("08:00")), FoundSms(CHAI.replace("60.00", "75.00"), at("09:00"))))
+        val shown = ledger.home().waiting
+        val all = ledger.saveAll(shown.map { Ticked(it.id, categoryId("Food & dining"), false) })
+        assertEquals(2, all.count)
+        ledger.undo(all.undo)
+        assertTrue(dao.transactions().isEmpty() && dao.rules().isEmpty())
+        assertEquals(shown.map { it.title }, ledger.home().waiting.map { it.title })
+        ledger.undo(ledger.skipAll(shown.map { it.id }))
+        assertEquals(2, ledger.home().waiting.size)
+    }
+
+    // ---- Accounts and cashback ----
+
+    @Test fun cashbackSaysNothingAboutTheNextPurchase() = test {
+        val row = saved(ledger.saveAsShown(add("Rs.25.00 cashback credited to your SBI Credit Card ending 1046 from CHAI POINT on 26/10/26."), categoryId("Cashback")))
+        assertEquals("credit", row.direction)
+        assertTrue(dao.rules().isEmpty())
+        assertEquals(listOf(2500L, 0L), ledger.home().month.sums.let { listOf(it.cashback, it.income) })
+    }
+
+    @Test fun aPhoneInUseGetsTheNewCategoriesOnce() = test {
+        ledger.known()
+        val both = listOf("Cashback", "Card bill payment")
+        for (name in both) dao.dropCategory(dao.categories().first { it.name == name }.id)       // as it was before this version
+        assertEquals(both, ledger.known().categories.map { it.name }.filter { it in both })
+        ledger.saveCategory(categoryId("Cashback"), "Money back", "income")
+        ledger.deleteCategory(categoryId("Card bill payment"))
+        val names = ledger.known().categories.map { it.name }
+        assertTrue("renamed, it is still the one", "Money back" in names && "Cashback" !in names)
+        assertTrue("deleted, it stays away", "Card bill payment" !in names)
+    }
+
+    @Test fun whatYouHaveAndOwe() = test {
+        assertEquals(listOf(null, null), ledger.home().let { listOf(it.have, it.owe) })
+        saved(ledger.saveAsShown(add(ZEPTO), null))                  // before the balance is entered, so it is in it
+        val card = ledger.known().methods.single()
+        ledger.saveMethod(card.copy(balancePaise = 5_000_00, limitPaise = 50_000_00, billDay = 5))
+        val savings = ledger.saveMethod(Method(null, "Savings", "bank_account", balancePaise = 20_000_00))
+        ledger.saveMethod(Method(null, "Debit card", "debit_card", paysFrom = savings))
+        clock = clock.plusSeconds(60)
+        saved(ledger.save(Target.Manual, EntryForm(amount = "250", date = LocalDate.of(2026, 10, 26), methodId = ledger.methodNamed("Debit card"))))
+        saved(ledger.saveAsShown(add(ZEPTO.replace("1,002.00", "100.00")), null))
+        assertEquals(listOf(19_750_00L, 5_100_00L), ledger.home().let { listOf(it.have, it.owe) })
+
+        val at = dao.method(card.id!!)!!.balanceAt
+        clock = clock.plusSeconds(60)
+        ledger.saveMethod(ledger.known().method(card.id)!!.copy(name = "SBI Card"))
+        assertEquals("another name does not start the balance again", at, dao.method(card.id!!)!!.balanceAt)
+        assertEquals(5_100_00L, ledger.home().owe)
+        ledger.saveMethod(ledger.known().method(card.id)!!.copy(balancePaise = 0, balanceAt = null))
+        assertEquals("corrected: that is what it is now", 0L, ledger.home().owe)
+    }
+
     // ---- Scanning the inbox ----
 
     private fun at(time: String) = Instant.parse("2026-10-26T$time:00Z")
@@ -301,7 +399,7 @@ class LedgerTest {
         val inbox = listOf(FoundSms(ZEPTO, at("10:00")), FoundSms(ZEPTO, at("18:00")))
         ledger.addFound(inbox)
         val (later, first) = ledger.home().waiting
-        assertEquals(1, ledger.saveAll(listOf(tick(first))))
+        assertEquals(1, ledger.saveAll(listOf(tick(first))).count)
         ledger.skipAll(listOf(later.id))
         assertEquals(Added(1, 1), ledger.addFound(inbox, again = true))
         assertTrue(ledger.home().waiting.single().duplicate != null)
@@ -312,18 +410,18 @@ class LedgerTest {
         val food = categoryId("Food & dining")
         val shown = ledger.home().waiting.reversed()
         val ticks = listOf(tick(shown[1]), tick(shown[0]), Ticked(shown[2].id, food, false), Ticked(shown[3].id, food, false))
-        assertEquals("a ticked duplicate was shown as one", 4, ledger.saveAll(ticks))
+        assertEquals("a ticked duplicate was shown as one", 4, ledger.saveAll(ticks).count)
         assertEquals(4, dao.transactions().map { it.id }.toSet().size)
         assertEquals("one new card", 1, dao.methods().count { it.last4 == "4321" })
         assertEquals(food, dao.rules().single { it.merchantKey == "chai point" }.categoryId)
         assertTrue(ledger.home().waiting.isEmpty())
-        assertEquals("a second tap does nothing", 0, ledger.saveAll(ticks))
+        assertEquals("a second tap does nothing", 0, ledger.saveAll(ticks).count)
     }
 
     @Test fun aDuplicateNobodySawStaysWaiting() = test {
         val shown = ledger.addWaiting(ZEPTO)
         saved(ledger.save(Target.Waiting(add(ZEPTO)), EntryForm.of(shown.draft), evenIfDuplicate = true))
-        assertEquals(0, ledger.saveAll(listOf(tick(shown))))
+        assertEquals(0, ledger.saveAll(listOf(tick(shown))).count)
         assertEquals(1, ledger.home().waiting.size)
         assertEquals(1, dao.transactions().size)
     }

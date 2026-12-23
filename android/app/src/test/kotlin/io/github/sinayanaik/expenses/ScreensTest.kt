@@ -12,7 +12,9 @@ import android.database.Cursor
 import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -41,6 +43,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -160,6 +164,139 @@ class ScreensTest {
             until("no change") { entries().isNotEmpty() }
         }
         assertEquals("chai & snacks", names(entries().single()).first())
+    }
+
+    // ---- Pushing rows aside --------------------------------------------------------------------
+
+    private fun row(text: String) = await(hasText(text, substring = true) and hasClickAction()).also { if (runCatching { it.fetchSemanticsNode() }.isFailure) it.performScrollTo() }
+    private fun right(text: String) { row(text).performTouchInput { swipeRight() }; ui.waitForIdle() }
+    private fun left(text: String) { row(text).performTouchInput { swipeLeft() }; ui.waitForIdle() }
+    private fun waits() = runBlocking { app.ledger.home().waiting.size }
+
+    @Test fun swipeToSaveOrSkipAndTakeItBack() {
+        waiting(ZEPTO); waiting(CHAI)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            see("To review (2)")
+            row("₹1,002.00 at ZEPTO").performTouchInput { down(centerLeft); moveBy(Offset(width * 0.5f, 0f)) }
+            picture("swipe")
+            row("₹1,002.00 at ZEPTO").performTouchInput { moveBy(Offset(-width * 0.45f, 0f)); advanceEventTime(500); moveBy(Offset(1f, 0f)); up() }
+            see("To review (2)")
+            assertEquals("a small push does nothing", listOf(2, 0), listOf(waits(), everything().size))
+
+            right("₹1,002.00 at ZEPTO")
+            see("Saved ₹1,002.00 at ZEPTO"); see("To review (1)")
+            picture("undo")
+            assertEquals(listOf("Groceries", "SBI Credit Card"), names(entries().single()))
+            tap("Undo"); see("To review (2)")
+            assertEquals("not saved, and nothing learned", listOf(0, 0), listOf(everything().size, runBlocking { app.ledger.lists() }.rules.size))
+
+            left("₹1,002.00 at ZEPTO"); see("Skipped ₹1,002.00 at ZEPTO"); see("To review (1)")
+            tap("Undo"); see("To review (2)")
+            assertEquals("the message is back too", ZEPTO, runBlocking { app.ledger.home() }.waiting.first { r -> r.title.endsWith("ZEPTO") }.draft.sms.raw)
+
+            right("₹60.00 at CHAI POINT")                       // no category yet: it asks for one, and then saves
+            see("Search or add"); see("₹60.00 at CHAI POINT")
+            picture("choose-category")
+            it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
+            see("To review (2)")
+            right("₹60.00 at CHAI POINT"); see("Search or add"); tap("Food & dining")
+            see("Saved ₹60.00 at CHAI POINT"); see("To review (1)")
+            assertEquals(listOf("Food & dining", "HDFC Credit Card ••4321"), names(entries().single()))
+        }
+    }
+
+    @Test fun aSwipeDoesNotSaveADuplicate() {
+        runBlocking { app.ledger.saveAsShown(waiting(ZEPTO).id, null) }
+        val again = waiting(ZEPTO)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            see("Possible duplicate")
+            ui.onNode(hasText("Possible duplicate") and hasClickAction()).performTouchInput { swipeRight() }
+            until("opens it") { shadowOf(app).nextStartedActivity?.dataString == "expenses:waiting/${again.id}" }
+            assertEquals(1, everything().size)
+        }
+    }
+
+    /** What a screen reader offers for the row, as nobody can swipe with it. */
+    @Test fun swipesAreActionsForScreenReaders() {
+        waiting(ZEPTO)
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val actions = { row("₹1,002.00 at ZEPTO").fetchSemanticsNode().config[SemanticsActions.CustomActions] }
+            assertEquals(listOf("Save", "Skip"), actions().map { a -> a.label })
+            ui.runOnIdle { actions().first().action() }
+            until("no change") { everything().size == 1 }
+        }
+    }
+
+    @Test fun swipeSavedEntries() {
+        runBlocking {
+            app.ledger.save(Target.Manual, EntryForm(amount = "20", date = LocalDate.now(), merchant = "Tea stall"))
+            app.ledger.saveAsShown(app.ledger.addWaiting(ZEPTO.replace("26/10/26", on(0))).id, null)
+        }
+        main {
+            tab("Entries")
+            tap("No category (1)"); see("1 entry")
+            picture("no-category")
+            right("Tea stall"); see("₹20.00 at Tea stall"); tap("Food & dining")
+            see("Nothing matches these filters."); see("Tea stall · Food & dining")
+            tap("Undo"); see("1 entry")
+            tap("No category (1)"); see("2 entries")
+            left("ZEPTO"); see("Deleted ₹1,002.00 at ZEPTO"); see("1 entry")
+            tap("Undo"); see("2 entries")
+        }
+        assertEquals(setOf("Groceries", null), everything().map { names(it).first() }.toSet())
+    }
+
+    // ---- Accounts ------------------------------------------------------------------------------
+
+    @Test fun accountsKeepCount() {
+        val today = LocalDate.now()
+        fun add(rupees: String, merchant: String?, category: String, method: String, direction: String = "debit") = runBlocking {
+            val k = app.ledger.known()
+            app.ledger.save(Target.Manual, EntryForm(amount = rupees, date = today, merchant = merchant.orEmpty(), direction = direction, categoryId = k.categories.first { it.name == category }.id, methodId = k.methods.first { it.name == method }.id), evenIfDuplicate = true)
+        }
+        add("1002", "Zepto", "Groceries", "SBI Credit Card")
+        fun type(label: String, text: String) { ui.onNode(hasText(label) and hasSetTextAction()).performScrollTo().performTextReplacement(text) }
+        main {
+            tab("Accounts")
+            see("Enter what each account has"); see("This month: out ₹1,002.00")
+            tap("Enter balance"); see("You owe")
+            tap("Enter what you owe"); see("Edit payment method")
+            type("What you owe on it now", "5,000"); type("Credit limit", "50000"); type("Day the bill is made", "35")
+            ui.onNodeWithText("Save").assertIsNotEnabled()
+            type("Day the bill is made", "5")
+            picture("account-form")
+            tap("Save"); see("₹5,000.00"); see("₹45,000.00 left of ₹50,000.00"); see("spent since the last bill")
+            back(it)
+            scrollTo("+ Add account or card"); tap("+ Add account or card"); see("New payment method")
+            type("Name", "Savings"); type("What is in it now", "20000.50"); tap("Save")
+            see("₹20,000.50")
+            scrollTo("+ Add account or card"); tap("+ Add account or card"); see("New payment method")
+            type("Name", "GPay"); scrollAndTap("UPI")
+            ui.onNode(hasText("Savings") and isSelectable()).performScrollTo().performClick(); tap("Save")
+            see("Savings")
+            until("no new account") { runBlocking { app.ledger.known() }.methods.any { m -> m.name == "GPay" } }
+            Thread.sleep(5)                                      // after the balance was entered, not in the same millisecond
+            add("500.50", "Tea", "Food & dining", "GPay")
+            add("3000", null, "Card bill payment", "SBI Credit Card", "credit")
+            add("25", null, "Cashback", "SBI Credit Card", "credit")
+            see("₹19,500.00"); see("₹1,975.00")
+            picture("accounts")
+            scrollTo("SBI Credit Card"); tap("SBI Credit Card")
+            see("Bills you paid"); see("+₹3,000.00"); see("₹977.00")
+            picture("account")
+            tap("Edit"); see("Edit payment method"); type("Name", "SBI Card"); tap("Save")
+            see("SBI Card"); see("₹1,975.00")
+            scrollTo("See the entries"); tap("See the entries")
+            see("SBI Card  ×"); see("3 entries"); see("Not counted: card bills and transfers, ₹3,000.00 in")
+            back(it); see("Bills you paid"); back(it); see("+ Add account or card")
+            back(it); see("Money you have"); see("₹19,500.00"); see("Received: ₹25.00 cashback")
+            picture("home-accounts")
+            tab("Stats"); see("Cashback"); see("₹1,477.50"); picture("stats-cashback")
+            scrollTo("Cashback by card")
+        }
+        val card = runBlocking { app.ledger.known() }.methods.first { it.name == "SBI Card" }
+        assertEquals("a new name does not start the count again", 5_000_00L, card.balancePaise)
+        assertEquals(50_000_00L to 5, card.limitPaise to card.billDay)
     }
 
     @Test fun duplicatesNeedAnotherLook() {
@@ -525,7 +662,7 @@ class ScreensTest {
 
     @Test fun preferencesAndTester() = main {
         tab("Settings")
-        see("Keep the original SMS"); ui.onNode(isToggleable()).performScrollTo().performClick()
+        scrollTo("Keep the original SMS"); ui.onNode(isToggleable() and hasAnySibling(hasText("Keep the original SMS with each entry"))).performClick()
         until("no change") { !runBlocking { app.ledger.lists() }.keepSms }
         scrollTo("Test an SMS"); tap("Test an SMS")
         see("Nothing is saved.")
@@ -556,8 +693,13 @@ class ScreensTest {
             choose(it, "Restore", Intent.ACTION_OPEN_DOCUMENT); says("Added $before entries")
             assertEquals(before, everything().size)
             choose(it, "Restore", Intent.ACTION_OPEN_DOCUMENT); says("Added 0 entries, $before already here")
+            scrollTo("This month"); picture("export")
             choose(it, "Export CSV", Intent.ACTION_CREATE_DOCUMENT); says("CSV saved")
-            assertEquals(before + 1, to.readLines().size)
+            assertEquals("this month", 9, to.readLines().size)
+            scrollTo("Everything"); tap("Everything")
+            choose(it, "Export CSV", Intent.ACTION_CREATE_DOCUMENT); says("CSV saved")
+            until("not all of them") { to.readLines().size == before + 1 }
+            assertEquals("Excel needs it to read ₹", "\uFEFFDate,Type,", to.readText().take(11))
             choose(it, "Restore", Intent.ACTION_OPEN_DOCUMENT); says("This file is not a backup from this app")
         }
     }

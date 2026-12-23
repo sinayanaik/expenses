@@ -2,25 +2,34 @@ package io.github.sinayanaik.expenses.data
 
 import androidx.room.withTransaction
 import io.github.sinayanaik.expenses.core.BudgetUse
+import io.github.sinayanaik.expenses.core.CASHBACK
 import io.github.sinayanaik.expenses.core.Category
 import io.github.sinayanaik.expenses.core.Draft
 import io.github.sinayanaik.expenses.core.EVERYTHING
 import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.Flows
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.Money
 import io.github.sinayanaik.expenses.core.PastEntry
+import io.github.sinayanaik.expenses.core.REFUNDS
 import io.github.sinayanaik.expenses.core.Rule
-import io.github.sinayanaik.expenses.core.Trace
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
+import io.github.sinayanaik.expenses.core.STARTER_ROLES
+import io.github.sinayanaik.expenses.core.Trace
+import io.github.sinayanaik.expenses.core.balanceOf
 import io.github.sinayanaik.expenses.core.budgetUse
 import io.github.sinayanaik.expenses.core.collapseSpaces
 import io.github.sinayanaik.expenses.core.draftFromSms
+import io.github.sinayanaik.expenses.core.entriesOf
 import io.github.sinayanaik.expenses.core.fingerprint
+import io.github.sinayanaik.expenses.core.flows
+import io.github.sinayanaik.expenses.core.hasRole
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.isSpending
 import io.github.sinayanaik.expenses.core.maybeSame
 import io.github.sinayanaik.expenses.core.merchantKey
+import io.github.sinayanaik.expenses.core.overview
 import io.github.sinayanaik.expenses.core.parsePaise
 import io.github.sinayanaik.expenses.core.parseSms
 import io.github.sinayanaik.expenses.core.paymentNumber
@@ -50,20 +59,31 @@ data class Review(val id: Long, val receivedAt: Instant, val draft: Draft, val d
 /** What a payment looks the same as. [savedId] is null when the other one is still waiting too. [sure]: both name the same payment number. */
 data class Duplicate(val title: String, val date: LocalDate, val savedId: String?, val sure: Boolean = false)
 
-data class Home(val waiting: List<Review>, val recent: List<TransactionRow>, val known: Known, val month: ThisMonth)
+/** [have] and [owe] are what your accounts add up to. Null as long as you have not entered a balance. */
+data class Home(val waiting: List<Review>, val recent: List<TransactionRow>, val known: Known, val month: ThisMonth, val have: Long? = null, val owe: Long? = null)
 
 /** [budgets]: only those that are set. */
-data class ThisMonth(val month: YearMonth, val spentPaise: Long, val budgets: List<BudgetUse>)
+data class ThisMonth(val month: YearMonth, val sums: Flows, val budgets: List<BudgetUse>) {
+    val spentPaise get() = sums.spent
+}
 
 /** Every saved entry, newest day first. [money] is the same list, as the sums and filters need it. */
 data class Entries(val rows: List<TransactionRow>, val known: Known, val budgets: Map<String, Long> = emptyMap()) {
     val money: List<Money> = rows.map { it.toMoney() }
 }
 
-fun TransactionRow.toMoney() = Money(amountPaise, direction, LocalDate.parse(occurredOn), merchant, merchantKey, categoryId, paymentMethodId, tags)
+fun TransactionRow.toMoney() = Money(amountPaise, direction, LocalDate.parse(occurredOn), merchant, merchantKey, categoryId, paymentMethodId, tags,
+    addedAt = runCatching { Instant.parse(createdAt) }.getOrNull())
+
+internal fun MethodRow.toCore() = Method(id, name, type, bank, last4, keywords, isDefault, archived, balancePaise = balancePaise, balanceAt = balanceAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
+    limitPaise = limitPaise, billDay = billDay, paysFrom = paysFrom)
+/** What a category is for, Cashback or card bills, is in its icon: no app shows icons, and it stays when you rename the category. */
+private fun CategoryRow.toCore() = Category(id, name, kind, sortOrder, role = icon)
 
 /** What Settings lists. */
-data class Lists(val methods: List<MethodRow>, val categories: List<CategoryRow>, val rules: List<RuleRow>, val known: Known, val budgets: Map<String, Long>, val keepSms: Boolean)
+data class Lists(val methods: List<MethodRow>, val categories: List<CategoryRow>, val rules: List<RuleRow>, val known: Known, val budgets: Map<String, Long>, val keepSms: Boolean,
+    /** What each account has, or what you owe on it, now. Only those whose balance you entered. */
+    val balances: Map<String, Long> = emptyMap())
 
 /** A payment SMS from the phone's inbox. */
 data class FoundSms(val body: String, val receivedAt: Instant)
@@ -80,8 +100,20 @@ sealed interface Target {
     data object Manual : Target
 }
 
+/**
+ * How things were before a step, to take it back with [Ledger.undo]. Only in memory: the text of a skipped SMS is
+ * erased from the phone at once, and stays readable only as long as the message with the Undo button.
+ */
+class Undo internal constructor(internal val sms: List<PendingSms> = emptyList(), internal val entries: Map<String, TransactionRow?> = emptyMap(), internal val rules: Map<String, RuleRow?> = emptyMap()) {
+    /** This step and the one after it. What was there before the first counts. */
+    operator fun plus(next: Undo) = Undo(sms + next.sms, next.entries + entries, next.rules + rules)
+}
+
+/** Several payments saved in one go. */
+data class SavedAll(val count: Int, val undo: Undo)
+
 sealed interface SaveResult {
-    data class Saved(val row: TransactionRow) : SaveResult
+    data class Saved(val row: TransactionRow, val undo: Undo) : SaveResult
     /** Nothing was saved: it looks like a payment you already have, and you have not been asked yet. */
     data class NeedsCheck(val duplicate: Duplicate) : SaveResult
     /** Saved or skipped before, e.g. by a double tap. */
@@ -118,13 +150,17 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         val waiting = dao.waiting().map { Read(it, known) }
         val saved = if (waiting.isEmpty()) emptyMap() else rows.map { it to it.trace() }.groupBy { it.second.amountPaise }
         val others = waiting.groupBy { it.trace.amountPaise }
-        Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known, thisMonth(rows, known))
+        val month = thisMonth(rows, known)
+        val accounts = if (known.allMethods.none { it.balancePaise != null }) null
+            else overview(known.allMethods, known, rows.map { it.toMoney() }, month.month, now().day(), ZoneId.systemDefault())
+        Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known,
+            month, accounts?.have, accounts?.owe)
     }
 
     private suspend fun thisMonth(rows: List<TransactionRow>, known: Known): ThisMonth {
         val month = YearMonth.from(now().day())
         val money = rows.filter { it.occurredOn.startsWith("$month-") }.map { it.toMoney() }
-        return ThisMonth(month, money.filter { isSpending(it, known) }.sumOf { it.amountPaise }, budgetUse(budgets(), money, known, month))
+        return ThisMonth(month, flows(money, known), budgetUse(budgets(), money, known, month))
     }
 
     /** Of this month's budgets that the entry counts towards (its category's and the one for everything), the one with least room. */
@@ -143,7 +179,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         ensureSeed()
         Known(
             methods = dao.methods().map { it.toCore() },
-            categories = dao.categories().map { Category(it.id, it.name, it.kind, it.sortOrder) },
+            categories = dao.categories().map { it.toCore() },
             rules = dao.rules().map { Rule(it.merchantKey, it.categoryId, it.paymentMethodId) },
             entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt) },
         )
@@ -152,7 +188,14 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     suspend fun lists(): Lists = db.withTransaction {
         val known = known()
         Lists(dao.methods(), dao.categories().sortedWith(compareBy<CategoryRow> { it.sortOrder }.thenBy { it.name.lowercase() }), dao.rules().sortedBy { it.merchantKey },
-            known, budgets(), keepSms())
+            known, budgets(), keepSms(), balances(known))
+    }
+
+    private suspend fun balances(known: Known): Map<String, Long> {
+        val methods = known.allMethods
+        if (methods.none { it.balancePaise != null }) return emptyMap()
+        val money = dao.transactions().map { it.toMoney() }
+        return methods.mapNotNull { m -> balanceOf(m, entriesOf(m, methods, money), ZoneId.systemDefault())?.let { m.id!! to it } }.toMap()
     }
 
     /** Null when it was saved or skipped in the meantime. */
@@ -274,8 +317,10 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         return { hash(it) in here }
     }
 
-    suspend fun skip(id: Long) = dao.finish(id)
-    suspend fun skipAll(ids: Collection<Long>) = db.withTransaction { ids.forEach { dao.finish(it) } }
+    suspend fun skip(id: Long): Undo = skipAll(listOf(id))
+    suspend fun skipAll(ids: Collection<Long>): Undo = db.withTransaction {
+        Undo(sms = ids.mapNotNull { dao.waiting(it) }).also { ids.forEach { id -> dao.finish(id) } }
+    }
 
     private fun hash(body: String) = stableId(":sms:${body.collapseSpaces()}")
 
@@ -290,11 +335,12 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         return save(Target.Waiting(id), form, evenIfDuplicate, known)
     }
 
-    /** Saves the ticked payments, oldest first. One that has become a duplicate since the list was shown stays. Returns how many were saved. */
-    suspend fun saveAll(ticked: List<Ticked>): Int = db.withTransaction {
+    /** Saves the ticked payments, oldest first. One that has become a duplicate since the list was shown stays. [SavedAll.count] says how many were saved. */
+    suspend fun saveAll(ticked: List<Ticked>): SavedAll = db.withTransaction {
         // Read once: what one save adds, a card or a rule, is looked up again where it matters
         val known = known()
-        ticked.sortedBy { it.id }.count { saveAsShown(it.id, it.categoryId, it.shownAsDuplicate, known) is SaveResult.Saved }
+        ticked.sortedBy { it.id }.mapNotNull { saveAsShown(it.id, it.categoryId, it.shownAsDuplicate, known) as? SaveResult.Saved }
+            .let { saved -> SavedAll(saved.size, saved.fold(Undo()) { all, one -> all + one.undo }) }
     }
 
     /** [form] must have an amount. [evenIfDuplicate] is the answer to a [SaveResult.NeedsCheck]. */
@@ -335,27 +381,51 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         )
         dao.put(row)
         if (key != null) rememberLocalRows()
-        learn(row, form.suggestedCategoryId)
+        val rules = learn(row, form.suggestedCategoryId)
         waiting?.let { dao.finish(it.id) }
-        return SaveResult.Saved(row)
+        return SaveResult.Saved(row, Undo(listOfNotNull(waiting), mapOf(id to before), rules))
     }
 
-    suspend fun delete(id: String) = db.withTransaction {
-        dao.transaction(id)?.let { dao.put(it.copy(deletedAt = ISO_MILLIS.format(now()), sync = Sync.edited(it.sync))) }
+    /** Another category for a saved entry, as if you had changed it on its card. Null when the entry is gone. */
+    suspend fun changeCategory(id: String, categoryId: String?): Undo? = db.withTransaction {
+        val before = entry(id) ?: return@withTransaction null
+        val row = before.copy(categoryId = categoryId, sync = Sync.edited(before.sync))
+        dao.put(row)
+        Undo(entries = mapOf(id to before), rules = learn(row, before.categoryId))
     }
 
-    /** A merchant's category and method are remembered, so its next SMS is filled in. */
-    private suspend fun learn(tx: TransactionRow, suggestedCategoryId: String?) {
-        val merchant = tx.merchantKey ?: return
-        if (tx.categoryId == null) return
+    suspend fun delete(id: String): Undo = db.withTransaction {
+        val before = entry(id) ?: return@withTransaction Undo()
+        dao.put(before.copy(deletedAt = ISO_MILLIS.format(now()), sync = Sync.edited(before.sync)))
+        Undo(entries = mapOf(id to before))
+    }
+
+    /** Everything as it was before the step: the SMS waits again, the entry and what was learned from it are as they were. */
+    suspend fun undo(step: Undo) = db.withTransaction {
+        val gone = ISO_MILLIS.format(now())
+        for (sms in step.sms) dao.change(sms)
+        // The other devices may have heard of it, so this is another edit and not a step back in the counting
+        for ((id, before) in step.entries) dao.transaction(id)?.let { dao.put((before ?: it.copy(deletedAt = gone)).copy(sync = Sync.edited(it.sync))) }
+        for ((id, before) in step.rules) dao.rule(id)?.let { dao.put((before ?: it.copy(deletedAt = gone)).copy(sync = Sync.edited(it.sync))) }
+    }
+
+    /** A merchant's category and method are remembered, so its next SMS is filled in. Returns the rule as it was, if it changed. */
+    private suspend fun learn(tx: TransactionRow, suggestedCategoryId: String?): Map<String, RuleRow?> {
+        val merchant = tx.merchantKey ?: return emptyMap()
+        if (tx.categoryId == null) return emptyMap()
+        // Cashback from a shop says nothing about the next purchase there
+        val category = dao.category(tx.categoryId)?.toCore()
+        if (category.hasRole(CASHBACK) || category.hasRole(REFUNDS)) return emptyMap()
         val key = ":rule:$merchant"
         val id = stableId(owner() + key)
         val rule = dao.rules().firstOrNull { it.merchantKey == merchant }
         val nothingNew = rule != null && rule.categoryId == tx.categoryId && tx.categoryId == suggestedCategoryId &&
             (tx.paymentMethodId == null || rule.paymentMethodId == tx.paymentMethodId)
-        if (nothingNew) return
-        dao.put(RuleRow(id, merchant, tx.categoryId, tx.paymentMethodId ?: rule?.paymentMethodId, (rule?.hits ?: 0) + 1, sync = Sync.edited(dao.rule(id)?.sync, key)))
+        if (nothingNew) return emptyMap()
+        val before = dao.rule(id)
+        dao.put(RuleRow(id, merchant, tx.categoryId, tx.paymentMethodId ?: rule?.paymentMethodId, (rule?.hits ?: 0) + 1, sync = Sync.edited(before?.sync, key)))
         rememberLocalRows()
+        return mapOf(id to before)
     }
 
     // ---- Categories, payment methods and rules --------------------------------------------
@@ -377,13 +447,15 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
             ?: saveMethod(Method(null, clean, if (clean.contains("cash", ignoreCase = true)) "cash" else "wallet"))
     }
 
-    /** Adds ([Method.id] is null) or changes a payment method. */
+    /** Adds ([Method.id] is null) or changes a payment method. A balance without a [Method.balanceAt] is what it has right now. */
     suspend fun saveMethod(m: Method): String = db.withTransaction {
         ensureSeed()
         val before = m.id?.let { dao.method(it) }
         val row = MethodRow(before?.id ?: UUID.randomUUID().toString(), m.name.collapseSpaces().trim(), m.type, m.bank?.trim()?.ifEmpty { null },
             m.last4?.takeIf { it.length == 4 && it.all(Char::isDigit) },              // the server accepts nothing else
-            m.keywords, m.isDefault, m.archived, sync = Sync.edited(before?.sync))
+            m.keywords, m.isDefault, m.archived, sync = Sync.edited(before?.sync),
+            balancePaise = m.balancePaise, balanceAt = if (m.balancePaise == null) null else ISO_MILLIS.format(m.balanceAt ?: now()),
+            limitPaise = m.limitPaise, billDay = m.billDay, paysFrom = m.paysFrom)
         dao.put(row)
         if (row.isDefault)                                       // only one default
             dao.methods().filter { it.isDefault && it.id != row.id }.forEach { dao.put(it.copy(isDefault = false, sync = Sync.edited(it.sync))) }
@@ -441,14 +513,23 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     /**
      * Starter categories and payment method, only when this phone has none yet. The ids are the same on every device.
      * Everything that adds a row calls this first: a phone that already has one category counts as set up.
+     * Cashback and card bills came later than the other categories, so a phone in use gets them too, unless it has one like it.
+     * One that you deleted is still in the table, so it does not come back.
      */
     private suspend fun ensureSeed() {
-        if (dao.categoryCount() > 0) return
+        val all = dao.everyCategory()
+        val here = all.map { it.toCore() }
+        val missing = STARTER_CATEGORIES.withIndex().filter { (_, starter) ->
+            all.isEmpty() || starter.first in STARTER_ROLES && here.none { it.hasRole(starter.first) } && all.none { it.sync.stableKey == ":cat:${starter.first}" }
+        }
+        if (missing.isEmpty()) return
         val owner = owner()
         fun seed(key: String) = Sync(dirty = true, version = 1, seed = true, stableKey = key)
-        STARTER_CATEGORIES.forEachIndexed { i, (name, kind) ->
-            dao.put(CategoryRow(stableId("$owner:cat:$name"), name, kind, sortOrder = i, sync = seed(":cat:$name")))
+        for ((i, starter) in missing) {
+            val (name, kind) = starter
+            dao.put(CategoryRow(stableId("$owner:cat:$name"), name, kind, icon = name.takeIf { it in STARTER_ROLES }, sortOrder = i, sync = seed(":cat:$name")))
         }
+        if (all.isNotEmpty()) return rememberLocalRows()
         dao.put(MethodRow(stableId(owner + STARTER_CARD), "SBI Credit Card", "credit_card", "SBI", "1046", isDefault = true, sync = seed(STARTER_CARD)))
         rememberLocalRows()
     }
@@ -459,7 +540,6 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     /** A notification or an open card may still name a category or card by the id it had before the first sync. */
     private suspend fun idNow(id: String): String = dao.meta(MOVED + id) ?: id
 
-    private fun MethodRow.toCore() = Method(id, name, type, bank, last4, keywords, isDefault, archived)
 
     companion object {
         internal const val LOCAL = "local"

@@ -15,8 +15,10 @@ data class Filter(
     /** Money moved between your own accounts is not spent. */
     val withoutTransfers: Boolean = false,
     val query: String = "",
+    /** An account with everything that takes money from it. [methodId] is one payment method alone. */
+    val accountId: String? = null,
 ) {
-    val isOn get() = direction != null || categoryId != null || methodId != null || merchantKey != null || tag != null || withoutTransfers
+    val isOn get() = direction != null || categoryId != null || methodId != null || accountId != null || merchantKey != null || tag != null || withoutTransfers
 }
 
 fun Filter.accepts(t: Money, notes: String?, known: Known): Boolean {
@@ -24,6 +26,7 @@ fun Filter.accepts(t: Money, notes: String?, known: Known): Boolean {
     // A category or method that was deleted since counts as none, as it does in the sums
     if (categoryId != null && known.category(t.categoryId)?.id.orEmpty() != categoryId) return false
     if (methodId != null && t.methodId.takeIf { known.methodName(it) != null }.orEmpty() != methodId) return false
+    if (accountId != null && known.anyMethod(t.methodId)?.let { accountOf(it, known.allMethods).id } != accountId) return false
     if (merchantKey != null && (t.merchantKey ?: t.merchant) != merchantKey) return false
     if (tag != null && t.tags.none { it.equals(tag, ignoreCase = true) }) return false
     if (withoutTransfers && isTransfer(t, known)) return false

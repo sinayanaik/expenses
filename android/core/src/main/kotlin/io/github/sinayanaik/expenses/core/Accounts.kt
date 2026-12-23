@@ -47,7 +47,8 @@ fun flows(rows: List<Money>, known: Known): Flows {
 enum class Side { HAVE, OWE }
 
 /** Money you have, money you owe, or null: a debit card or UPI only spends what another account has. */
-fun sideOf(m: Method): Side? = when (m.type) { "credit_card" -> Side.OWE; "bank_account", "wallet", "cash" -> Side.HAVE; else -> null }
+fun sideOf(type: String): Side? = when (type) { "credit_card" -> Side.OWE; "bank_account", "wallet", "cash" -> Side.HAVE; else -> null }
+fun sideOf(m: Method) = sideOf(m.type)
 fun canPayFrom(type: String) = type == "debit_card" || type == "upi"
 fun canBePaidFrom(m: Method) = m.type == "bank_account" || m.type == "credit_card"
 

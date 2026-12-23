@@ -37,11 +37,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.SettingsViewModel
 import io.github.sinayanaik.expenses.core.EVERYTHING
-import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.parsePaise
 import io.github.sinayanaik.expenses.core.plainAmount
 import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.CategoryRow
+import io.github.sinayanaik.expenses.data.toCore
 
 private val KINDS = listOf("expense" to "Expense", "income" to "Income", "transfer" to "Transfer")
 private const val ADD = "new"                                    // in place of an id
@@ -94,7 +95,7 @@ fun MethodsScreen(model: SettingsViewModel, onBack: () -> Unit) {
         BackHandler { editing = null }
         Scaffold { inner ->
             Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
-                MethodForm(row?.let { Method(it.id, it.name, it.type, it.bank, it.last4, it.keywords, it.isDefault, it.archived) },
+                MethodForm(row?.toCore(), lists?.known ?: Known(), lists?.balances?.get(editing),
                     onSave = { model.saveMethod(it); editing = null }, onBack = { editing = null }, onDelete = if (row == null) null else ({ deleting = true }))
             }
         }

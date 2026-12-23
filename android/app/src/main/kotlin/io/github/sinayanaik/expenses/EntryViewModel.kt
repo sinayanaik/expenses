@@ -23,7 +23,8 @@ sealed interface Page {
     data object Card : Page
     data object Categories : Page
     data object Methods : Page
-    data class EditMethod(val method: Method?) : Page
+    /** [balance]: what the account has now, if you ever entered it. */
+    data class EditMethod(val method: Method?, val balance: Long?) : Page
 }
 
 /** The card's state. Outlives turning the phone. */
@@ -111,6 +112,7 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
     }
 
     fun pickMethod(id: String?) { change { withMethod(id) }; page = Page.Card }
+    fun editMethod(m: Method?) = once { page = Page.EditMethod(m, m?.id?.let { ledger.lists().balances[it] }) }
     fun addMethod(name: String) = once { val id = ledger.methodNamed(name); known = ledger.known(); pickMethod(id) }
     fun saveMethod(m: Method) = once { val id = ledger.saveMethod(m); known = ledger.known(); pickMethod(known.method(id)?.id) }
 

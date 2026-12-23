@@ -40,12 +40,19 @@ import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.collapseSpaces
 import io.github.sinayanaik.expenses.core.rankCategories
+import io.github.sinayanaik.expenses.core.Side
+import io.github.sinayanaik.expenses.core.canBePaidFrom
+import io.github.sinayanaik.expenses.core.canPayFrom
+import io.github.sinayanaik.expenses.core.parseBalance
+import io.github.sinayanaik.expenses.core.parsePaise
+import io.github.sinayanaik.expenses.core.plainAmount
+import io.github.sinayanaik.expenses.core.sideOf
 
 val METHOD_TYPES = listOf("credit_card" to "Credit card", "debit_card" to "Debit card", "bank_account" to "Bank account",
     "upi" to "UPI", "wallet" to "Wallet", "cash" to "Cash")
 
 @Composable
-fun ColumnScope.CategoryPage(known: Known, current: String?, onPick: (String?) -> Unit, onAdd: (String) -> Unit, onBack: () -> Unit) {
+fun ColumnScope.CategoryPage(known: Known, current: String?, onPick: (String?) -> Unit, onAdd: (String) -> Unit, onBack: () -> Unit, about: String? = null) {
     var query by rememberSaveable { mutableStateOf("") }
     val use = known.history.categoryUse
     val (groups, exact) = rankCategories(known.categories, use, query)
@@ -57,7 +64,7 @@ fun ColumnScope.CategoryPage(known: Known, current: String?, onPick: (String?) -
             matches.size == 1 -> onPick(matches.single().id)
             else -> onAdd(query)
         }
-    }) {
+    }, about) {
         if (query.isBlank() && current != null) item { Option("No category") { onPick(null) } }
         for (group in groups) {
             if (group.label.isNotEmpty()) item { GroupLabel(group.label) }
@@ -94,8 +101,9 @@ fun ColumnScope.MethodPage(known: Known, current: String?, onPick: (String?) -> 
 }
 
 @Composable
-private fun ColumnScope.SearchPage(title: String, query: String, onQuery: (String) -> Unit, onBack: () -> Unit, onGo: () -> Unit, list: LazyListScope.() -> Unit) {
+private fun ColumnScope.SearchPage(title: String, query: String, onQuery: (String) -> Unit, onBack: () -> Unit, onGo: () -> Unit, about: String? = null, list: LazyListScope.() -> Unit) {
     PageTitle(title, onBack)
+    if (about != null) Text(about, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp), style = MaterialTheme.typography.bodyLarge)
     OutlinedTextField(query, onQuery, Modifier.fillMaxWidth().padding(horizontal = 20.dp), placeholder = { Text("Search or add") }, singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { onGo() }))
     LazyColumn(Modifier.weight(1f).fillMaxHeight().padding(top = 8.dp), content = list)
@@ -117,16 +125,38 @@ private fun Option(text: String, modifier: Modifier = Modifier, selected: Boolea
 @Composable
 private fun AddOption(query: String, onAdd: (String) -> Unit) = Option("+ Add “${query.collapseSpaces()}”", accent = true) { onAdd(query) }
 
-/** Adds ([method] is null) or changes a payment method. */
+private fun typed(paise: Long?) = paise?.let(::plainAmount)?.removeSuffix(".00").orEmpty()
+
+/** Adds ([method] is null) or changes a payment method. [balance] is what it has now, or for a credit card what you owe. */
 @Composable
-fun ColumnScope.MethodForm(method: Method?, onSave: (Method) -> Unit, onBack: () -> Unit, onDelete: (() -> Unit)? = null) {
+fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave: (Method) -> Unit, onBack: () -> Unit, onDelete: (() -> Unit)? = null, newType: String = "credit_card") {
     var name by rememberSaveable { mutableStateOf(method?.name.orEmpty()) }
-    var type by rememberSaveable { mutableStateOf(method?.type ?: "credit_card") }
+    var type by rememberSaveable { mutableStateOf(method?.type ?: newType) }
     var bank by rememberSaveable { mutableStateOf(method?.bank.orEmpty()) }
     var last4 by rememberSaveable { mutableStateOf(method?.last4.orEmpty()) }
     var keywords by rememberSaveable { mutableStateOf(method?.keywords.orEmpty().joinToString(", ")) }
     var isDefault by rememberSaveable { mutableStateOf(method?.isDefault ?: false) }
     var archived by rememberSaveable { mutableStateOf(method?.archived ?: false) }
+    val balanceWas = rememberSaveable { typed(balance) }
+    var has by rememberSaveable { mutableStateOf(balanceWas) }
+    var limit by rememberSaveable { mutableStateOf(typed(method?.limitPaise)) }
+    var billDay by rememberSaveable { mutableStateOf(method?.billDay?.toString().orEmpty()) }
+    var paysFrom by rememberSaveable { mutableStateOf(method?.paysFrom) }
+    val side = sideOf(type)
+    val wrongBalance = side != null && has.isNotBlank() && parseBalance(has) == null
+    val wrongLimit = side == Side.OWE && limit.isNotBlank() && parsePaise(limit) == null
+    val wrongDay = side == Side.OWE && billDay.isNotEmpty() && billDay.toInt() !in 1..31
+
+    fun entered(): Method {
+        // Untouched, it goes on from what you entered before. Changed, it is what the account has from now on.
+        val kept = has == balanceWas && side == method?.let(::sideOf)
+        return Method(method?.id, name, type, bank, last4, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, isDefault, archived,
+            balancePaise = if (side == null || has.isBlank()) null else if (kept) method?.balancePaise else parseBalance(has),
+            balanceAt = if (kept) method?.balanceAt else null,
+            limitPaise = if (side == Side.OWE) parsePaise(limit) else null,
+            billDay = if (side == Side.OWE) billDay.toIntOrNull() else null,
+            paysFrom = if (canPayFrom(type)) paysFrom else null)
+    }
 
     PageTitle(if (method == null) "New payment method" else "Edit payment method", onBack)
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -140,6 +170,24 @@ fun ColumnScope.MethodForm(method: Method?, onSave: (Method) -> Unit, onBack: ()
         TextInput(bank, "Bank", "SBI, HDFC, ICICI, Axis…") { bank = it }
         OutlinedTextField(last4, { text -> last4 = text.filter { it in '0'..'9' }.take(4) }, Modifier.fillMaxWidth(), label = { Text("Last 4 digits") }, singleLine = true,
             isError = last4.length in 1..3, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        @Composable
+        fun Rupees(value: String, label: String, wrong: Boolean, note: String?, onChange: (String) -> Unit) =
+            OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, prefix = { Text("₹") }, singleLine = true, isError = wrong,
+                supportingText = note?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
+        if (side != null) Rupees(has, if (side == Side.OWE) "What you owe on it now" else "What is in it now", wrongBalance, "Enter it once. The app then keeps count with every entry, and you can correct it here at any time.") { has = it }
+        if (side == Side.OWE) {
+            Rupees(limit, "Credit limit", wrongLimit, null) { limit = it }
+            OutlinedTextField(billDay, { text -> billDay = text.filter { it in '0'..'9' }.take(2) }, Modifier.fillMaxWidth(), label = { Text("Day the bill is made") }, placeholder = { Text("1 to 31") }, singleLine = true,
+                isError = wrongDay, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
+        val accounts = known.allMethods.filter { it.id != method?.id && !it.archived && canBePaidFrom(it) }
+        if (canPayFrom(type) && accounts.isNotEmpty()) {
+            Text("Takes money from", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (a in accounts) FilterChip(paysFrom == a.id, { paysFrom = if (paysFrom == a.id) null else a.id }, { Text(a.name) })
+            }
+            Note("What you pay with it then comes off that account.")
+        }
         TextInput(keywords, "Other words in its SMS, with commas", "sbicard") { keywords = it }
         Toggle("Use for manual entries", isDefault) { isDefault = it }
         Toggle("Archived (hidden from this list)", archived) { archived = it }
@@ -147,7 +195,6 @@ fun ColumnScope.MethodForm(method: Method?, onSave: (Method) -> Unit, onBack: ()
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onDelete != null) TextButton(onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.weight(1f))
-        Button({ onSave(Method(method?.id, name, type, bank, last4, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, isDefault, archived)) },
-            enabled = name.isNotBlank() && last4.length !in 1..3) { Text("Save") }
+        Button({ onSave(entered()) }, enabled = name.isNotBlank() && last4.length !in 1..3 && !wrongBalance && !wrongLimit && !wrongDay) { Text("Save") }
     }
 }

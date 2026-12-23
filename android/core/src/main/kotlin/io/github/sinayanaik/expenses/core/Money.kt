@@ -18,10 +18,14 @@ fun parsePaise(text: String): Long? {
 }
 
 /** 100250 -> "1002.50" */
-fun plainAmount(paise: Long): String = "${paise / 100}.${(paise % 100).toString().padStart(2, '0')}"
+fun plainAmount(paise: Long): String = if (paise < 0) "-${plainAmount(-paise)}" else "${paise / 100}.${(paise % 100).toString().padStart(2, '0')}"
+
+/** A balance can be below zero: "-500". Null when it is not an amount. */
+fun parseBalance(text: String): Long? = text.trim().let { t -> if (t.startsWith('-') || t.startsWith('−')) parsePaise(t.drop(1))?.let { -it } else parsePaise(t) }
 
 /** 12345650 -> "₹1,23,456.50" */
 fun rupees(paise: Long): String {
+    if (paise < 0) return "−" + rupees(-paise)
     val whole = (paise / 100).toString()
     val last3 = whole.takeLast(3)
     val rest = whole.dropLast(3).reversed().chunked(2).joinToString(",").reversed()

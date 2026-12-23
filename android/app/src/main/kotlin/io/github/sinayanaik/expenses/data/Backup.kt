@@ -10,6 +10,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.time.Instant
+import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
 /** [here]: entries that were here already, as they are in the file or saved from the same SMS. [unreadable]: rows that make no sense. */
@@ -21,8 +22,10 @@ class NotABackup : Exception("This file is not a backup from this app")
 class Backup(private val db: Db, private val now: () -> Instant = Instant::now) {
     private val dao = db.dao()
 
-    suspend fun csv(): String = Ledger(db, now).entries().run {
-        toCsv(rows.zip(money) { row, money -> CsvEntry(money, row.notes, row.source, row.refNo) }, known)
+    /** For a spreadsheet: the entries [from] one day [to] another, or all of them, with or without the SMS they came from. */
+    suspend fun csv(from: LocalDate? = null, to: LocalDate? = null, messages: Boolean = true): String = Ledger(db, now).entries().run {
+        // In the order you added them: the list has the newest first
+        toCsv(rows.zip(money) { row, money -> CsvEntry(money, row.notes, row.source, row.refNo, row.rawSms) }.reversed(), known, from, to, messages)
     }
 
     suspend fun export(): String = db.withTransaction {
@@ -50,9 +53,9 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
         fun to(id: String) = ids[id] ?: id
         var unreadable = 0
 
-        fun <T : Row> read(table: Table<T>): List<T> = tables.optJSONArray(table.name)?.let { rows ->
+        fun <T : Row> read(table: Table<T>): List<Pair<JSONObject, T>> = tables.optJSONArray(table.name)?.let { rows ->
             (0 until rows.length()).mapNotNull { i ->
-                try { table.fromJson(rows.getJSONObject(i), Sync()) }
+                try { rows.getJSONObject(i).let { it to table.fromJson(it, Sync()) } }
                 catch (_: JSONException) { unreadable++; null }
                 catch (_: IllegalArgumentException) { unreadable++; null }
                 catch (_: DateTimeParseException) { unreadable++; null }
@@ -62,11 +65,11 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
         /** [key]: what the id is made from, if it is one that is the same on every device. Made on a signed-out device, it becomes this account's. */
         suspend fun <T : Row> add(table: Table<T>, key: (T) -> String?, same: suspend (T) -> T?): IntArray {
             var new = 0; var changed = 0; var here = 0
-            for (raw in read(table)) {
+            for ((json, raw) in read(table)) {
                 val stable = key(raw)?.takeIf { raw.id == stableId(Ledger.LOCAL + it) || raw.id == stableId(owner + it) }
                 if (stable != null) ids[raw.id] = stableId(owner + stable)
-                val row = table.moved(raw, ::to)
-                val before = table.find(dao, row.id)
+                val before = table.find(dao, to(raw.id))
+                val row = table.moved(table.read(json, Sync(), before), ::to)
                 when {
                     before != null && (row.deletedAt != null && before.deletedAt == null || table.withSync(row, before.sync) == before) -> here++
                     before != null -> { table.put(dao, table.withSync(row, Sync.edited(before.sync, stable))); changed++ }

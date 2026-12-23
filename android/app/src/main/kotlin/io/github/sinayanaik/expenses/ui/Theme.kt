@@ -16,6 +16,7 @@ private val Light = lightColorScheme(
     outline = Color(0xFF8C96A3), outlineVariant = Color(0xFFD8DEE4), error = Color(0xFFCF222E),
     secondaryContainer = Color(0xFFDDEBFF), onSecondaryContainer = Color(0xFF0A3E91),
     tertiaryContainer = Color(0xFFFFF3CD), onTertiaryContainer = Color(0xFF5C4300),
+    inverseSurface = Color(0xFF1C2128), inverseOnSurface = Color(0xFFF6F7F9), inversePrimary = Color(0xFF8AB8FF),
 )
 private val Dark = darkColorScheme(
     primary = Color(0xFF4493F8), onPrimary = Color(0xFF0D1117),
@@ -25,6 +26,7 @@ private val Dark = darkColorScheme(
     outline = Color(0xFF6E7681), outlineVariant = Color(0xFF30363D), error = Color(0xFFF85149),
     secondaryContainer = Color(0xFF17345C), onSecondaryContainer = Color(0xFFCFE2FF),
     tertiaryContainer = Color(0xFF3B2E0B), onTertiaryContainer = Color(0xFFF2CC60),
+    inverseSurface = Color(0xFFE6EDF3), inverseOnSurface = Color(0xFF0D1117), inversePrimary = Color(0xFF1F6FEB),
 )
 
 /** Money that came in. */

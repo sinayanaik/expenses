@@ -79,12 +79,14 @@ fun StatsScreen(entries: Entries?, period: Period, onPeriod: (Period) -> Unit, o
         val regular = remember(entries, today) { regularPayments(entries.money, entries.known, today) }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item(key = "sums") { Sums(s) }
+            if (s.flows.refund + s.flows.cashback > 0) item(key = "received") { Received(s) }
             item(key = "months") { Months(s, onPeriod) }
             if (period is Period.Month) item(key = "budgets") { Budgets(budgets, onBudgets) }
             item(key = "category") { Shares("Spend by category", s.byCategory, s.spent, { Filter(categoryId = it.key ?: NONE) }, onSee) }
             item(key = "method") { Shares("Spend by payment method", s.byMethod, s.spent, { Filter(methodId = it.key ?: NONE) }, onSee) }
             item(key = "merchant") { Shares("Top merchants", s.byMerchant, s.spent, { it.key?.let { key -> Filter(merchantKey = key) } }, onSee) }
             if (s.byTag.isNotEmpty()) item(key = "tag") { Shares("Spend by tag", s.byTag, s.spent, { Filter(tag = it.key) }, onSee) }
+            if (s.cashbackByMethod.isNotEmpty()) item(key = "cashback") { Shares("Cashback by card", s.cashbackByMethod, s.flows.cashback, { null }, onSee) }
             if (regular.isNotEmpty()) item(key = "regular") { RegularPayments(regular) }
         }
     }
@@ -107,7 +109,7 @@ private fun Sums(s: Stats) = Row(Modifier.height(IntrinsicSize.Min), horizontalA
 }
 
 @Composable
-private fun Tile(label: String, value: String, modifier: Modifier, notes: @Composable () -> Unit) = Card(modifier.fillMaxHeight()) {
+internal fun Tile(label: String, value: String, modifier: Modifier, notes: @Composable () -> Unit = {}) = Card(modifier.fillMaxHeight()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Lakhs do not fit half a small phone: smaller, rather than a number broken over two lines
@@ -115,6 +117,15 @@ private fun Tile(label: String, value: String, modifier: Modifier, notes: @Compo
             autoSize = TextAutoSize.StepBased(minFontSize = 12.sp, maxFontSize = MaterialTheme.typography.titleLarge.fontSize))
         notes()
     }
+}
+
+/** What came in, told apart, and what your spending really cost you. */
+@Composable
+private fun Received(s: Stats) = Section("What you received") {
+    for ((label, paise) in listOf("Income" to s.flows.income, "Refunds" to s.flows.refund, "Cashback" to s.flows.cashback))
+        if (paise > 0) Fact(label, "+${rupees(paise)}", color = creditColor())
+    HorizontalDivider()
+    Fact("Spent after refunds and cashback", rupees(s.flows.net), strong = true)
 }
 
 /** One column a month. The month on screen stands out, and a tap goes to another. */

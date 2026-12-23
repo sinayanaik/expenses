@@ -120,9 +120,33 @@ class BackupTest {
     }
 
     @Test fun writesASpreadsheet() = test {
-        val lines = full().backup.csv().removePrefix("\uFEFF")
-        assertEquals("date,direction,amount,merchant,category,payment_method,notes,tags,source,ref_no", lines.lineSequence().first().trim())
-        assertTrue(lines, "\"a \"\"check-up\"\",\nyearly\"" in lines && "ZEPTO" in lines)
+        val phone = full()
+        val lines = phone.backup.csv().removePrefix("\uFEFF").split("\r\n")
+        assertEquals("Date,Type,Money out,Money in,Merchant,Category,Account,Account type,Tags,Notes,Reference,Added from,Original message", lines[0])
+        assertEquals("""2026-10-25,Spent,500.50,,Vet,Pets,Axis Debit,Debit card,cat,"a ""check-up"", yearly",,By hand,""", lines[1])
+        assertEquals("""2026-10-26,Spent,1002.00,,ZEPTO,Groceries,SBI Credit Card,Credit card,,,,SMS,"$ZEPTO"""", lines[2])
+        assertEquals(listOf("2026-10-26,Spent,1002.00,,ZEPTO,Groceries,SBI Credit Card,Credit card,,,,SMS"),
+            phone.backup.csv(from = LocalDate.of(2026, 10, 26), messages = false).trim().split("\r\n").drop(1))
+        assertEquals("only the head", 1, phone.backup.csv(to = LocalDate.of(2026, 9, 30)).trim().split("\r\n").size)
+    }
+
+    @Test fun accountDetailsGoAlongAndAnOlderBackupDoesNotEraseThem() = test {
+        val old = full()
+        val before = old.backup.export()
+        val savings = old.ledger.saveMethod(Method(null, "Savings", "bank_account", balancePaise = -12_50, billDay = null))
+        val axis = old.ledger.known().methods.first { it.name == "Axis Debit" }
+        old.ledger.saveMethod(axis.copy(paysFrom = savings, limitPaise = 99_99, billDay = 31))
+        val new = Phone()
+        new.backup.import(old.backup.export())
+        suspend fun details(phone: Phone) = phone.ledger.known().let { k -> k.methods.map { listOf(it.name, it.balancePaise, it.balanceAt, it.limitPaise, it.billDay, k.methodName(it.paysFrom)) }.toSet() }
+        assertEquals(details(old), details(new))
+
+        val columns = listOf("balance", "balance_at", "credit_limit", "bill_day", "pays_from")
+        val without = JSONObject(before).apply {                 // as the version before this one wrote it
+            getJSONObject("tables").getJSONArray("payment_methods").let { rows -> for (i in 0 until rows.length()) columns.forEach { rows.getJSONObject(i).remove(it) } }
+        }
+        old.backup.import(without.toString())
+        assertEquals(details(new), details(old))
     }
 
     @Test fun refusesOtherFiles() = test {

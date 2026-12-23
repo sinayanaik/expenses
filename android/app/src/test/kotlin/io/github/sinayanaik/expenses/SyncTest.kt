@@ -302,6 +302,60 @@ class SyncTest {
         assertEquals(listOf(2, 1), listOf("transactions", "payment_methods").map { server.live(it).size })
     }
 
+    private suspend fun Phone.details() = ledger.known().let { k -> k.methods.map { listOf(it.name, it.balancePaise, it.balanceAt, it.limitPaise, it.billDay, k.methodName(it.paysFrom)) }.toSet() }
+    /** A savings account, a debit card that spends its money, and the starter card with a limit. */
+    private suspend fun Phone.enterAccounts() {
+        val savings = ledger.saveMethod(Method(null, "Savings", "bank_account", balancePaise = 20_000_50))
+        ledger.saveMethod(Method(null, "A debit card", "debit_card", paysFrom = savings))
+        ledger.saveMethod(ledger.known().methods.first { it.last4 == "1046" }.copy(balancePaise = 5_000_00, limitPaise = 50_000_00, billDay = 5))
+    }
+
+    @Test fun accountsGoAlong() = test {
+        val a = Phone("a"); val b = Phone("b")
+        a.enterAccounts()
+        a.signIn(); b.signIn()
+        assertEquals(a.details(), b.details())
+        assertEquals(listOf(5000.0, 50000.0, 5), server.live("payment_methods").first { it.getString("last4") == "1046" }.let { listOf(it.getDouble("balance"), it.getDouble("credit_limit"), it.getInt("bill_day")) })
+        b.ledger.saveMethod(b.ledger.known().methods.first { it.name == "Savings" }.copy(balancePaise = null))
+        b.sync(); a.sync()
+        assertNull("removed there, removed here", a.ledger.known().methods.first { it.name == "Savings" }.balancePaise)
+    }
+
+    @Test fun aProjectWithoutTheAccountColumnsSyncsTheRest() = test {
+        server.knowsAccounts = false
+        val a = Phone("a"); val b = Phone("b")
+        a.enterAccounts()
+        a.sms(ZEPTO)
+        val status = a.signIn() as SyncStatus.Failed
+        assertTrue(status.why, "supabase/accounts.sql" in status.why)
+        assertEquals("the entry is there", listOf("ZEPTO"), server.live("transactions").map { it.getString("merchant") })
+        assertEquals("so are the accounts", 3, server.live("payment_methods").size)
+        val entered = a.details()
+        assertEquals("what cannot be sent yet waits", 3, a.replica.toSend.first())
+
+        assertEquals("nothing to tell, so nothing to say", SyncStatus.Done, b.signIn())
+        b.ledger.saveMethod(b.ledger.known().methods.first { it.name == "Savings" }.copy(name = "My savings"))
+        b.sync()
+        a.syncer.sync()
+        assertEquals("nothing entered here is lost", entered, a.details())
+
+        server.knowsAccounts = true                              // the SQL was run
+        a.sync(); b.sync()
+        assertEquals(entered, b.details())
+        assertEquals(0, a.replica.toSend.first())
+    }
+
+    @Test fun aBalanceEnteredBeforeSigningInStays() = test {
+        val web = Phone("web")
+        web.signIn()
+        val phone = Phone("a")
+        phone.enterAccounts()
+        phone.signIn()
+        assertEquals("the card is in the account already, without a balance", 5_000_00L, phone.ledger.known().methods.first { it.last4 == "1046" }.balancePaise)
+        web.sync()
+        assertEquals(phone.details(), web.details())
+    }
+
     @Test fun aNewCardAndCategoryGoAlong() = test {
         val phone = Phone("a")
         phone.signIn()

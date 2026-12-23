@@ -17,22 +17,37 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.sms.LastSms
 import io.github.sinayanaik.expenses.sms.handleSms
+import io.github.sinayanaik.expenses.ui.AccountsScreen
 import io.github.sinayanaik.expenses.ui.BudgetsScreen
 import io.github.sinayanaik.expenses.ui.CategoriesScreen
+import io.github.sinayanaik.expenses.ui.CategoryPage
 import io.github.sinayanaik.expenses.ui.CheckScreen
 import io.github.sinayanaik.expenses.ui.EntriesScreen
 import io.github.sinayanaik.expenses.ui.ExpensesTheme
@@ -81,10 +96,9 @@ class MainActivity : ComponentActivity(), HomeActions {
     private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { it?.let(settings::import) }
 
     private fun file(action: FileAction) = try {
-        val name = "expenses-${LocalDate.now()}"
         when (action) {
-            FileAction.Csv -> saveCsv.launch("$name.csv")
-            FileAction.Backup -> saveBackup.launch("$name.json")
+            FileAction.Csv -> saveCsv.launch(settings.csv.fileName)
+            FileAction.Backup -> saveBackup.launch("expenses-${LocalDate.now()}.json")
             // Not only application/json: some file managers call a downloaded backup plain text, or nothing at all
             FileAction.Import -> openBackup.launch(arrayOf("application/json", "text/*", "application/octet-stream"))
         }
@@ -97,19 +111,31 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         smsRefused = savedInstanceState?.getBoolean(REFUSED) ?: false
+        // Android can end the app while it asks you where to save the file
+        savedInstanceState?.getIntArray(CSV)?.let { (period, messages) -> settings.csv = CsvChoice(CsvPeriod.entries[period], messages == 1) }
         enableEdgeToEdge()
         setContent {
             val home by model.home.collectAsState()
             val back = model::back
-            BackHandler(model.screen != Screen.Home, back)
+            BackHandler(model.screen != Screen.Home || model.choosing != null, back)
             val tabs = @Composable { Tabs(model.screen, ::goToTab) }
+            val snackbar = remember { SnackbarHostState() }
+            val messages = @Composable { SnackbarHost(snackbar) }
+            val screens = rememberSaveableStateHolder()          // so that a list is where it was after you chose a category
             ExpensesTheme {
-                when (model.screen) {
-                    Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this, tabs)
+                val choosing = model.choosing
+                if (choosing != null) Scaffold { inner ->
+                    Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
+                        CategoryPage(choosing.known, choosing.current, onPick = model::chosen, onAdd = model::chosenNew, onBack = back, about = choosing.about)
+                    }
+                } else screens.SaveableStateProvider("screen") { when (model.screen) {
+                    Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this, messages, tabs)
                     Screen.Scan -> ScanScreen(model.scan, access.sms, home?.waiting.orEmpty().size, model::startScan, onCheck = { model.show(Screen.Check) },
                         onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onBack = back)
-                    Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back)
-                    Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete, tabs)
+                    Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back, messages)
+                    Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
+                        onCategory = { row, known -> model.chooseCategory(row, known) }, messages, tabs)
+                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::seeAccount, messages, tabs)
                     Screen.Stats -> StatsScreen(model.entries.collectAsState().value, model.period, { model.period = it }, onSee = model::see, onBudgets = model::budgets, tabs)
                     Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, tabs)
                     Screen.Sync -> SyncScreen(settings, back)
@@ -118,8 +144,14 @@ class MainActivity : ComponentActivity(), HomeActions {
                     Screen.Rules -> RulesScreen(settings, back)
                     Screen.Budgets -> BudgetsScreen(settings, back)
                     Screen.Tester -> TesterScreen(settings, back)
-                }
+                } }
             }
+            LaunchedEffect(model.step) {
+                val step = model.step ?: return@LaunchedEffect
+                if (snackbar.showSnackbar(step.text, "Undo", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) model.undo(step)
+                model.step = null
+            }
+            LaunchedEffect(model.opening) { model.opening?.let { model.opening = null; edit(it) } }
             LaunchedEffect(model.message) { model.message?.let { toast(it); model.message = null } }
             LaunchedEffect(settings.message) { settings.message?.let { toast(it); settings.message = null } }
         }
@@ -128,6 +160,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(REFUSED, smsRefused)
+        outState.putIntArray(CSV, settings.csv.let { intArrayOf(it.period.ordinal, if (it.messages) 1 else 0) })
     }
 
     /** What the other devices changed shows up when you open the app. */
@@ -171,6 +204,9 @@ class MainActivity : ComponentActivity(), HomeActions {
     private fun openNotificationSettings() =
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 
+    override suspend fun save(review: Review) = model.saveNow(review)
+    override suspend fun skip(review: Review) = model.skipNow(review)
+
     override fun paste() {
         val clip = getSystemService(ClipboardManager::class.java).primaryClip
         val text = if (clip == null || clip.itemCount == 0) "" else clip.getItemAt(0).coerceToText(this).toString()
@@ -183,6 +219,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     /** The bar at the bottom starts afresh: this month, no filters. */
     private fun goToTab(screen: Screen) {
         if (screen == Screen.Entries) model.look = Look()
+        if (screen == Screen.Accounts) model.openAccount(null)
         model.show(screen)
     }
 
@@ -193,6 +230,7 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     private companion object {
         const val REFUSED = "sms_refused"
+        const val CSV = "csv"
         const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"      // Android 13+
     }
 }

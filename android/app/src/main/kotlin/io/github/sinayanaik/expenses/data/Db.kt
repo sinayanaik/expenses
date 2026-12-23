@@ -1,6 +1,7 @@
 package io.github.sinayanaik.expenses.data
 
 import android.content.Context
+import androidx.room.AutoMigration
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
@@ -56,7 +57,17 @@ data class MethodRow(
     val archived: Boolean = false,
     @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
     @Embedded override val sync: Sync = Sync(),
-) : Row
+    /** What the account had, or what you owed on a credit card, at [balanceAt]. What it is now follows from the entries: balanceOf(). */
+    @ColumnInfo(name = "balance_paise") val balancePaise: Long? = null,
+    @ColumnInfo(name = "balance_at") val balanceAt: String? = null,
+    @ColumnInfo(name = "limit_paise") val limitPaise: Long? = null,
+    @ColumnInfo(name = "bill_day") val billDay: Int? = null,
+    /** The account that a debit card or UPI takes its money from. */
+    @ColumnInfo(name = "pays_from") val paysFrom: String? = null,
+) : Row {
+    val hasDetails get() = balancePaise != null || limitPaise != null || billDay != null || paysFrom != null
+    fun withDetailsOf(o: MethodRow) = copy(balancePaise = o.balancePaise, balanceAt = o.balanceAt, limitPaise = o.limitPaise, billDay = o.billDay, paysFrom = o.paysFrom)
+}
 
 @Entity(tableName = "categories", indices = [Index("dirty")])
 data class CategoryRow(
@@ -145,7 +156,6 @@ interface LedgerDao {
     /** The saved entries that came from this SMS or one just like it ("Save anyway" adds #… to the fingerprint). */
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL AND (fingerprint = :fingerprint OR substr(fingerprint, 1, length(:fingerprint) + 1) = :fingerprint || '#')")
     suspend fun savedFrom(fingerprint: String): List<TransactionRow>
-    @Query("SELECT COUNT(*) FROM categories") suspend fun categoryCount(): Int                // deleted ones too
     @Query("SELECT COUNT(*) FROM transactions WHERE category_id = :id AND deleted_at IS NULL") suspend fun entriesInCategory(id: String): Int
 
     // Deleted ones too
@@ -154,7 +164,8 @@ interface LedgerDao {
     @Query("SELECT * FROM merchant_rules") suspend fun everyRule(): List<RuleRow>
     @Query("SELECT * FROM transactions") suspend fun everyTransaction(): List<TransactionRow>
 
-    @Query("SELECT * FROM payment_methods WHERE dirty") suspend fun methodsToSend(): List<MethodRow>
+    /** Accounts before the cards that take money from them: the server wants to know the account first. */
+    @Query("SELECT * FROM payment_methods WHERE dirty ORDER BY pays_from IS NOT NULL") suspend fun methodsToSend(): List<MethodRow>
     @Query("SELECT * FROM categories WHERE dirty") suspend fun categoriesToSend(): List<CategoryRow>
     @Query("SELECT * FROM merchant_rules WHERE dirty") suspend fun rulesToSend(): List<RuleRow>
     @Query("SELECT * FROM transactions WHERE dirty") suspend fun transactionsToSend(): List<TransactionRow>
@@ -188,7 +199,9 @@ interface LedgerDao {
     @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL WHERE id = :id") suspend fun finish(id: Long)
 }
 
-@Database(version = 1, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, MetaRow::class, PendingSms::class])
+// 2: balance, limit, bill day and "takes money from" of a payment method
+@Database(version = 2, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, MetaRow::class, PendingSms::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2)])
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): LedgerDao
