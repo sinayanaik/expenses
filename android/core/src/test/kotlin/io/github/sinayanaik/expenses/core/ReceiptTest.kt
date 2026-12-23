@@ -27,8 +27,8 @@ class ReceiptTest {
         listOfNotNull(line(67, 788, "PhonePe Transaction ID"), line(67, 846, id), line(67, 938, account), line(226, 1013, from),
             amounts.getOrNull(1)?.let { amount(1013, it) }, utr?.let { line(226, 1108, it) }, line(541, 1294, "Powered by"), line(500, 1350, "UPI"), line(650, 1354, "AXIS BANK")) + more
 
-    private fun paid(lines: List<TextLine>) = assertIs<ReceiptVerdict.Paid>(readReceipt(lines)).receipt
-    private fun no(lines: List<TextLine>) = assertIs<ReceiptVerdict.No>(readReceipt(lines)).reason
+    private fun paid(lines: List<TextLine>) = assertIs<ReceiptVerdict.Paid>(readReceipt(ImageText(1272, lines))).receipt
+    private fun no(lines: List<TextLine>) = assertIs<ReceiptVerdict.No>(readReceipt(ImageText(1272, lines))).reason
     private fun draft(r: Receipt, vararg methods: Method) =
         draftFromSms(r.asMessage(methods.toList(), today), today, Known(methods.toList(), starterCategories()), r.beside())
 
@@ -149,6 +149,10 @@ class ReceiptTest {
         val different = amounts(measured(332, 366, "1@1100-1155:0.80 3@1164-1185:0.94 0@1192-1200:0.68"), measured(1024, 1058, "1@1104-1164:0.64 8@1171-1189:0.97 0@1194-1202:0.80"))
         assertEquals(130_00L to "The amount could also be ₹180.00.", different)
         assertEquals(null to "The amount could not be read.", amounts())
+        // Both amounts were missed, and the account number was broken in two
+        assertEquals(null to "The amount could not be read.", amounts(measured(1022, 1058, "X@582-604:0.72 X@608-636:0.77 4@638-663:0.90 6@667-690:0.76")))
+        assertEquals(null to "The amount could not be read.", amounts(measured(1022, 1058, "4@638-663:0.90 6@667-690:0.76")))
+        assertEquals(null to "The amount could not be read.", amounts(measured(1022, 1058, "X@1082-1104:0.72 X@1108-1136:0.77 4@1138-1163:0.90 6@1167-1190:0.76")))
         assertEquals(5_00L to "Check the amount.", amounts(measured(1024, 1056, "5@1180-1202:0.61")))
     }
 }

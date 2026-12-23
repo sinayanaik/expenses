@@ -27,10 +27,10 @@ class ReceiptTest {
         val file = File(context.cacheDir, "receipt")
         val wrong = images.list("receipts")!!.sorted().mapNotNull { name ->
             images.open("receipts/$name").use { from -> file.outputStream().use { from.copyTo(it) } }
-            val lines = reader.read(Uri.fromFile(file))
+            val text = reader.read(Uri.fromFile(file))
             val paise = name.substringBeforeLast('.').substringAfter('-').toBigDecimal().movePointRight(2).toLong()
             val right = ReceiptVerdict.Paid(Receipt(paise, "debit", "Test Kirana Store", LocalDate.of(2026, 11, 14), "612345678901", "46", "Green tea", null))
-            readReceipt(lines).takeIf { it != right }?.let { "$name gave $it\n  from ${lines.joinToString(" | ") { l -> l.text }}" }
+            readReceipt(text).takeIf { it != right }?.let { "$name gave $it\n  from ${text.lines.joinToString(" | ") { l -> l.text }}" }
         }
         file.delete()
         assertEquals("", wrong.joinToString("\n"))

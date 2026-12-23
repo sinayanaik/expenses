@@ -9,6 +9,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import io.github.sinayanaik.expenses.core.ImageText
 import io.github.sinayanaik.expenses.core.Sign
 import io.github.sinayanaik.expenses.core.TextLine
 import kotlinx.coroutines.Dispatchers
@@ -21,16 +22,16 @@ import kotlin.coroutines.resumeWithException
 /** Image -> the text in it. The real one only works on a phone, so the desktop tests put another one in [App.reader]. */
 fun interface ImageReader {
     /** @throws Exception when the image cannot be opened or read */
-    suspend fun read(image: Uri): List<TextLine>
+    suspend fun read(image: Uri): ImageText
 }
 
 /** Google's reader, with its model inside the app: nothing is downloaded, and the image does not leave the phone. */
 class PhoneReader(private val context: Context) : ImageReader {
     private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
 
-    override suspend fun read(image: Uri): List<TextLine> {
+    override suspend fun read(image: Uri): ImageText {
         val bitmap = withContext(Dispatchers.IO) { context.contentResolver.bitmap(image) }
-        return read(bitmap).textBlocks.flatMap { it.lines }.flatMap(::pieces)
+        return ImageText(bitmap.width, read(bitmap).textBlocks.flatMap { it.lines }.flatMap(::pieces))
     }
 
     private suspend fun read(bitmap: Bitmap): Text = suspendCancellableCoroutine { next ->

@@ -13,6 +13,9 @@ data class TextLine(val text: String, val left: Int, val top: Int, val right: In
     internal val middle get() = (top + bottom) / 2
 }
 
+/** The text in an image that is [width] pixels wide. The lines can come in any order. */
+data class ImageText(val width: Int, val lines: List<TextLine>)
+
 /** One letter or digit of a line, and how sure the reader is of it, from 0 to 1. */
 data class Sign(val text: String, val left: Int, val right: Int, val sure: Float)
 
@@ -47,9 +50,8 @@ private val MESSAGE = i("""^(?:message|note|remarks?):?$""")
 private val HEADING = i("""^(?:\S{1,2} )?(?:(?:payment|transfer|transaction|bill) details|(?:\w+ )?transaction id|(?:upi )?ref(?:erence)?\b.*|utr\b.*|powered by|banking name\b.*)$""")
 private val ADDRESS = i("""\S+@\S+|^\+?[\dx*]{2}[\s-]?[\dx*\s]{10,12}$""")            // name@bank, or a phone number
 
-/** Lines of text in any order, as the reader found them. */
-fun readReceipt(lines: List<TextLine>): ReceiptVerdict {
-    val all = lines.map { it.copy(text = it.text.collapseSpaces()) }.filter { it.text.isNotEmpty() }.sortedWith(compareBy({ it.top }, { it.left }))
+fun readReceipt(image: ImageText): ReceiptVerdict {
+    val all = image.lines.map { it.copy(text = it.text.collapseSpaces()) }.filter { it.text.isNotEmpty() }.sortedWith(compareBy({ it.top }, { it.left }))
     val who = all.firstOrNull { TO.containsMatchIn(it.text) || FROM.containsMatchIn(it.text) } ?: return ReceiptVerdict.No("There is no payment receipt in this image")
     all.filter { it.top < who.top }.firstNotNullOfOrNull { NOT_DONE.find(it.text) }?.let { return ReceiptVerdict.No(if (STILL_OPEN.containsMatchIn(it.value)) "Not added: this payment is not done yet" else "Not added: this payment did not go through") }
 
@@ -59,7 +61,7 @@ fun readReceipt(lines: List<TextLine>): ReceiptVerdict {
 
     val payee = under(who)
     val paidWith = under(find(ACCOUNT))
-    val amount = amountOf((payee + paidWith).filter { it.left > all.maxOf { l -> l.right } / 2 })
+    val amount = amountOf((payee + paidWith).filter { it.left > image.width * 0.6 })
     val text = all.joinToString("\n") { it.text }
     val printed = printedDate(all.filter { it.top < who.top })
     val inNumber = dateInNumber(text)
@@ -85,7 +87,8 @@ private fun nameIn(block: List<TextLine>): String? {
     return names.filter { abs(it.left - start) < it.height }.joinToString(" ") { it.text }.ifEmpty { null }
 }
 
-private val LOOKS_LIKE_AMOUNT = js("""^\D{0,3}\d[\d,]*(?:\.\d{1,3})?$""")
+/** With whatever the ₹ was taken for, but never "XX46": that is the end of your account number, and the reader can break it in two. */
+private val LOOKS_LIKE_AMOUNT = i("""^[^\dx*•]{0,3}\d[\d,]*(?:\.\d{1,3})?$""")
 private val MASKED = i("""[x*•]{2,}\s*(\d{2,6})$""")
 
 // "UTR: 612345678901". The bank's SMS has the same number.

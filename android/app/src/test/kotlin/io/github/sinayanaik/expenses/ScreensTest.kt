@@ -52,6 +52,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.ImageText
 import io.github.sinayanaik.expenses.core.TextLine
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.data.Target
@@ -982,7 +983,7 @@ class ScreensTest {
 
     /** Shares images from another app, and gives the address of what opened, if anything did. */
     private fun shareImages(vararg images: Pair<Uri, List<TextLine>?>): String? {
-        app.reader = ImageReader { uri -> images.first { it.first == uri }.second ?: throw IOException("gone") }
+        app.reader = ImageReader { uri -> ImageText(1272, images.first { it.first == uri }.second ?: throw IOException("gone")) }
         val uris = images.map { it.first }
         val share = Intent(app, ShareActivity::class.java).setType("image/jpeg").putExtra(Intent.EXTRA_TEXT, "Paid with my UPI app. Get it too!")
         if (uris.size == 1) share.setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
