@@ -69,8 +69,9 @@ export function download(name, text, type) {
 
 // A modal form. fields: [{ name, label, type: 'text'|'select'|'checkbox', options: [[value, label]], note, show }]
 // show(values): whether the field makes sense with what is entered so far. label can be a function of the values too.
+// more: shown below the fields. buttons: [[action, label, class]], next to Save. They give { action } and leave the values.
 // Resolves to the entered values, or null when cancelled.
-export function formDialog(title, fields, values = {}) {
+export function formDialog(title, fields, values = {}, { more, buttons = [] } = {}) {
   return new Promise(resolve => {
     const inputs = {}, shows = [];
     const entered = () => Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
@@ -84,7 +85,7 @@ export function formDialog(title, fields, values = {}) {
         } else if (f.type === 'checkbox') {
           input = h('input', { type: 'checkbox', name: f.name, checked: !!values[f.name] });
         } else {
-          input = h('input', { type: 'text', name: f.name, value: values[f.name] ?? '', placeholder: f.placeholder,
+          input = h('input', { type: f.type ?? 'text', name: f.name, value: values[f.name] ?? '', placeholder: f.placeholder,
                                required: f.required, inputmode: f.inputmode, maxlength: f.maxlength, pattern: f.pattern });
         }
         inputs[f.name] = input;
@@ -96,7 +97,9 @@ export function formDialog(title, fields, values = {}) {
         });
         return el;
       }),
+      more,
       h('div', { class: 'actions' },
+        buttons.map(([action, label, cls]) => h('button', { type: 'button', class: cls, onclick: () => dlg.close(`do ${action}`) }, label)),
         h('button', { type: 'button', onclick: () => dlg.close('cancel') }, 'Cancel'),
         h('button', { type: 'submit', class: 'primary', value: 'ok' }, 'Save')));
     const adapt = () => { const now = entered(); shows.forEach(fit => fit(now)); };
@@ -105,6 +108,7 @@ export function formDialog(title, fields, values = {}) {
     const dlg = h('dialog', {}, form);
     dlg.addEventListener('close', () => {
       dlg.remove();
+      if (dlg.returnValue.startsWith('do ')) return resolve({ action: dlg.returnValue.slice(3) });
       if (dlg.returnValue !== 'ok') return resolve(null);
       resolve(entered());
     });

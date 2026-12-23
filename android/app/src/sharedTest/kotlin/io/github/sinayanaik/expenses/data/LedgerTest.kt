@@ -9,6 +9,9 @@ import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.FIRST_OF
 import io.github.sinayanaik.expenses.core.HOME_OF
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
+import io.github.sinayanaik.expenses.core.readReminder
+import io.github.sinayanaik.expenses.core.draftReminder
+import io.github.sinayanaik.expenses.core.Flows
 import io.github.sinayanaik.expenses.core.stableId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -26,6 +29,8 @@ import java.time.LocalDate
 
 private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
 private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
+private const val AIRTEL = "Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on 05-11-26. Pay now to avoid late fee."
+private const val CARD_BILL = "Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.12,345.00, Minimum Amount Due: Rs.617.00. Due date: 07-11-26."
 
 @RunWith(AndroidJUnit4::class)
 class LedgerTest {
@@ -181,9 +186,9 @@ class LedgerTest {
     }
 
     @Test fun readsPastedText() = test {
-        assertEquals(2, ledger.addText("$ZEPTO\n\n$CHAI").size)
-        assertEquals("short text is still kept", "No amount found", ledger.addText("hello").single().draft.sms.warnings.first())
-        assertTrue(ledger.addText("  \n ").isEmpty())
+        assertEquals(2, ledger.addText("$ZEPTO\n\n$CHAI").payments.size)
+        assertEquals("short text is still kept", "No amount found", ledger.addText("hello").payments.single().draft.sms.warnings.first())
+        assertTrue(ledger.addText("  \n ").payments.isEmpty())
         assertEquals(3, ledger.home().waiting.size)
     }
 
@@ -360,7 +365,7 @@ class LedgerTest {
         assertEquals(listOf("debit", "credit"), rows.map { it.direction })
         assertEquals(2, dao.transactions().size)
         ledger.save(Target.Saved(rows[0].id), EntryForm(amount = "349", date = LocalDate.of(2026, 10, 26), direction = "credit"))
-        assertEquals("also when you changed the direction", rows[0].id, ledger.addText(bank).single().duplicate?.savedId)
+        assertEquals("also when you changed the direction", rows[0].id, ledger.addText(bank).payments.single().duplicate?.savedId)
     }
 
     @Test fun aSecondSmsAboutAPaymentIsNotAskedAgain() = test {
@@ -369,7 +374,7 @@ class LedgerTest {
         saved(ledger.saveAsShown(first.id, null))
         assertNull("once it is saved", ledger.addArrived(upiApp.replace("LTD", "Limited")))
         assertEquals(0, ledger.home().waiting.size)
-        assertEquals("pasted by hand it is shown, with a warning", true, ledger.addText(upiApp).single().duplicate?.sure)
+        assertEquals("pasted by hand it is shown, with a warning", true, ledger.addText(upiApp).payments.single().duplicate?.sure)
         assertTrue("without a number it may be a second payment", ledger.addArrived(ZEPTO) != null && ledger.addArrived(ZEPTO) != null)
     }
 
@@ -624,5 +629,61 @@ class LedgerTest {
             close()
         }
         context.deleteDatabase(name)
+    }
+
+    // ---- Reminders ----
+
+    private suspend fun due() = ledger.home().due.map { "${it.title} ${it.state} ${it.leftPaise}" }
+    private suspend fun remind(sms: String, again: Boolean = false) = ledger.addReminder(readReminder(sms, LocalDate.of(2026, 10, 26))!!, clock, again)
+
+    @Test fun aPaymentTicksOffItsBill() = test {
+        assertTrue(remind(CARD_BILL))
+        assertFalse("the bank says it again", remind(CARD_BILL.replace("is generated", "is ready")))
+        assertEquals(listOf("SBI Credit Card OPEN 1234500"), due())
+        assertEquals("not spent", Flows(), ledger.home().month.sums)
+        val part = ledger.addWaiting("Payment of Rs.2,345.00 received towards your SBI Credit Card ending 1046 on 26/10/26. Ref 612345670001.")
+        val undo = (ledger.saveAsShown(part.id, part.draft.categoryId) as SaveResult.Saved).undo
+        assertEquals(listOf("SBI Credit Card PART 1000000"), due())
+        val rest = ledger.addWaiting("Payment of Rs.10,000.00 received towards your SBI Credit Card ending 1046 on 26/10/26. Ref 612345670002.")
+        ledger.saveAsShown(rest.id, rest.draft.categoryId)
+        assertEquals(listOf("SBI Credit Card PAID 0"), due())
+        ledger.undo(undo)
+        assertEquals(listOf("SBI Credit Card PART 234500"), due())
+    }
+
+    @Test fun whatYouRemovedStaysAway() = test {
+        remind(AIRTEL)
+        val id = ledger.home().due.single().reminder.id
+        val undo = ledger.removeReminder(id)
+        assertFalse(remind(AIRTEL)); assertEquals(emptyList<String>(), due())
+        ledger.undo(undo); assertEquals(listOf("Airtel OPEN 79900"), due())
+        val paid = ledger.markPaid(id)
+        assertFalse(remind(AIRTEL)); assertEquals(listOf("Airtel PAID 0"), due())
+        ledger.undo(paid); ledger.removeReminder(id)
+        val pasted = ledger.addText(AIRTEL)
+        assertEquals("unless you paste it", listOf(0, 1), listOf(pasted.payments.size, pasted.reminders.size))
+        assertEquals(listOf("Airtel OPEN 79900"), due())
+    }
+
+    @Test fun aReminderCanBeCorrected() = test {
+        remind(AIRTEL)
+        val r = ledger.home().due.single().reminder
+        val undo = ledger.changeReminder(r.copy(payee = " Airtel  Black ", amountPaise = 850_00, dueOn = LocalDate.of(2026, 10, 20)))
+        val now = ledger.home().due.single()
+        assertEquals(listOf("Airtel Black", "airtel", 850_00L, true, r.id), listOf(now.reminder.payee, now.reminder.payeeKey, now.reminder.amountPaise, now.overdue, now.reminder.id))
+        ledger.undo(undo); assertEquals(listOf("Airtel OPEN 79900"), due())
+    }
+
+    @Test fun oldSmsBringOnlyWhatStillMatters() = test {
+        fun found(sms: String, on: String) = readReminder(sms, LocalDate.parse(on))!! to Instant.parse("${on}T10:00:00Z")
+        val lastMonth = found(AIRTEL.replace("05-11-26", "05-10-26"), "2026-09-28")
+        assertEquals(1, ledger.addOldReminders(listOf(lastMonth, found(AIRTEL, "2026-10-25"), found(AIRTEL.replace("Dear", "Hello"), "2026-10-26"))))
+        assertEquals(listOf("Airtel OPEN 79900"), due())
+        assertTrue("so a scan does not ask about it", ledger.seenBefore()(AIRTEL))
+        val odd = "Society office: maintenance Rs.1,500"
+        ledger.addByHand(draftReminder(odd, LocalDate.of(2026, 10, 26)).copy(payee = "Society", dueOn = LocalDate.of(2026, 10, 30)), odd, clock)
+        assertEquals(listOf("Society OPEN 150000", "Airtel OPEN 79900"), due())
+        assertTrue(ledger.seenBefore()(odd))
+        assertEquals("nothing waits", 0, ledger.home().waiting.size)
     }
 }

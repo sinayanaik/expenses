@@ -10,13 +10,13 @@ import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
-// The four synced tables, and their rows as the server and the web app's backup file write them.
+// The synced tables, and their rows as the server and the web app's backup file write them.
 
 internal val ISO_MILLIS: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)   // as JavaScript writes it
 
 /**
  * [fromJson] throws when the row cannot be used. [moved] gives the row and what it refers to other ids.
- * [later]: columns that came with supabase/accounts.sql, which a project may not have had yet.
+ * [later]: columns that came with supabase/update.sql, which a project may not have had yet. [isLater]: the whole table did.
  */
 class Table<T : Row>(
     val name: String,
@@ -30,6 +30,7 @@ class Table<T : Row>(
     val moved: (T, (String) -> String) -> T,
     val withSync: (T, Sync) -> T,
     val later: Set<String> = emptySet(),
+    val isLater: Boolean = false,
 ) {
     /** The row as [json] has it. What it does not mention, because it is from before the later columns, stays as it is [here]. */
     fun read(json: JSONObject, sync: Sync, here: T?): T {
@@ -46,7 +47,7 @@ val METHODS = Table<MethodRow>("payment_methods", { it.everyMethod() }, { it.met
         "balance" to it.balancePaise?.let(::rupeesOf), "balance_at" to it.balanceAt, "credit_limit" to it.limitPaise?.let(::rupeesOf), "bill_day" to it.billDay, "pays_from" to it.paysFrom) },
     fromJson = { o, sync -> MethodRow(o.getString("id"), o.getString("name"), o.text("type") ?: "bank_account", o.text("bank"), o.text("last4"), o.list("keywords"),
         o.optBoolean("is_default"), o.optBoolean("archived"), o.text("deleted_at"), sync,
-        o.paise("balance"), o.text("balance_at")?.let { ISO_MILLIS.format(OffsetDateTime.parse(it).toInstant()) }, o.paise("credit_limit"), if (o.isNull("bill_day")) null else o.getInt("bill_day"), o.text("pays_from")) },
+        o.paise("balance"), o.time("balance_at"), o.paise("credit_limit"), if (o.isNull("bill_day")) null else o.getInt("bill_day"), o.text("pays_from")) },
     moved = { r, to -> r.copy(id = to(r.id), paysFrom = r.paysFrom?.let(to)) }, withSync = { r, sync -> r.copy(sync = sync) },
     later = setOf("balance", "balance_at", "credit_limit", "bill_day", "pays_from"))
 
@@ -73,8 +74,15 @@ val TRANSACTIONS = Table<TransactionRow>("transactions", { it.everyTransaction()
         o.text("fingerprint"), ISO_MILLIS.format(o.text("created_at")?.let { OffsetDateTime.parse(it).toInstant() } ?: Instant.now()), o.text("deleted_at"), sync) },
     moved = { r, to -> r.copy(id = to(r.id), categoryId = r.categoryId?.let(to), paymentMethodId = r.paymentMethodId?.let(to)) }, withSync = { r, sync -> r.copy(sync = sync) })
 
+val REMINDERS = Table<ReminderRow>("reminders", { it.everyReminder() }, { it.remindersToSend() }, { dao, id -> dao.reminder(id) }, { dao, r -> dao.put(r) }, { dao, id -> dao.dropReminder(id) },
+    toJson = { json("id" to it.id, "kind" to it.kind, "payee" to it.payee, "payee_key" to it.payeeKey, "amount" to it.amountPaise?.let(::rupeesOf), "min_amount" to it.minPaise?.let(::rupeesOf),
+        "due_on" to it.dueOn, "bank" to it.bank, "last4" to it.last4, "raw_sms" to it.rawSms, "done_at" to it.doneAt, "created_at" to it.createdAt, "deleted_at" to it.deletedAt) },
+    fromJson = { o, sync -> ReminderRow(o.getString("id"), o.getString("kind"), o.text("payee"), o.text("payee_key"), o.paise("amount"), o.paise("min_amount"), LocalDate.parse(o.getString("due_on")).toString(),
+        o.text("bank"), o.text("last4"), o.text("raw_sms"), o.time("done_at"), o.time("created_at") ?: ISO_MILLIS.format(Instant.now()), o.text("deleted_at"), sync) },
+    moved = { r, to -> r.copy(id = to(r.id)) }, withSync = { r, sync -> r.copy(sync = sync) }, isLater = true)
+
 /** In the order of sending: what an entry refers to comes before it. */
-val TABLES = listOf(METHODS, CATEGORIES, RULES, TRANSACTIONS)
+val TABLES = listOf(METHODS, CATEGORIES, RULES, TRANSACTIONS, REMINDERS)
 
 private fun json(vararg columns: Pair<String, Any?>) = JSONObject().apply {
     for ((name, value) in columns) put(name, when (value) { null -> JSONObject.NULL; is List<*> -> JSONArray(value); else -> value })
@@ -85,5 +93,6 @@ private fun JSONObject.paise(name: String): Long? = if (isNull(name)) null else 
     catch (_: ArithmeticException) { throw IllegalArgumentException("$name ${get(name)} has parts of a paisa") }
 /** optString() would give the text "null". */
 internal fun JSONObject.text(name: String): String? = if (isNull(name)) null else getString(name)
+private fun JSONObject.time(name: String): String? = text(name)?.let { ISO_MILLIS.format(OffsetDateTime.parse(it).toInstant()) }
 private fun JSONObject.list(name: String): List<String> = optJSONArray(name)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
 internal fun JSONArray.objects(): List<JSONObject> = List(length()) { getJSONObject(it) }

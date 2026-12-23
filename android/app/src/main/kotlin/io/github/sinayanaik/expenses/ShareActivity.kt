@@ -23,9 +23,12 @@ class ShareActivity : ComponentActivity() {
 /** Reads pasted or shared text and opens what it holds. */
 suspend fun ComponentActivity.openText(text: String) {
     val added = ledger.addText(text)
-    when (added.size) {
-        0 -> Toast.makeText(this, "There is no text to read", Toast.LENGTH_SHORT).show()
-        1 -> startActivity(ReviewActivity.intent(this, Target.Waiting(added.single().id)))
+    val (payments, reminders) = added
+    if (reminders.isNotEmpty()) Toast.makeText(this, if (reminders.size == 1) "Under Coming up: ${reminders.single().payee ?: "one bill"}" else "Under Coming up: ${reminders.size} reminders", Toast.LENGTH_SHORT).show()
+    when (payments.size) {
+        0 -> if (reminders.isEmpty()) Toast.makeText(this, "There is no text to read", Toast.LENGTH_SHORT).show()
+            else if (this !is MainActivity) startActivity(Intent(this, MainActivity::class.java))
+        1 -> startActivity(ReviewActivity.intent(this, Target.Waiting(payments.single().id)))
         else -> if (this !is MainActivity) startActivity(Intent(this, MainActivity::class.java))
     }
 }

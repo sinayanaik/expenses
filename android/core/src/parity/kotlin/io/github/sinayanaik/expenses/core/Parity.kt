@@ -56,6 +56,7 @@ fun parityDifferences(goldenJson: String): List<String> {
     for (row in g.rows("brands")) check("brandOf(${row.text("name")})", listOf(row.text("brand"), row.text("category")), brandOf(row.text("name")).let { listOf(it?.name, it?.category) })
     money(g.getValue("money").jsonObject, ::check)
     tidy(g.getValue("tidy").jsonObject, ::check)
+    reminders(g.getValue("reminders").jsonObject, ::check)
     for (row in g.rows("stableIds")) check("stableId(${row.text("text")})", row.text("id"), stableId(row.text("text")!!))
     return out
 }
@@ -134,6 +135,34 @@ private fun tidy(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
         ours
     }
     check("wrong rules", g.strings("wrongRules"), wrongRules(better, emptyList(), rules, categories))
+}
+
+/** js/reminders.js */
+private fun reminders(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
+    fun instant(text: String?) = text?.let { OffsetDateTime.parse(it).toInstant() }
+    fun JsonObject.reminder() = Reminder(text("kind")!!, text("payee"), text("payee_key"), text("amount")?.let(::parsePaise), text("min_amount")?.let(::parsePaise), LocalDate.parse(text("due_on")!!),
+        text("bank"), text("last4"), text("raw_sms"), this["sure"]?.jsonPrimitive?.contentOrNull != "false", id = this["id"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+        doneAt = this["done_at"]?.jsonPrimitive?.contentOrNull.let(::instant), createdAt = this["created_at"]?.jsonPrimitive?.contentOrNull.let(::instant), deleted = this["deleted_at"]?.jsonPrimitive?.contentOrNull != null)
+    val received = LocalDate.parse(g.text("received")!!)
+    for (row in g.rows("read")) {
+        val sms = row.text("sms")!!
+        val web = row["reminder"] as? JsonObject
+        val ours = readReminder(sms, received)
+        check("reminder in \"${sms.take(40)}\"", web?.reminder(), ours)
+        check("key of \"${sms.take(40)}\"", web?.text("key"), ours?.let(::reminderKey))
+        check("reminder by hand from \"${sms.take(40)}\"", row.getValue("draft").jsonObject.reminder(), draftReminder(sms, received))
+    }
+    val methods = g.rows("methods").map { Method(it.text("id"), it.text("name")!!, it.text("type")!!, it.text("bank"), it.text("last4"), it.strings("keywords")) }
+    val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!, role = it.text("icon")) }
+    val rows = g.rows("rows").map { Money(parsePaise(it.text("amount")!!)!!, it.text("direction")!!, LocalDate.parse(it.text("occurred_on")!!), it.text("merchant"), it.text("merchant_key"), it.text("category_id"), it.text("payment_method_id"), id = it.text("id")!!) }
+    val ours = comingUp(g.rows("reminders").map { it.reminder() }, rows, Known(methods, categories), LocalDate.parse(g.text("today")!!), ZoneId.of(g.text("zone")!!))
+    check("coming up", g.rows("comingUp").map { listOf(it.text("id"), it.text("title"), it.text("account"), it.text("state"), it.text("paid"), it.text("left"), it.text("overdue")) },
+        ours.map { listOf(it.reminder.id, it.title, it.account?.id, it.state.name.lowercase(), it.paidPaise.toString(), it.leftPaise?.toString(), it.overdue.toString()) })
+    for ((n, row) in g.rows("again").withIndex()) {
+        val here = row.getValue("here").jsonObject.reminder()
+        val r = row.getValue("r").jsonObject.reminder()
+        check("asked again $n", listOf(row.text("asked"), (row["change"] is JsonObject).toString()), listOf((alreadyAsked(r, listOf(here)) != null).toString(), saysMore(here, r).toString()))
+    }
 }
 
 private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull

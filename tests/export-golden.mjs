@@ -15,6 +15,8 @@ const RealDate = Date;
 globalThis.Date = class extends RealDate {
   constructor(...a) { a.length ? super(...a) : super(`${RECEIVED_ON}T12:00:00`); }
 };
+const { readReminder, draftReminder, reminderKey, comingUp, titleOf, alreadyAsked, newerWords } = await import('../js/reminders.js');
+const { RECEIVED, REMINDER_SMS, NOT_REMINDERS, REMINDERS, R_ROWS, R_METHODS, R_CATEGORIES, R_TODAY, AGAIN } = await import('./reminder-cases.js');
 const { parseSms, splitMessages, merchantKey } = await import('../js/parser/parse.js');
 const { buildHistory, purchaseOf } = await import('../js/history.js');
 const { matchPaymentMethod, suggestCategory, ruleFor, fingerprint, SHORT_LIST, CASHBACK, CARD_BILL, PEOPLE } = await import('../js/parser/resolve.js');
@@ -158,6 +160,14 @@ const golden = {
     categories: OLD_LIST, rules: RULES,
     entries: ENTRIES.filter(t => !t.deleted_at).map(entry => ({ entry, patch: betterEntry(entry, RULES, OLD_LIST) })),
     wrongRules: wrongRules(improvements(ENTRIES, RULES, OLD_LIST), [], RULES, OLD_LIST).map(r => r.merchant_key),
+  },
+  reminders: {
+    received: RECEIVED,
+    read: [...REMINDER_SMS.map(([sms]) => sms), ...NOT_REMINDERS, ...everySms.map(s => s.sms)].map(sms => { const r = readReminder(sms, RECEIVED); return { sms, reminder: r && { ...r, key: reminderKey(r) }, draft: draftReminder(sms, RECEIVED) }; }),
+    today: R_TODAY, zone: 'Asia/Kolkata', reminders: REMINDERS, rows: R_ROWS, methods: R_METHODS, categories: R_CATEGORIES,
+    comingUp: comingUp({ reminders: REMINDERS, rows: R_ROWS, methods: R_METHODS, categories: R_CATEGORIES, today: R_TODAY, dayOf: dayInIndia })
+      .map(({ reminder, account, ...c }) => ({ id: reminder.id, title: titleOf({ reminder, account }), account: account?.id ?? null, ...c })),
+    again: AGAIN.map(([here, r]) => ({ here, r, asked: !!alreadyAsked(r, [here]), change: newerWords(here, r) })),
   },
   stableIds: await Promise.all(IDS.map(async text => ({ text, id: await stableId(text) }))),
 };

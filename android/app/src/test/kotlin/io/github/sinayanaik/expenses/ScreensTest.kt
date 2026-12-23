@@ -40,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -455,12 +456,59 @@ class ScreensTest {
         assertEquals("under the day of the SMS", listOf(1L, 2L, 3L, 5L).map { LocalDate.now().minusDays(it).toString() }, everything().map { it.occurredOn })
     }
 
+    private fun comingUp() = runBlocking { app.ledger.home().due.filter { it.isOpen }.map { it.title } }
+    private fun later(days: Long) = LocalDate.now().plusDays(days).format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+
+    @Test fun billsAndAutopayComingUp() {
+        runBlocking {
+            app.ledger.addText(listOf("Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.12,345.00, Minimum Amount Due: Rs.617.00. Due date: ${later(12)}.",
+                "Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on ${later(5)}. Pay now to avoid late fee.",
+                "Rs.649.00 will be debited from HDFC Bank A/c XX4321 on ${later(1)} for NETFLIX autopay.",
+                "EMI of Rs.5,500.00 for your HDFC Bank loan a/c XX7788 is overdue since ${on(2).replace('/', '-')}. Please pay immediately.").joinToString("\n\n"))
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            see("Coming up (4)"); see("Overdue since"); see("Autopay tomorrow")
+            picture("coming-up")
+            right("Netflix"); see("Paid: Netflix"); until("ticked off") { "Netflix" !in comingUp() }
+            tap("Undo"); until("back") { "Netflix" in comingUp() }
+            left("Netflix"); see("Removed: Netflix"); until("gone") { "Netflix" !in comingUp() }
+            until("the list has caught up") { ui.onAllNodesWithText("Coming up (3)").fetchSemanticsNodes().isNotEmpty() }
+            tap("Accounts")
+            see("still to be paid"); see("₹18,644.00")
+            picture("coming-up-all")
+            row("Airtel").performClick(); see("Due on"); see("Original SMS")
+            picture("reminder")
+            ui.onNode(hasText("Amount") and hasSetTextAction()).performTextClearance(); ui.onNode(hasText("Amount") and hasSetTextAction()).performTextInput("850")
+            tap("Save"); see("₹850.00")
+            row("Airtel").performClick(); scrollAndTap("Mark as paid"); until("ticked off") { "Airtel" !in comingUp() }
+            see("Show 1 paid"); tap("Show 1 paid"); see("· paid")
+        }
+        assertEquals(listOf("HDFC loan ••7788", "SBI Credit Card"), comingUp())
+        assertTrue("never an entry", everything().isEmpty())
+    }
+
+    @Test fun aLeftOutMessageCanBeABill() {
+        inbox(Triple("AX-SOCITY", 1, "Society Office has requested money of Rs.1,500.00 for maintenance."), Triple("VM-AIRTEL", 1, "Your Airtel postpaid bill of Rs.799.00 is due on ${later(5)}."))
+        scan().use {
+            see("1 reminder, now under Coming up."); see("Left out (1)")
+            tap("Society Office has requested money of Rs.1,500.00 for maintenance."); see("What is it?"); picture("what-is-it")
+            tap("A bill to pay later"); see("New reminder")
+            ui.onNode(hasText("Who or what") and hasSetTextAction()).run { performTextClearance(); performTextInput("Society") }
+            picture("new-reminder")
+            tap("Save"); until("kept") { "Society" in comingUp() }
+            until("no longer left out") { ui.onAllNodesWithText("Left out", substring = true).fetchSemanticsNodes().isEmpty() }
+            tap("Scan"); see("Read 2 SMS")
+            until("does not ask again") { ui.onAllNodesWithText("Left out", substring = true).fetchSemanticsNodes().isEmpty() }
+        }
+        assertEquals(setOf("Society", "Airtel"), comingUp().toSet())
+    }
+
     @Test fun scanAgain() {
         inbox(zepto(3), chai(60, 2), Triple("AX-ODDBNK", 1, "Rs 350 moved from your wallet of plenty."))
         scan().use {
             see("2 payments, all new.")
             tap("Scan"); see("2 payments. You already have them all.")
-            tap("Rs 350 moved from your wallet of plenty.")
+            tap("Rs 350 moved from your wallet of plenty."); see("What is it?"); tap("A payment")
             until("opens it") { shadowOf(app).nextStartedActivity?.dataString == "expenses:waiting/3" }
             tap("Scan"); see("You already have them all.")
             assertTrue("added by hand", ui.onAllNodesWithText("Left out", substring = true).fetchSemanticsNodes().isEmpty())

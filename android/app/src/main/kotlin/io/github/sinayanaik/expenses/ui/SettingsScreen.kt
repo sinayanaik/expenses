@@ -152,7 +152,11 @@ internal fun read(text: String, known: Known, today: LocalDate = LocalDate.now()
     val d = draftFromSms(text, today, known)
     val verdict = checkSms("VM-TEST", text, today)               // as if a business had sent it
     return listOf(
-        "When it arrives" to if (verdict is SmsVerdict.Ignored) "Ignored: ${verdict.reason}" else "Asks you about it",
+        "When it arrives" to when (verdict) {
+            is SmsVerdict.Ignored -> "Ignored: ${verdict.reason}"
+            is SmsVerdict.Later -> "A reminder: ${verdict.reminder.payee ?: "Bill"}, due ${shortDate(verdict.reminder.dueOn)}"
+            is SmsVerdict.Transaction -> "Asks you about it"
+        },
         "Amount" to d.sms.amountPaise?.let(::rupees),
         "Direction" to if (d.sms.direction == "credit") "Credit" else "Debit",
         "Date" to shortDate(d.date),

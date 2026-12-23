@@ -10,6 +10,8 @@ import { buildHistory, lastTimeSuggestion, purchaseOf } from '../history.js';
 import { pickCategory, categoryField, tagInput, editMethod } from './pickers.js';
 import { swipeable } from './swipe.js';
 import { shorterListCard } from './tidy.js';
+import { readReminder, draftReminder } from '../reminders.js';
+import { dueList, dueSection, keepReminder, askReminder, isKept, reminderText } from './reminders.js';
 
 let drafts = [];                             // cards waiting on the Add screen
 let ctx = { methods: [], categories: [], rules: [], history: buildHistory([]) };
@@ -34,6 +36,12 @@ export async function showAdd() {
   await loadContext();
   drafts.forEach(d => d.refresh());          // methods or categories may have changed elsewhere
   mount($('#offer'), await shorterListCard({ onDone: showAdd }));
+  await showDue();
+}
+
+// The next bills, below what you just pasted
+async function showDue() {
+  mount($('#due'), dueSection(await dueList(), showDue, { max: 3, onAll: () => dispatchEvent(new CustomEvent('go', { detail: 'accounts' })) }));
 }
 
 function build(root) {
@@ -53,7 +61,8 @@ function build(root) {
     h('p', { id: 'swipe-hint', class: 'muted', hidden: true }, 'Swipe right to save, left to skip. Tap a payment to change it.'),
     h('div', { id: 'drafts' }),
     h('div', { id: 'save-all', class: 'save-all', hidden: true },
-      h('button', { class: 'primary wide', onclick: saveAll }, 'Save all')));
+      h('button', { class: 'primary wide', onclick: saveAll }, 'Save all')),
+    h('div', { id: 'due' }));
 }
 
 async function fromClipboard() {
@@ -69,7 +78,10 @@ export async function parseIntoDrafts(text) {
   if (!msgs.length) msgs.push(text);
   await loadContext();
   const first = drafts.length;
-  for (const raw of msgs) addCard(await fromSms(raw), { short: msgs.length > 1 });
+  for (const raw of msgs) {
+    const r = readReminder(raw, today());
+    addCard(r ? { kind: 'reminder', r, kept: await isKept(r) } : await fromSms(raw), { short: msgs.length > 1 });
+  }
   drafts[first]?.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
@@ -117,7 +129,7 @@ function addManual() {
 
 // short: one line instead of the whole card
 function addCard(d, { top = false, short = false } = {}) {
-  const card = d.kind === 'notice' ? noticeCard(d) : draftCard(d, { onDone: saved => dismiss(card, saved) });
+  const card = d.kind === 'notice' ? noticeCard(d) : d.kind === 'reminder' ? reminderCard(d) : draftCard(d, { onDone: saved => dismiss(card, saved) });
   if (short && d.kind === 'draft') shorten(card);
   putBack(card, top ? 0 : drafts.length);
   if (top) card.el.querySelector('input')?.focus();
@@ -159,10 +171,13 @@ async function restore(card, at) {
 async function learned() {
   await loadContext();
   drafts.forEach(c => { c.suggestAgain?.(); c.refresh(); });
+  await showDue();                           // a payment ticks off its bill
 }
 
+const canSave = c => c.d.kind === 'reminder' || (c.d.kind === 'draft' && !c.d.dup);
+
 function updateSaveAll() {
-  const n = drafts.filter(c => c.d.kind === 'draft' && !c.d.dup).length;
+  const n = drafts.filter(canSave).length;
   const bar = $('#save-all');
   bar.hidden = n < 2;
   bar.querySelector('button').textContent = `Save all (${n})`;
@@ -172,14 +187,17 @@ function updateSaveAll() {
 async function saveAll() {
   const done = [];
   for (const card of [...drafts]) {
-    if (card.d.kind !== 'draft' || card.d.dup) continue;
+    if (!canSave(card)) continue;
     const saved = await card.commit(true);
     if (!saved) continue;
     done.push({ card, at: drafts.indexOf(card), steps: saved.steps });
     removeCard(card);
   }
   if (!done.length) return;
-  toast(`Saved ${done.length} ${done.length === 1 ? 'entry' : 'entries'}`, { undo: async () => {
+  await showDue();
+  const bills = done.filter(x => x.card.d.kind === 'reminder').length, entries = done.length - bills;
+  const words = [entries && `${entries} ${entries === 1 ? 'entry' : 'entries'}`, bills && `${bills} ${bills === 1 ? 'reminder' : 'reminders'}`].filter(Boolean).join(' and ');
+  toast(`Saved ${words}`, { undo: async () => {
     for (const { card, at, steps } of done.reverse()) { await undo(steps); await restore(card, at); }
   } });
 }
@@ -225,7 +243,37 @@ function shorten(card) {
   paint();
 }
 
-// SMS that is not a transaction (OTP, bill reminder, statement)
+// You say what it is after all: the card becomes that of a payment
+async function asPayment(card, raw) {
+  const next = draftCard(await fromSms(raw, true), { onDone: saved => dismiss(next, saved) });
+  drafts[drafts.indexOf(card)] = next;
+  card.el.replaceWith(next.el);
+  updateSaveAll();
+}
+
+// A bill that is still to be paid, or autopay that is coming
+function reminderCard(d) {
+  const { title, note } = reminderText(d.r);
+  const self = { d, refresh() {}, commit: async () => ({ steps: await keepReminder(d.r) }) };
+  self.el = h('div', { class: 'card notice reminder' },
+    h('strong', {}, title),
+    h('p', { class: 'muted' }, `${note}. ${d.kept ? 'Already under Coming up.' : 'Not counted as spent.'}`),
+    h('p', { class: 'sms' }, d.r.raw_sms),
+    h('div', { class: 'actions' },
+      h('button', { onclick: () => removeCard(self) }, 'Ignore'),
+      h('button', { onclick: () => asPayment(self, d.r.raw_sms) }, 'It is a payment'),
+      h('button', { class: 'primary', onclick: () => keep(self, d.r) }, 'Keep')));
+  return self;
+}
+
+async function keep(card, r) {
+  const steps = await keepReminder(r), at = drafts.indexOf(card);
+  removeCard(card);
+  await showDue();
+  toast(`Under Coming up: ${reminderText(r).title}`, { undo: async () => { await undo(steps); await restore(card, at); } });
+}
+
+// SMS that is not a transaction (OTP, request, statement)
 function noticeCard(d) {
   const self = { d, refresh() {} };
   self.el = h('div', { class: 'card notice' },
@@ -234,12 +282,8 @@ function noticeCard(d) {
     h('p', { class: 'sms' }, d.p.raw),
     h('div', { class: 'actions' },
       h('button', { onclick: () => removeCard(self) }, 'Ignore'),
-      h('button', { onclick: async () => {
-        const next = draftCard(await fromSms(d.p.raw, true), { onDone: saved => dismiss(next, saved) });
-        drafts[drafts.indexOf(self)] = next;
-        self.el.replaceWith(next.el);
-        updateSaveAll();
-      } }, 'Add anyway')));
+      h('button', { onclick: async () => { const r = await askReminder(draftReminder(d.p.raw, today())); if (r) keep(self, r); } }, 'A bill to pay later'),
+      h('button', { onclick: () => asPayment(self, d.p.raw) }, 'Add anyway')));
   return self;
 }
 

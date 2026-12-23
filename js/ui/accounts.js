@@ -3,6 +3,7 @@ import { liveRows } from '../db.js';
 import { overview, sideOf } from '../accounts.js';
 import { h, $, mount, fromPaise, today, monthKey, shiftMonth, monthLabel, dayLabel } from './dom.js';
 import { TYPES, editMethod } from './pickers.js';
+import { dueList, dueSection, dueNote, toPay } from './reminders.js';
 import { mergeAccounts } from './tidy.js';
 import { seeAccount } from './list.js';
 
@@ -10,7 +11,8 @@ const state = { account: null, month: monthKey() };   // account: the id of the 
 
 async function load(month) {
   const [methods, categories, rows] = await Promise.all(['payment_methods', 'categories', 'transactions'].map(liveRows));
-  return { methods, ...overview({ methods, categories, rows, month, today: today() }) };
+  const due = await dueList({ transactions: rows, payment_methods: methods, categories });
+  return { methods, due, ...overview({ methods, categories, rows, month, today: today() }) };
 }
 
 export async function showAccounts() {
@@ -18,7 +20,7 @@ export async function showAccounts() {
   const o = await load(state.account ? state.month : monthKey());
   const open = o.accounts.find(a => a.account.id === state.account);
   if (!open) state.account = null;
-  mount(root, open ? one(open, o.methods) : all(o));
+  mount(root, open ? one(open, o.methods, o.due) : all(o));
 }
 
 const edit = async m => { if (await editMethod(m)) showAccounts(); };
@@ -35,6 +37,7 @@ function all(o) {
       h('div', { class: 'tile' }, h('span', { class: 'tile-label' }, 'Money you have'), h('strong', { class: 'tile-value' }, o.have == null ? '—' : fromPaise(o.have))),
       h('div', { class: 'tile' }, h('span', { class: 'tile-label' }, 'You owe'), h('strong', { class: 'tile-value' }, o.owe == null ? '—' : owed(o.owe)))),
     o.have == null && o.owe == null && h('p', { class: 'muted' }, 'Enter what each account has, and what you owe on each card, once. The app then keeps count with every entry.'),
+    dueSection(o.due, showAccounts),
     group('Accounts, wallets and cash', have),
     group('Credit cards', owe),
     group('Cards and UPI without an account', neither, 'Say which account they take money from, and its balance stays right.'),
@@ -63,8 +66,9 @@ function limit(a) {
     h('small', {}, a.left < 0 ? `${fromPaise(-a.left)} over the limit of ${fromPaise(whole)}` : `${fromPaise(a.left)} left of ${fromPaise(whole)}`));
 }
 
-function one(a, methods) {
+function one(a, methods, due) {
   const { account, month: m } = a;
+  const bills = due.filter(c => c.state !== 'paid' && c.reminder.kind === 'card' && c.account?.id === account.id);
   const card = a.side === 'owe';
   const others = methods.filter(x => x.id !== account.id && sideOf(x) === a.side && !x.archived);
   const linked = methods.filter(x => x.pays_from === account.id && x.id !== account.id).map(x => x.name);
@@ -86,6 +90,7 @@ function one(a, methods) {
         : h('p', { class: 'big' }, h('span', { class: 'tile-label' }, card ? 'You owe' : 'Balance'), h('strong', {}, card ? owed(a.balance) : fromPaise(a.balance)))),
       a.said && h('p', { class: 'muted' }, `From the bank’s message of ${dayLabel(a.said)}, and every entry after it.`),
       limit(a),
+      bills.map(c => h('p', { class: c.overdue ? 'error' : '' }, `Bill of ${fromPaise(toPay(c))}: ${dueNote(c).replace(/^./, x => x.toLowerCase())}`)),
       a.cycle && h('p', {}, `${fromPaise(a.cycle.spent)} spent since the last bill. The next one is made on ${dayLabel(a.cycle.bill)}.`),
       card && (account.credit_limit == null || !account.bill_day) && h('p', { class: 'muted' }, 'Add the limit and the bill day under Edit, to see what is left and what the next bill will be.'),
       linked.length > 0 && h('p', { class: 'muted' }, `Also has what you pay with ${linked.join(', ')}.`),

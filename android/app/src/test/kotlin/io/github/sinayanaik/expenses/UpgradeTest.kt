@@ -63,4 +63,15 @@ class UpgradeTest {
         assertEquals(5_00L, Ledger(db).known().method("card")!!.balancePaise)
         db.close()
     }
+
+    @Test fun fromTheSecondVersion() = runBlocking {
+        make(2) {
+            execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, balance_paise, bill_day, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 500, 5, 0, 3, 0)")
+        }
+        val db = Db.open(context); val ledger = Ledger(db)
+        assertEquals("500, 5", ledger.known().method("card")!!.let { "${it.balancePaise}, ${it.billDay}" })
+        assertEquals(1, ledger.addText("Your Airtel postpaid bill of Rs.799.00 is due tomorrow.").reminders.size)
+        assertEquals("Airtel", ledger.home().due.single().title)
+        db.close()
+    }
 }

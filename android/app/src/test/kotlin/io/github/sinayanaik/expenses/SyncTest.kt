@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.Connection
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.readReminder
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.data.Backup
@@ -35,6 +36,9 @@ import java.time.LocalDate
 
 private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
 private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
+
+private const val AIRTEL = "Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on 05-11-26. Pay now to avoid late fee."
+private const val NETFLIX = "Rs.649.00 will be debited from HDFC Bank A/c XX4321 on 28-10-26 for NETFLIX autopay."
 
 /** Phones and one pretend server between them. */
 @RunWith(AndroidJUnit4::class)
@@ -325,13 +329,13 @@ class SyncTest {
         server.knowsAccounts = false
         val a = Phone("a"); val b = Phone("b")
         a.enterAccounts()
-        a.sms(ZEPTO)
+        a.sms(ZEPTO); a.ledger.addText(AIRTEL)
         val status = a.signIn() as SyncStatus.Failed
-        assertTrue(status.why, "supabase/accounts.sql" in status.why)
+        assertEquals("Everything is synced except account balances, limits and bill days and reminders. For those, run supabase/update.sql once in your project: Supabase, SQL Editor", status.why)
         assertEquals("the entry is there", listOf("Zepto"), server.live("transactions").map { it.getString("merchant") })
         assertEquals("so are the accounts", 3, server.live("payment_methods").size)
         val entered = a.details()
-        assertEquals("what cannot be sent yet waits", 3, a.replica.toSend.first())
+        assertEquals("what cannot be sent yet waits", 4, a.replica.toSend.first())
 
         assertEquals("nothing to tell, so nothing to say", SyncStatus.Done, b.signIn())
         b.ledger.saveMethod(b.ledger.known().methods.first { it.name == "Savings" }.copy(name = "My savings"))
@@ -342,7 +346,26 @@ class SyncTest {
         server.knowsAccounts = true                              // the SQL was run
         a.sync(); b.sync()
         assertEquals(entered, b.details())
+        assertEquals(listOf("Airtel"), b.due())
         assertEquals(0, a.replica.toSend.first())
+    }
+
+    private suspend fun Phone.due() = ledger.entries().due.map { it.title + if (it.isOpen) "" else ", paid" }
+
+    @Test fun remindersGoAlong() = test {
+        val a = Phone("a"); val b = Phone("b")
+        a.ledger.addText("$AIRTEL\n\n$NETFLIX"); b.ledger.addText(AIRTEL)
+        b.ledger.markPaid(b.ledger.entries().due.single().reminder.id)
+        a.signIn(); b.signIn(); a.sync()
+        assertEquals("the same bill on both, paid on one", listOf("Netflix", "Airtel, paid"), a.due())
+        assertEquals(a.due(), b.due())
+        assertEquals(listOf("Airtel", 799.0, "2026-11-05", AIRTEL), server.live("reminders").first { it.getString("kind") == "bill" }.let { listOf(it.getString("payee"), it.getDouble("amount"), it.getString("due_on"), it.getString("raw_sms")) })
+        a.ledger.undo(a.ledger.removeReminder(a.ledger.entries().due.first().reminder.id))
+        a.ledger.removeReminder(a.ledger.entries().due.last().reminder.id)
+        a.sync(); b.sync()
+        assertEquals(listOf("Netflix"), b.due())
+        b.ledger.addReminder(readReminder(AIRTEL, LocalDate.of(2026, 10, 27))!!)
+        assertEquals("the bank reminds again of what you removed on the other phone", listOf("Netflix"), b.due())
     }
 
     @Test fun aBalanceEnteredBeforeSigningInStays() = test {

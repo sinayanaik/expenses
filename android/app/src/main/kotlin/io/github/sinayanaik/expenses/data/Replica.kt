@@ -68,12 +68,12 @@ class Replica(private val db: Db) {
         check(user().let { it == null || it == user }) { "This phone has the entries of another account" }
         if (user() == user) return@withTransaction
 
-        val methods = dao.everyMethod(); val categories = dao.everyCategory(); val rules = dao.everyRule(); val entries = dao.everyTransaction()
-        val theirMethods = server.of(METHODS); val theirCategories = server.of(CATEGORIES); val theirRules = server.of(RULES); val theirEntries = server.of(TRANSACTIONS)
+        val methods = dao.everyMethod(); val categories = dao.everyCategory(); val rules = dao.everyRule(); val entries = dao.everyTransaction(); val reminders = dao.everyReminder()
+        val theirMethods = server.of(METHODS); val theirCategories = server.of(CATEGORIES); val theirRules = server.of(RULES); val theirEntries = server.of(TRANSACTIONS); val theirReminders = server.of(REMINDERS)
 
         // Ids made for "local" become those the account has on every device
         val ids = mutableMapOf<String, String>()
-        for (row in methods + categories + rules + entries) row.sync.stableKey?.let { if (row.id == stableId(Ledger.LOCAL + it)) ids[row.id] = stableId(user + it) }
+        for (row in methods + categories + rules + entries + reminders) row.sync.stableKey?.let { if (row.id == stableId(Ledger.LOCAL + it)) ids[row.id] = stableId(user + it) }
         fun to(id: String): String = ids[id] ?: id
 
         // The same thing under another id
@@ -113,6 +113,8 @@ class Replica(private val db: Db) {
         // The server allows a fingerprint once, also when the entry that has it was deleted
         val taken = theirEntries.filter { it.fingerprint != null }.associate { it.fingerprint to it.id }
         merge(TRANSACTIONS, entries, theirEntries) { if (taken[it.fingerprint].let { id -> id == null || id == it.id }) it else it.copy(fingerprint = "${it.fingerprint}#${UUID.randomUUID().toString().take(8)}") }
+        // Marked as paid on this phone: that counts there too
+        merge(REMINDERS, reminders, theirReminders, add = { their, our -> their.copy(doneAt = our.doneAt).takeIf { our.doneAt != null && their.doneAt == null } })
 
         for (budget in dao.metaStarting(Ledger.BUDGET)) {
             val key = budget.key.removePrefix(Ledger.BUDGET)

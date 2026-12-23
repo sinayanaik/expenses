@@ -6,6 +6,7 @@ import { configured, sendCode, verifyCode, signOut, currentUser,
 import { syncNow } from '../sync.js';
 import { parseSms } from '../parser/parse.js';
 import { matchPaymentMethod, suggestCategory, fingerprint } from '../parser/resolve.js';
+import { readReminder } from '../reminders.js';
 import { toCsv } from '../csv.js';
 import { h, $, mount, toast, download, formDialog, today, monthKey, shiftMonth, monthLabel } from './dom.js';
 import { installCard } from './install.js';
@@ -302,7 +303,8 @@ function tester() {
       const { raw, ...fields } = p;
       out.textContent = JSON.stringify({ ...fields, fingerprint: fingerprint(p),
         paymentMethod: pm.method ? `${pm.method.name}${pm.isNew ? ' (new)' : ''}` : null,
-        category: c.category ? `${c.category.name} (${c.source})` : null }, null, 2);
+        category: c.category ? `${c.category.name} (${c.source})` : null,
+        reminder: readReminder(box.value, today()) }, null, 2);
     } });
   return h('section', { class: 'card' },
     h('h3', {}, 'Parser tester'),

@@ -57,7 +57,7 @@ interface HomeActions {
 }
 
 @Composable
-fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions, messages: @Composable () -> Unit = {}, tabs: @Composable () -> Unit = {}) = Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
+fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions, dues: DueActions, messages: @Composable () -> Unit = {}, tabs: @Composable () -> Unit = {}) = Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
     LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Expenses", style = MaterialTheme.typography.headlineMedium) }
         if (!access.sms || !access.notifications) item { Setup(access, actions) }
@@ -78,6 +78,12 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
                 }
             }
             item { Note(SWIPE_HINT) }
+        }
+        val open = home.due.filter { it.isOpen }
+        if (open.isNotEmpty()) {
+            item { ListTitle("Coming up (${open.size})", if (open.size > FIRST) "See all" else null) { actions.go(Screen.Accounts) } }
+            items(open.take(FIRST), key = { "due ${it.reminder.id}" }) { DueRow(it, dues, Modifier.animateItem()) }
+            item { Note(DUE_HINT) }
         }
         if (home.offerShortList) item { ShorterList(home.known.categories, actions::useShorterList, actions::keepList) }
         if (home.month.sums != Flows() || home.month.budgets.isNotEmpty()) item { Month(home.month) { actions.go(Screen.Stats) } }

@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.TextButton
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.Look
 import io.github.sinayanaik.expenses.core.AccountState
+import io.github.sinayanaik.expenses.core.Due
 import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Flows
 import io.github.sinayanaik.expenses.core.Method
@@ -49,7 +52,7 @@ private const val ADD = "new"                                    // in place of 
 
 /** What you have, what you owe, and for each account what came in and went out. [open]: the id of the one on screen. The web app's js/ui/accounts.js. */
 @Composable
-fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, month: YearMonth, onMonth: (YearMonth) -> Unit, onSave: (Method) -> Unit, onSee: (Look) -> Unit, onMerge: (Method, Method) -> Unit,
+fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, month: YearMonth, onMonth: (YearMonth) -> Unit, onSave: (Method) -> Unit, onSee: (Look) -> Unit, onMerge: (Method, Method) -> Unit, dues: DueActions,
     messages: @Composable () -> Unit, tabs: @Composable () -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val today = LocalDate.now()
@@ -70,11 +73,11 @@ fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, 
         Column(Modifier.padding(inner).fillMaxSize()) {
             when {
                 o == null || entries == null -> Unit
-                state == null -> All(o, onOpen) { editing = it }
+                state == null -> All(o, entries.due, dues, onOpen) { editing = it }
                 else -> {
                     PageTitle(state.account.name) { onOpen(null) }
                     val others = entries.known.allMethods.filter { it.id != state.account.id && sideOf(it) == state.side && !it.archived }
-                    One(state, entries.known.allMethods, month, onMonth, onEdit = { editing = state.account.id }, others, onMerge = { onMerge(state.account, it) }) { onSee(Look(Period.Month(month), Filter(accountId = state.account.id))) }
+                    One(state, entries.known.allMethods, month, onMonth, onEdit = { editing = state.account.id }, others, onMerge = { onMerge(state.account, it) }, bills = entries.due.filter { it.isOpen && it.reminder.kind == "card" && it.account?.id == state.account.id }) { onSee(Look(Period.Month(month), Filter(accountId = state.account.id))) }
                 }
             }
         }
@@ -85,7 +88,9 @@ fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, 
 private fun owed(paise: Long) = if (paise < 0) "${rupees(-paise)} in your favour" else rupees(paise)
 
 @Composable
-private fun All(o: Overview, onOpen: (String?) -> Unit, onEdit: (String) -> Unit) {
+private fun All(o: Overview, due: List<Due>, dues: DueActions, onOpen: (String?) -> Unit, onEdit: (String) -> Unit) {
+    var showPaid by rememberSaveable { mutableStateOf(false) }
+    val (toPay, paid) = due.partition { it.isOpen }
     val live = o.accounts.filterNot { it.account.archived }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Accounts", style = MaterialTheme.typography.headlineMedium) }
@@ -96,6 +101,19 @@ private fun All(o: Overview, onOpen: (String?) -> Unit, onEdit: (String) -> Unit
             }
         }
         if (o.have == null && o.owe == null) item { Note("Enter what each account has, and what you owe on each card, once. The app then keeps count with every entry.") }
+        if (due.isNotEmpty()) {
+            item(key = "coming up") {
+                Column(Modifier.padding(top = 8.dp)) {
+                    Text("Coming up", style = MaterialTheme.typography.titleMedium)
+                    val sum = toPay.sumOf { it.leftPaise ?: it.reminder.minPaise ?: 0 }
+                    Note(if (toPay.isEmpty()) "Everything is paid." else "${rupees(sum)} still to be paid.")
+                }
+            }
+            items(toPay, key = { "due ${it.reminder.id}" }) { DueRow(it, dues, Modifier.animateItem()) }
+            if (toPay.isNotEmpty()) item(key = "due hint") { Note(DUE_HINT) }
+            if (paid.isNotEmpty()) item(key = "due paid") { TextButton({ showPaid = !showPaid }, contentPadding = PaddingValues(0.dp)) { Text(if (showPaid) "Hide what is paid" else "Show ${paid.size} paid") } }
+            if (showPaid) items(paid.asReversed(), key = { "due ${it.reminder.id}" }) { DueRow(it, dues, Modifier.animateItem()) }
+        }
         fun group(title: String, side: Side?, note: String? = null) {
             val some = live.filter { it.side == side }
             if (some.isNotEmpty()) item(key = title) {
@@ -138,7 +156,7 @@ private fun Limit(a: AccountState) {
 }
 
 @Composable
-private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMonth: (YearMonth) -> Unit, onEdit: () -> Unit, others: List<Method>, onMerge: (Method) -> Unit, onSee: () -> Unit) {
+private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMonth: (YearMonth) -> Unit, onEdit: () -> Unit, others: List<Method>, onMerge: (Method) -> Unit, bills: List<Due>, onSee: () -> Unit) {
     var merging by rememberSaveable { mutableStateOf(false) }
     if (merging) MergeDialog(a.account, others, onPick = { merging = false; onMerge(it) }, onClose = { merging = false })
     val account = a.account
@@ -151,6 +169,8 @@ private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMont
                 else if (a.side != null) Button(onEdit) { Text(if (card) "Enter what you owe" else "Enter the balance") }
                 a.said?.let { Note("From the bank's message of ${shortDate(it)}, and every entry after it.") }
                 Limit(a)
+                for (b in bills) Text("Bill of ${rupees(b.leftPaise ?: b.reminder.minPaise ?: 0)}: ${dueNote(b).replaceFirstChar { it.lowercase() }}", style = MaterialTheme.typography.bodyMedium,
+                    color = if (b.overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
                 a.cycle?.let { Text("${rupees(it.spentPaise)} spent since the last bill. The next one is made on ${shortDate(it.bill)}.", style = MaterialTheme.typography.bodyMedium) }
                 if (card && (account.limitPaise == null || account.billDay == null)) Note("Add the limit and the bill day under Edit, to see what is left and what the next bill will be.")
                 val linked = methods.filter { it.paysFrom == account.id && it.id != account.id }.map { it.name }

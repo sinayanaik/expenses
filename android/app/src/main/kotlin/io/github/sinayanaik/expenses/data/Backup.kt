@@ -3,6 +3,7 @@ package io.github.sinayanaik.expenses.data
 import androidx.room.withTransaction
 import io.github.sinayanaik.expenses.core.CsvEntry
 import io.github.sinayanaik.expenses.core.STARTER_KEYS
+import io.github.sinayanaik.expenses.core.reminderKey
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.core.toCsv
 import io.github.sinayanaik.expenses.core.transactionKey
@@ -88,6 +89,8 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
         add(CATEGORIES, { starters[it.id] }) { c -> dao.categories().firstOrNull { it.name.equals(c.name, ignoreCase = true) } }
         add(RULES, { ":rule:${it.merchantKey}" }) { r -> dao.rules().firstOrNull { it.merchantKey == r.merchantKey } }
         val (new, changed, here) = add(TRANSACTIONS, { t -> t.fingerprint?.let(::transactionKey) }) { t -> t.fingerprint?.let { dao.withFingerprint(it) } }
+
+        add(REMINDERS, { r -> reminderKey(r.toCore()) }) { null }
 
         file.optJSONObject("budgets")?.let { budgets ->
             for (key in budgets.keys()) if (dao.meta(Ledger.BUDGET + to(key)) == null) ledger.setBudget(to(key), budgets.optLong(key))

@@ -6,6 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.sinayanaik.expenses.core.Due
+import io.github.sinayanaik.expenses.core.Reminder
+import io.github.sinayanaik.expenses.core.draftReminder
 import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
@@ -27,6 +30,7 @@ import io.github.sinayanaik.expenses.sms.ScanResult
 import io.github.sinayanaik.expenses.sms.scanInbox
 import io.github.sinayanaik.expenses.ui.asked
 import io.github.sinayanaik.expenses.ui.budgetNote
+import io.github.sinayanaik.expenses.ui.DueActions
 import io.github.sinayanaik.expenses.ui.counted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -37,6 +41,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 
 /** [under]: where Back goes. */
 enum class Screen(val under: Screen?) {
@@ -75,10 +80,13 @@ class Step(val text: String, val undo: Undo)
 /** The list of categories is open, for a payment that waits or a saved entry. [about] says for which one. */
 class Choosing(val about: String, val known: Known, val current: String?, val kind: String, val choose: suspend (String?) -> Unit)
 
+/** The form of a reminder is open. [due] is null for one that is not kept yet: then [keep] does that. */
+class Reminding(val reminder: Reminder, val due: Due? = null, val keep: (suspend (Reminder) -> Unit)? = null)
+
 private fun kindOf(direction: String) = if (direction == "credit") "income" else "expense"
 
 /** What the main screens show. Outlives turning the phone. */
-class MainViewModel(private val app: App) : ViewModel() {
+class MainViewModel(private val app: App) : ViewModel(), DueActions {
     private val ledger = app.ledger
     val home: StateFlow<Home?> = ledger.home.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val entries: StateFlow<Entries?> = ledger.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -92,6 +100,7 @@ class MainViewModel(private val app: App) : ViewModel() {
     /** The same, with Undo. */
     var step by mutableStateOf<Step?>(null)
     var choosing by mutableStateOf<Choosing?>(null); private set
+    var reminding by mutableStateOf<Reminding?>(null); private set
     /** A payment that needs a closer look: its card should open. Set back to null once it has. */
     var opening by mutableStateOf<Target?>(null)
     /** The account on the Accounts screen, or null for all of them, and the month it shows. */
@@ -109,6 +118,7 @@ class MainViewModel(private val app: App) : ViewModel() {
 
     fun back() = when {
         choosing != null -> choosing = null
+        reminding != null -> reminding = null
         screen == Screen.Accounts && account != null -> account = null
         else -> show(cameFrom)
     }
@@ -200,6 +210,34 @@ class MainViewModel(private val app: App) : ViewModel() {
         scan = done.copy(result = done.result.copy(leftOut = done.result.leftOut - sms))
         viewModelScope.launch { open(ledger.addWaiting(sms.body, sms.receivedAt).id) }
     }
+
+    /** Or for a bill that is still to be paid. What could not be read is asked. */
+    fun remindAnyway(sms: LeftOut) {
+        val received = sms.receivedAt.atZone(ZoneId.systemDefault()).toLocalDate()
+        val r = draftReminder(sms.body, received)
+        // Still to be paid, you say: without a better day in the message, that is today
+        reminding = Reminding(r.copy(dueOn = maxOf(r.dueOn, LocalDate.now()))) { r ->
+            ledger.addByHand(r, sms.body, sms.receivedAt)
+            (scan as? Scan.Done)?.let { scan = it.copy(result = it.result.copy(leftOut = it.result.leftOut - sms)) }
+            message = "Now under Coming up"
+        }
+    }
+
+    // ---- Coming up -----------------------------------------------------------------------
+
+    override suspend fun paid(due: Due): Boolean = lasting { step = Step("Paid: ${due.title}", ledger.markPaid(due.reminder.id)); true }
+    override suspend fun remove(due: Due): Boolean = lasting { step = Step("Removed: ${due.title}", ledger.removeReminder(due.reminder.id)); true }
+    override fun open(due: Due) { reminding = Reminding(due.reminder, due) }
+
+    /** The buttons on the form: [work] gets the reminder that is open. */
+    private fun closing(work: suspend (Reminding) -> Unit) {
+        val open = reminding ?: return                           // a second tap
+        reminding = null
+        viewModelScope.launch { work(open) }
+    }
+    fun saveReminder(r: Reminder) = closing { open -> open.keep?.invoke(r) ?: run { step = Step("Changed: ${r.payee?.ifBlank { null } ?: "reminder"}", ledger.changeReminder(r)) } }
+    fun markReminder(paid: Boolean) = closing { it.due?.let { d -> if (paid) paid(d) else step = Step("Not paid yet: ${d.title}", ledger.markPaid(d.reminder.id, false)) } }
+    fun removeReminder() = closing { it.due?.let { d -> remove(d) } }
 
     // ---- The list with ticks -------------------------------------------------------------
 

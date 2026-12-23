@@ -125,7 +125,7 @@ private fun Option(text: String, modifier: Modifier = Modifier, selected: Boolea
 @Composable
 private fun AddOption(query: String, onAdd: (String) -> Unit) = Option("+ Add “${query.collapseSpaces()}”", accent = true) { onAdd(query) }
 
-private fun typed(paise: Long?) = paise?.let(::plainAmount)?.removeSuffix(".00").orEmpty()
+internal fun typed(paise: Long?) = paise?.let(::plainAmount)?.removeSuffix(".00").orEmpty()
 
 /** Adds ([method] is null) or changes a payment method. [balance] is what it has now, or for a credit card what you owe. */
 @Composable

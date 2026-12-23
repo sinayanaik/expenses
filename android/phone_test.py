@@ -348,7 +348,7 @@ def not_payments():
     before = notifications()
     open_app()
     sms("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
-    see("Ignored: An OTP, reminder or statement")
+    see("Ignored: An OTP, request or statement")
     sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
     see("Ignored: Looks like an offer")
     if len(notifications()) > len(before) or find("To review"):

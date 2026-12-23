@@ -112,7 +112,7 @@ class BackupTest {
         val file = JSONObject(full().backup.export())
         assertEquals("expense-pwa", file.getString("app"))
         val tables = file.getJSONObject("tables")
-        assertEquals(setOf("payment_methods", "categories", "merchant_rules", "transactions"), tables.keys().asSequence().toSet())
+        assertEquals(setOf("payment_methods", "categories", "merchant_rules", "transactions", "reminders"), tables.keys().asSequence().toSet())
         val vet = tables.getJSONArray("transactions").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("merchant") == "Vet" }
         assertEquals(500.5, vet.getDouble("amount"), 0.0)
         assertEquals("""["cat"]""", vet.getJSONArray("tags").toString())
@@ -147,6 +147,17 @@ class BackupTest {
         }
         old.backup.import(without.toString())
         assertEquals(details(new), details(old))
+    }
+
+    @Test fun remindersAreInItToo() = test {
+        val old = Phone()
+        old.ledger.addText("Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on 05-11-26. Pay now to avoid late fee.")
+        old.ledger.addText("Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.12,345.00, Minimum Amount Due: Rs.617.00. Due date: 12-11-26.")
+        old.ledger.markPaid(old.ledger.entries().due.first().reminder.id)
+        val new = Phone()
+        suspend fun due(phone: Phone) = phone.ledger.entries().due.map { listOf(it.title, it.state, it.reminder.amountPaise, it.reminder.minPaise, it.reminder.dueOn, it.reminder.sms) }
+        repeat(2) { new.backup.import(old.backup.export()); assertEquals(due(old), due(new)) }
+        assertEquals(2, due(new).size)
     }
 
     @Test fun refusesOtherFiles() = test {

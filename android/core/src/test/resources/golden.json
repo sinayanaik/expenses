@@ -7933,6 +7933,2954 @@
    "goodwill finance"
   ]
  },
+ "reminders": {
+  "received": "2026-12-20",
+  "read": [
+   {
+    "sms": "Your SBI Credit Card ending 1046 statement is generated. Total Amt Due: Rs.12,345.00, Min Amt Due: Rs.617.25, payable by 05-01-27.",
+    "reminder": {
+     "kind": "card",
+     "payee": "SBI Credit Card",
+     "payee_key": null,
+     "amount": 12345,
+     "min_amount": 617.25,
+     "due_on": "2027-01-05",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Your SBI Credit Card ending 1046 statement is generated. Total Amt Due: Rs.12,345.00, Min Amt Due: Rs.617.25, payable by 05-01-27.",
+     "sure": true,
+     "key": ":due:card|1046|2027-01-05"
+    },
+    "draft": {
+     "kind": "card",
+     "payee": "SBI Credit Card",
+     "payee_key": null,
+     "amount": 12345,
+     "min_amount": 617.25,
+     "due_on": "2027-01-05",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Your SBI Credit Card ending 1046 statement is generated. Total Amt Due: Rs.12,345.00, Min Amt Due: Rs.617.25, payable by 05-01-27.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "E-statement of SBI Credit Card ending XX1046 dated 15/12/2026 has been mailed. Min Amount Due Rs 617. Total Amount Due Rs 12345.50. Pay by 05/01/2027.",
+    "reminder": {
+     "kind": "card",
+     "payee": "SBI Credit Card",
+     "payee_key": null,
+     "amount": 12345.5,
+     "min_amount": 617,
+     "due_on": "2027-01-05",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "E-statement of SBI Credit Card ending XX1046 dated 15/12/2026 has been mailed. Min Amount Due Rs 617. Total Amount Due Rs 12345.50. Pay by 05/01/2027.",
+     "sure": true,
+     "key": ":due:card|1046|2027-01-05"
+    },
+    "draft": {
+     "kind": "card",
+     "payee": "SBI Credit Card",
+     "payee_key": null,
+     "amount": 12345.5,
+     "min_amount": 617,
+     "due_on": "2027-01-05",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "E-statement of SBI Credit Card ending XX1046 dated 15/12/2026 has been mailed. Min Amount Due Rs 617. Total Amount Due Rs 12345.50. Pay by 05/01/2027.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Dear Customer, payment of your HDFC Bank Credit Card XX5521 is due on 05-Jan-27. Total due as on 15-Dec-26: Rs.8,200.00. Minimum due: Rs.410.00. Ignore if already paid. -HDFC Bank",
+    "reminder": {
+     "kind": "card",
+     "payee": "HDFC Credit Card",
+     "payee_key": null,
+     "amount": 8200,
+     "min_amount": 410,
+     "due_on": "2027-01-05",
+     "bank": "HDFC",
+     "last4": "5521",
+     "raw_sms": "Dear Customer, payment of your HDFC Bank Credit Card XX5521 is due on 05-Jan-27. Total due as on 15-Dec-26: Rs.8,200.00. Minimum due: Rs.410.00. Ignore if already paid. -HDFC Bank",
+     "sure": true,
+     "key": ":due:card|5521|2027-01-05"
+    },
+    "draft": {
+     "kind": "card",
+     "payee": "HDFC Credit Card",
+     "payee_key": null,
+     "amount": 8200,
+     "min_amount": 410,
+     "due_on": "2027-01-05",
+     "bank": "HDFC",
+     "last4": "5521",
+     "raw_sms": "Dear Customer, payment of your HDFC Bank Credit Card XX5521 is due on 05-Jan-27. Total due as on 15-Dec-26: Rs.8,200.00. Minimum due: Rs.410.00. Ignore if already paid. -HDFC Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Reminder: Your ICICI Bank Credit Card XX9012 bill of INR 4,560 is due tomorrow. Pay now to avoid late charges.",
+    "reminder": {
+     "kind": "card",
+     "payee": "ICICI Credit Card",
+     "payee_key": null,
+     "amount": 4560,
+     "min_amount": null,
+     "due_on": "2026-12-21",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "Reminder: Your ICICI Bank Credit Card XX9012 bill of INR 4,560 is due tomorrow. Pay now to avoid late charges.",
+     "sure": true,
+     "key": ":due:card|9012|2026-12-21"
+    },
+    "draft": {
+     "kind": "card",
+     "payee": "ICICI Credit Card",
+     "payee_key": null,
+     "amount": 4560,
+     "min_amount": null,
+     "due_on": "2026-12-21",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "Reminder: Your ICICI Bank Credit Card XX9012 bill of INR 4,560 is due tomorrow. Pay now to avoid late charges.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Amount due on your Axis Bank Credit Card XX7788 is overdue. Total due Rs 3,100. Please pay immediately.",
+    "reminder": {
+     "kind": "card",
+     "payee": "Axis Credit Card",
+     "payee_key": null,
+     "amount": 3100,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "7788",
+     "raw_sms": "Amount due on your Axis Bank Credit Card XX7788 is overdue. Total due Rs 3,100. Please pay immediately.",
+     "sure": false,
+     "key": ":due:card|7788|2026-12-20"
+    },
+    "draft": {
+     "kind": "card",
+     "payee": "Axis Credit Card",
+     "payee_key": null,
+     "amount": 3100,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "7788",
+     "raw_sms": "Amount due on your Axis Bank Credit Card XX7788 is overdue. Total due Rs 3,100. Please pay immediately.",
+     "sure": false
+    }
+   },
+   {
+    "sms": "Your Kotak Credit Card x2211 total due INR 9,870.00 / min due INR 494.00 will be auto-debited on 05-01-2027 from your account.",
+    "reminder": {
+     "kind": "card",
+     "payee": "Kotak Credit Card",
+     "payee_key": null,
+     "amount": 9870,
+     "min_amount": 494,
+     "due_on": "2027-01-05",
+     "bank": "Kotak",
+     "last4": "2211",
+     "raw_sms": "Your Kotak Credit Card x2211 total due INR 9,870.00 / min due INR 494.00 will be auto-debited on 05-01-2027 from your account.",
+     "sure": true,
+     "key": ":due:card|2211|2027-01-05"
+    },
+    "draft": {
+     "kind": "card",
+     "payee": "Kotak Credit Card",
+     "payee_key": null,
+     "amount": 9870,
+     "min_amount": 494,
+     "due_on": "2027-01-05",
+     "bank": "Kotak",
+     "last4": "2211",
+     "raw_sms": "Your Kotak Credit Card x2211 total due INR 9,870.00 / min due INR 494.00 will be auto-debited on 05-01-2027 from your account.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.649.00 will be debited from your HDFC Bank A/c XX4321 on 28-12-26 for NETFLIX UPI AutoPay. Not you? Call 18001234567",
+    "reminder": {
+     "kind": "autopay",
+     "payee": "Netflix",
+     "payee_key": "netflix",
+     "amount": 649,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs.649.00 will be debited from your HDFC Bank A/c XX4321 on 28-12-26 for NETFLIX UPI AutoPay. Not you? Call 18001234567",
+     "sure": true,
+     "key": ":due:autopay|netflix|2026-12-28|649.00"
+    },
+    "draft": {
+     "kind": "autopay",
+     "payee": "Netflix",
+     "payee_key": "netflix",
+     "amount": 649,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs.649.00 will be debited from your HDFC Bank A/c XX4321 on 28-12-26 for NETFLIX UPI AutoPay. Not you? Call 18001234567",
+     "sure": true
+    }
+   },
+   {
+    "sms": "E-Mandate! Rs.199.00 will be deducted on 28/12/26 for Google Play mandate UMN 5c1f@okhdfcbank. Maintain sufficient balance -HDFC Bank",
+    "reminder": {
+     "kind": "autopay",
+     "payee": "Google Play",
+     "payee_key": "google play",
+     "amount": 199,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "HDFC",
+     "last4": null,
+     "raw_sms": "E-Mandate! Rs.199.00 will be deducted on 28/12/26 for Google Play mandate UMN 5c1f@okhdfcbank. Maintain sufficient balance -HDFC Bank",
+     "sure": true,
+     "key": ":due:autopay|google play|2026-12-28|199.00"
+    },
+    "draft": {
+     "kind": "autopay",
+     "payee": "Google Play",
+     "payee_key": "google play",
+     "amount": 199,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "HDFC",
+     "last4": null,
+     "raw_sms": "E-Mandate! Rs.199.00 will be deducted on 28/12/26 for Google Play mandate UMN 5c1f@okhdfcbank. Maintain sufficient balance -HDFC Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Dear Customer, INR 119 will be charged on your ICICI Bank Credit Card XX9012 on 28-Dec-26 towards Spotify India as per your standing instruction.",
+    "reminder": {
+     "kind": "autopay",
+     "payee": "Spotify",
+     "payee_key": "spotify",
+     "amount": 119,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "Dear Customer, INR 119 will be charged on your ICICI Bank Credit Card XX9012 on 28-Dec-26 towards Spotify India as per your standing instruction.",
+     "sure": true,
+     "key": ":due:autopay|spotify|2026-12-28|119.00"
+    },
+    "draft": {
+     "kind": "autopay",
+     "payee": "Spotify",
+     "payee_key": "spotify",
+     "amount": 119,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "Dear Customer, INR 119 will be charged on your ICICI Bank Credit Card XX9012 on 28-Dec-26 towards Spotify India as per your standing instruction.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "UPI AutoPay: payment of Rs 299 to SUNRISE GYM is scheduled on 28 Dec 2026. Keep enough balance in SBI A/c XX5678.",
+    "reminder": {
+     "kind": "autopay",
+     "payee": "SUNRISE GYM",
+     "payee_key": "sunrise gym",
+     "amount": 299,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "SBI",
+     "last4": "5678",
+     "raw_sms": "UPI AutoPay: payment of Rs 299 to SUNRISE GYM is scheduled on 28 Dec 2026. Keep enough balance in SBI A/c XX5678.",
+     "sure": true,
+     "key": ":due:autopay|sunrise gym|2026-12-28|299.00"
+    },
+    "draft": {
+     "kind": "autopay",
+     "payee": "SUNRISE GYM",
+     "payee_key": "sunrise gym",
+     "amount": 299,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": "SBI",
+     "last4": "5678",
+     "raw_sms": "UPI AutoPay: payment of Rs 299 to SUNRISE GYM is scheduled on 28 Dec 2026. Keep enough balance in SBI A/c XX5678.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your YouTube Premium membership will renew on Dec 28, 2026 and Rs.149 will be debited tomorrow or later.",
+    "reminder": {
+     "kind": "autopay",
+     "payee": "YouTube",
+     "payee_key": "youtube",
+     "amount": 149,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your YouTube Premium membership will renew on Dec 28, 2026 and Rs.149 will be debited tomorrow or later.",
+     "sure": true,
+     "key": ":due:autopay|youtube|2026-12-28|149.00"
+    },
+    "draft": {
+     "kind": "autopay",
+     "payee": "YouTube",
+     "payee_key": "youtube",
+     "amount": 149,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your YouTube Premium membership will renew on Dec 28, 2026 and Rs.149 will be debited tomorrow or later.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your Airtel postpaid bill of Rs.589.82 is due on 28-12-26. Pay at airtel.in/pay. Ignore if already paid.",
+    "reminder": {
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your Airtel postpaid bill of Rs.589.82 is due on 28-12-26. Pay at airtel.in/pay. Ignore if already paid.",
+     "sure": true,
+     "key": ":due:bill|airtel|2026-12-28"
+    },
+    "draft": {
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your Airtel postpaid bill of Rs.589.82 is due on 28-12-26. Pay at airtel.in/pay. Ignore if already paid.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "BESCOM: Your electricity bill of Rs 1,240 for Dec is due on 30/12/2026. Pay on time to avoid disconnection.",
+    "reminder": {
+     "kind": "bill",
+     "payee": "BESCOM",
+     "payee_key": "bescom",
+     "amount": 1240,
+     "min_amount": null,
+     "due_on": "2026-12-30",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "BESCOM: Your electricity bill of Rs 1,240 for Dec is due on 30/12/2026. Pay on time to avoid disconnection.",
+     "sure": true,
+     "key": ":due:bill|bescom|2026-12-30"
+    },
+    "draft": {
+     "kind": "bill",
+     "payee": "BESCOM",
+     "payee_key": "bescom",
+     "amount": 1240,
+     "min_amount": null,
+     "due_on": "2026-12-30",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "BESCOM: Your electricity bill of Rs 1,240 for Dec is due on 30/12/2026. Pay on time to avoid disconnection.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Dear Customer, premium of Rs.12,500.00 for policy 123456789 is due on 02/01/2027. Pay online. -LIC of India",
+    "reminder": {
+     "kind": "bill",
+     "payee": "LIC",
+     "payee_key": "lic",
+     "amount": 12500,
+     "min_amount": null,
+     "due_on": "2027-01-02",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Dear Customer, premium of Rs.12,500.00 for policy 123456789 is due on 02/01/2027. Pay online. -LIC of India",
+     "sure": true,
+     "key": ":due:bill|lic|2027-01-02"
+    },
+    "draft": {
+     "kind": "bill",
+     "payee": "LIC",
+     "payee_key": "lic",
+     "amount": 12500,
+     "min_amount": null,
+     "due_on": "2027-01-02",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Dear Customer, premium of Rs.12,500.00 for policy 123456789 is due on 02/01/2027. Pay online. -LIC of India",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your water bill of Rs. 340 is payable by 31 Dec. Use the city app to pay.",
+    "reminder": {
+     "kind": "bill",
+     "payee": "Water",
+     "payee_key": "water",
+     "amount": 340,
+     "min_amount": null,
+     "due_on": "2026-12-31",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your water bill of Rs. 340 is payable by 31 Dec. Use the city app to pay.",
+     "sure": true,
+     "key": ":due:bill|water|2026-12-31"
+    },
+    "draft": {
+     "kind": "bill",
+     "payee": "Water",
+     "payee_key": "water",
+     "amount": 340,
+     "min_amount": null,
+     "due_on": "2026-12-31",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your water bill of Rs. 340 is payable by 31 Dec. Use the city app to pay.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Reminder! School fees of Rs 15,000 is unpaid. Last date: 24-Dec-2026. -GREEN VALLEY SCHOOL",
+    "reminder": {
+     "kind": "bill",
+     "payee": "GREEN VALLEY SCHOOL",
+     "payee_key": "green valley",
+     "amount": 15000,
+     "min_amount": null,
+     "due_on": "2026-12-24",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Reminder! School fees of Rs 15,000 is unpaid. Last date: 24-Dec-2026. -GREEN VALLEY SCHOOL",
+     "sure": true,
+     "key": ":due:bill|green valley|2026-12-24"
+    },
+    "draft": {
+     "kind": "bill",
+     "payee": "GREEN VALLEY SCHOOL",
+     "payee_key": "green valley",
+     "amount": 15000,
+     "min_amount": null,
+     "due_on": "2026-12-24",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Reminder! School fees of Rs 15,000 is unpaid. Last date: 24-Dec-2026. -GREEN VALLEY SCHOOL",
+     "sure": true
+    }
+   },
+   {
+    "sms": "ACT Fibernet bill of Rs.1,061 is due in 3 days. Pay using the app.",
+    "reminder": {
+     "kind": "bill",
+     "payee": "ACT Fibernet",
+     "payee_key": "act fibernet",
+     "amount": 1061,
+     "min_amount": null,
+     "due_on": "2026-12-23",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "ACT Fibernet bill of Rs.1,061 is due in 3 days. Pay using the app.",
+     "sure": true,
+     "key": ":due:bill|act fibernet|2026-12-23"
+    },
+    "draft": {
+     "kind": "bill",
+     "payee": "ACT Fibernet",
+     "payee_key": "act fibernet",
+     "amount": 1061,
+     "min_amount": null,
+     "due_on": "2026-12-23",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "ACT Fibernet bill of Rs.1,061 is due in 3 days. Pay using the app.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your EMI of Rs.5,430.00 for HDFC Bank Loan A/c XX3344 is due on 05-01-27. Please keep sufficient balance.",
+    "reminder": {
+     "kind": "loan",
+     "payee": "HDFC loan",
+     "payee_key": "hdfc loan",
+     "amount": 5430,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": "HDFC",
+     "last4": "3344",
+     "raw_sms": "Your EMI of Rs.5,430.00 for HDFC Bank Loan A/c XX3344 is due on 05-01-27. Please keep sufficient balance.",
+     "sure": true,
+     "key": ":due:loan|3344|2027-01-05"
+    },
+    "draft": {
+     "kind": "loan",
+     "payee": "HDFC loan",
+     "payee_key": "hdfc loan",
+     "amount": 5430,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": "HDFC",
+     "last4": "3344",
+     "raw_sms": "Your EMI of Rs.5,430.00 for HDFC Bank Loan A/c XX3344 is due on 05-01-27. Please keep sufficient balance.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Dear Customer, EMI Rs 3,200 of your Bajaj Finserv personal loan is due on 05/01/2027. We have not received your payment yet.",
+    "reminder": {
+     "kind": "loan",
+     "payee": "Bajaj Finserv loan",
+     "payee_key": "bajaj finserv",
+     "amount": 3200,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Dear Customer, EMI Rs 3,200 of your Bajaj Finserv personal loan is due on 05/01/2027. We have not received your payment yet.",
+     "sure": true,
+     "key": ":due:loan|bajaj finserv|2027-01-05"
+    },
+    "draft": {
+     "kind": "loan",
+     "payee": "Bajaj Finserv loan",
+     "payee_key": "bajaj finserv",
+     "amount": 3200,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Dear Customer, EMI Rs 3,200 of your Bajaj Finserv personal loan is due on 05/01/2027. We have not received your payment yet.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 8,000 will be debited from your A/c XX4321 on 05-Jan-27 towards loan instalment. -Kotak Bank",
+    "reminder": {
+     "kind": "loan",
+     "payee": "Kotak loan",
+     "payee_key": "kotak loan",
+     "amount": 8000,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": "Kotak",
+     "last4": null,
+     "raw_sms": "Rs 8,000 will be debited from your A/c XX4321 on 05-Jan-27 towards loan instalment. -Kotak Bank",
+     "sure": true,
+     "key": ":due:loan|kotak|2027-01-05"
+    },
+    "draft": {
+     "kind": "loan",
+     "payee": "Kotak loan",
+     "payee_key": "kotak loan",
+     "amount": 8000,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": "Kotak",
+     "last4": null,
+     "raw_sms": "Rs 8,000 will be debited from your A/c XX4321 on 05-Jan-27 towards loan instalment. -Kotak Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your Tata Power bill of Rs.910 was due on 15-12-26 and is overdue. Kindly pay.",
+    "reminder": {
+     "kind": "bill",
+     "payee": "Tata Power",
+     "payee_key": "tata power",
+     "amount": 910,
+     "min_amount": null,
+     "due_on": "2026-12-15",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your Tata Power bill of Rs.910 was due on 15-12-26 and is overdue. Kindly pay.",
+     "sure": true,
+     "key": ":due:bill|tata power|2026-12-15"
+    },
+    "draft": {
+     "kind": "bill",
+     "payee": "Tata Power",
+     "payee_key": "tata power",
+     "amount": 910,
+     "min_amount": null,
+     "due_on": "2026-12-15",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your Tata Power bill of Rs.910 was due on 15-12-26 and is overdue. Kindly pay.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Payment of Rs.4,500.00 received on your SBI Credit Card ending 1046 on 20-12-26. Total due was Rs.4,500.00, due date 05-01-27.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 4500,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Payment of Rs.4,500.00 received on your SBI Credit Card ending 1046 on 20-12-26. Total due was Rs.4,500.00, due date 05-01-27.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.5,430.00 debited from A/c XX4321 on 20-12-26 towards EMI due on 20-12-26. Avl bal Rs.10,000.00",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 5430,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": "4321",
+     "raw_sms": "Rs.5,430.00 debited from A/c XX4321 on 20-12-26 towards EMI due on 20-12-26. Avl bal Rs.10,000.00",
+     "sure": true
+    }
+   },
+   {
+    "sms": "123456 is the OTP for your payment of Rs.589 to Airtel due on 28-12-26. Do not share it.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "123456 is the OTP for your payment of Rs.589 to Airtel due on 28-12-26. Do not share it.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Get Rs.500 cashback when you pay your electricity bill due on 28-12-26 with our app!",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Get Rs.500 cashback when you pay your electricity bill due on 28-12-26 with our app!",
+     "sure": true
+    }
+   },
+   {
+    "sms": "RAVI has requested money: Rs.300 on GPay. Due today.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 300,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "RAVI has requested money: Rs.300 on GPay. Due today.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your SBI Credit Card ending 1046 statement is ready. Total Amt Due: Rs.0.00, due date 05-01-27.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 0,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Your SBI Credit Card ending 1046 statement is ready. Total Amt Due: Rs.0.00, due date 05-01-27.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "SBI Credit Card 1046: Total Amt Due Rs.250.00 Cr. Due date 05-01-27. No payment needed.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 250,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": "SBI",
+     "last4": null,
+     "raw_sms": "SBI Credit Card 1046: Total Amt Due Rs.250.00 Cr. Due date 05-01-27. No payment needed.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "AutoPay of Rs.649 for Netflix due on 20-12-26 failed due to insufficient balance.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "insufficient balance",
+     "payee_key": "insufficient balance",
+     "amount": 649,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "AutoPay of Rs.649 for Netflix due on 20-12-26 failed due to insufficient balance.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "You are eligible for a pre-approved loan of Rs.5,00,000. No EMI due till 05-01-27. Apply now",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 500000,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "You are eligible for a pre-approved loan of Rs.5,00,000. No EMI due till 05-01-27. Apply now",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your Airtel bill of Rs.589 has been paid on 20-12-26. Next bill is due on 28-01-27.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 589,
+     "min_amount": null,
+     "due_on": "2027-01-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your Airtel bill of Rs.589 has been paid on 20-12-26. Next bill is due on 28-01-27.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your Jio plan of Rs.299 expires on 28-12-26. Recharge now.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 299,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your Jio plan of Rs.299 expires on 28-12-26. Recharge now.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your payment of Rs.200 was delayed due to a technical issue on 20-12-26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "a technical issue",
+     "payee_key": "a technical",
+     "amount": 200,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your payment of Rs.200 was delayed due to a technical issue on 20-12-26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Zepto",
+     "payee_key": "zepto",
+     "amount": 1002,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Sent Rs.250.00 From HDFC Bank A/C *4321 To SWIGGY On 25/10/26 Ref 529812345678 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Swiggy",
+     "payee_key": "swiggy",
+     "amount": 250,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Sent Rs.250.00 From HDFC Bank A/C *4321 To SWIGGY On 25/10/26 Ref 529812345678 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Dear UPI user A/C X5678 debited by 120.00 on date 24Oct26 trf to BLINKIT Refno 429876543210. If not u? call 1800111109. -SBI",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Blinkit",
+     "payee_key": "blinkit",
+     "amount": 120,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "5678",
+     "raw_sms": "Dear UPI user A/C X5678 debited by 120.00 on date 24Oct26 trf to BLINKIT Refno 429876543210. If not u? call 1800111109. -SBI",
+     "sure": true
+    }
+   },
+   {
+    "sms": "INR 3,499.00 spent on ICICI Bank Card XX9012 on 23-Oct-26 at AMAZON PAY IN. Avl Lmt: INR 1,23,456.00. To dispute, call 18001080/SMS BLOCK 9012 to 9215676766",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Amazon Pay",
+     "payee_key": "amazon pay",
+     "amount": 3499,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "INR 3,499.00 spent on ICICI Bank Card XX9012 on 23-Oct-26 at AMAZON PAY IN. Avl Lmt: INR 1,23,456.00. To dispute, call 18001080/SMS BLOCK 9012 to 9215676766",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012 -Axis Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "RAHUL KUMAR",
+     "payee_key": "rahul kumar",
+     "amount": 5000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "7788",
+     "raw_sms": "Your A/c XX7788 is credited with Rs.5,000.00 on 22-10-26 by UPI from RAHUL KUMAR. UPI Ref 123456789012 -Axis Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Flipkart",
+     "payee_key": "flipkart",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "1234",
+     "raw_sms": "123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.640.00 spent on your SBI Credit Card ending 1046 at SWIGGY INSTAMART on 21/10/26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Swiggy Instamart",
+     "payee_key": "swiggy instamart",
+     "amount": 640,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.640.00 spent on your SBI Credit Card ending 1046 at SWIGGY INSTAMART on 21/10/26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.410.00 spent on your SBI Credit Card ending 1046 at SWIGGY INSTAMART on 20/10/26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Swiggy Instamart",
+     "payee_key": "swiggy instamart",
+     "amount": 410,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.410.00 spent on your SBI Credit Card ending 1046 at SWIGGY INSTAMART on 20/10/26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 349.00 debited from A/c XX4321 to VPA zomato@icici on 19-10-2026. UPI Ref No 512345678901. -HDFC Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Zomato",
+     "payee_key": "zomato",
+     "amount": 349,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs 349.00 debited from A/c XX4321 to VPA zomato@icici on 19-10-2026. UPI Ref No 512345678901. -HDFC Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Refund of Rs.799.00 from MYNTRA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Myntra",
+     "payee_key": "myntra",
+     "amount": 799,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "Refund of Rs.799.00 from MYNTRA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.150.00 reversed and credited to your A/c XX7788 on 17/10/26. -Axis Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 150,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "7788",
+     "raw_sms": "Rs.150.00 reversed and credited to your A/c XX7788 on 17/10/26. -Axis Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your SBI Card statement is generated. Total amt due Rs.12,345.00, min amt due Rs.620.00. Payment due date 05/11/26.",
+    "reminder": {
+     "kind": "card",
+     "payee": "SBI Credit Card",
+     "payee_key": null,
+     "amount": 12345,
+     "min_amount": 620,
+     "due_on": "2026-11-05",
+     "bank": "SBI",
+     "last4": null,
+     "raw_sms": "Your SBI Card statement is generated. Total amt due Rs.12,345.00, min amt due Rs.620.00. Payment due date 05/11/26.",
+     "sure": true,
+     "key": ":due:card|sbi|2026-11-05"
+    },
+    "draft": {
+     "kind": "card",
+     "payee": "SBI Credit Card",
+     "payee_key": null,
+     "amount": 12345,
+     "min_amount": 620,
+     "due_on": "2026-11-05",
+     "bank": "SBI",
+     "last4": null,
+     "raw_sms": "Your SBI Card statement is generated. Total amt due Rs.12,345.00, min amt due Rs.620.00. Payment due date 05/11/26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.50.00 cashback credited to your SBI Credit Card ending 1046 on 27/10/26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 50,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.50.00 cashback credited to your SBI Credit Card ending 1046 on 27/10/26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Cashback of Rs.25.00 from AMAZON PAY credited to your HDFC Bank A/c XX4321 on 27-10-26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Amazon Pay",
+     "payee_key": "amazon pay",
+     "amount": 25,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Cashback of Rs.25.00 from AMAZON PAY credited to your HDFC Bank A/c XX4321 on 27-10-26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Paid Rs.500.00 to ZOMATO from HDFC Bank A/c XX4321 on 27-10-26. Cashback of Rs.10.00 received. UPI Ref 529812345679",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Zomato",
+     "payee_key": "zomato",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Paid Rs.500.00 to ZOMATO from HDFC Bank A/c XX4321 on 27-10-26. Cashback of Rs.10.00 received. UPI Ref 529812345679",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.500.00 received in your Kotak Bank A/c XX4455 from priya.k@okaxis on 28-10-26. Get Rs.50 cashback on your next recharge.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "priya.k@okaxis",
+     "payee_key": "priya k",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Kotak",
+     "last4": "4455",
+     "raw_sms": "Rs.500.00 received in your Kotak Bank A/c XX4455 from priya.k@okaxis on 28-10-26. Get Rs.50 cashback on your next recharge.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Refund of Rs.799.00 for your purchase at MYNTRA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Myntra",
+     "payee_key": "myntra",
+     "amount": 799,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "Refund of Rs.799.00 for your purchase at MYNTRA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Payment of Rs.4,500.00 received towards your SBI Credit Card ending 1046 on 27/10/26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 4500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Payment of Rs.4,500.00 received towards your SBI Credit Card ending 1046 on 27/10/26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "We have received payment of Rs.4,500.00 via UPI & the same has been credited to your SBI Credit Card. Your available limit is Rs.55,000.00.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 4500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": null,
+     "raw_sms": "We have received payment of Rs.4,500.00 via UPI & the same has been credited to your SBI Credit Card. Your available limit is Rs.55,000.00.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.4,500.00 debited from HDFC Bank A/c XX4321 on 27-10-26 towards SBI Card XX1046. Ref 529812345678",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "HDFC Bank A/c XX4321",
+     "payee_key": "hdfc bank",
+     "amount": 4500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs.4,500.00 debited from HDFC Bank A/c XX4321 on 27-10-26 towards SBI Card XX1046. Ref 529812345678",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Sent Rs.4500.00 From HDFC Bank A/C *4321 To CRED Club On 25/10/26 Ref 529812345678",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "CRED Club",
+     "payee_key": "cred club",
+     "amount": 4500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Sent Rs.4500.00 From HDFC Bank A/C *4321 To CRED Club On 25/10/26 Ref 529812345678",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Sent Rs.900.00 From HDFC Bank A/C *4321 To CRED Club On 25/10/26 Ref 529812345670",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "CRED Club",
+     "payee_key": "cred club",
+     "amount": 900,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Sent Rs.900.00 From HDFC Bank A/C *4321 To CRED Club On 25/10/26 Ref 529812345670",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.250.00 spent on your SBI Credit Card ending 1046 at CREDENCE CAFE on 26/10/26 by credit card payment.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "CREDENCE CAFE",
+     "payee_key": "credence cafe",
+     "amount": 250,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.250.00 spent on your SBI Credit Card ending 1046 at CREDENCE CAFE on 26/10/26 by credit card payment.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Dear Customer, your available limit is Rs.55,000.00 on SBI Credit Card ending 1046.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 55000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Dear Customer, your available limit is Rs.55,000.00 on SBI Credit Card ending 1046.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Credit Alert! Rs.250.00 credited to HDFC Bank A/c XX4321 on 01-12-26 from VPA *asha21@okicici (UPI 612345678901)",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "asha21@okicici",
+     "payee_key": "asha21",
+     "amount": 250,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Credit Alert! Rs.250.00 credited to HDFC Bank A/c XX4321 on 01-12-26 from VPA *asha21@okicici (UPI 612345678901)",
+     "sure": true
+    }
+   },
+   {
+    "sms": "INR 40000.00 credited to Axis Bank A/c XX7788 on 02-12-26 at 17:06:09 IST. Ref: NEFT/CITIN00612345678/ACMETECH.View bal: https://example.com/bal",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "ACMETECH",
+     "payee_key": "acmetech",
+     "amount": 40000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "7788",
+     "raw_sms": "INR 40000.00 credited to Axis Bank A/c XX7788 on 02-12-26 at 17:06:09 IST. Ref: NEFT/CITIN00612345678/ACMETECH.View bal: https://example.com/bal",
+     "sure": true
+    }
+   },
+   {
+    "sms": "INR 900.00 credited to Axis Bank A/c XX7788 on 02-12-26 at 17:06:09 IST. Ref: NEFT/CITIN00612345679/MEENA K IYER.View bal: https://example.com/bal",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "MEENA K IYER",
+     "payee_key": "meena k",
+     "amount": 900,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "7788",
+     "raw_sms": "INR 900.00 credited to Axis Bank A/c XX7788 on 02-12-26 at 17:06:09 IST. Ref: NEFT/CITIN00612345679/MEENA K IYER.View bal: https://example.com/bal",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs. 7,000 received in slice A/c xx2468 on 02-Dec-26 from MOHAN LAL via UPI (Ref ID: 612345678902). Avl. Bal. Rs. 7,125.50 - slice",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "MOHAN LAL",
+     "payee_key": "mohan lal",
+     "amount": 7000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "slice",
+     "last4": "2468",
+     "raw_sms": "Rs. 7,000 received in slice A/c xx2468 on 02-Dec-26 from MOHAN LAL via UPI (Ref ID: 612345678902). Avl. Bal. Rs. 7,125.50 - slice",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs. 7,000 sent from a/c xx2468 on 02-Dec-26 to MOHAN LAL (UPI Ref: 612345678903). Not you? Call 08012345678 - slice",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "MOHAN LAL",
+     "payee_key": "mohan lal",
+     "amount": 7000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "slice",
+     "last4": "2468",
+     "raw_sms": "Rs. 7,000 sent from a/c xx2468 on 02-Dec-26 to MOHAN LAL (UPI Ref: 612345678903). Not you? Call 08012345678 - slice",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs. 500 received in slice A/c xx2468 on 03-Dec-26 from MOHAN LAL via UPI (Ref ID: 612345678904). Avl. Bal. Rs. 7,625.50 - slice",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "MOHAN LAL",
+     "payee_key": "mohan lal",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "slice",
+     "last4": "2468",
+     "raw_sms": "Rs. 500 received in slice A/c xx2468 on 03-Dec-26 from MOHAN LAL via UPI (Ref ID: 612345678904). Avl. Bal. Rs. 7,625.50 - slice",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs. 500 received in slice A/c xx2468 on 03-Dec-26 from MOHAN LAL via UPI (Ref ID: 612345678905). Avl. Bal. Rs. 7,625.50 - slice",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "MOHAN LAL",
+     "payee_key": "mohan lal",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "slice",
+     "last4": "2468",
+     "raw_sms": "Rs. 500 received in slice A/c xx2468 on 03-Dec-26 from MOHAN LAL via UPI (Ref ID: 612345678905). Avl. Bal. Rs. 7,625.50 - slice",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Payment of INR 8222.50 has been received towards your Axis Bank Credit Card XX3040 on 03-12-26 - Axis Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 8222.5,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "3040",
+     "raw_sms": "Payment of INR 8222.50 has been received towards your Axis Bank Credit Card XX3040 on 03-12-26 - Axis Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Thank you AU Bank Credit Cardholder! Payment of INR 5,000.00 was credited to your Card xx6789 on 03/12/2026. -AU Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 5000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "AU",
+     "last4": "6789",
+     "raw_sms": "Thank you AU Bank Credit Cardholder! Payment of INR 5,000.00 was credited to your Card xx6789 on 03/12/2026. -AU Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Spent INR 1537 using Axis Bank Credit Card no. XX3040 on 04-12-26 19:02:05 IST at FLIPKART PA. Avl limit: INR 185911. Not you? SMS BLOCK 3040 to +919876543210.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Flipkart",
+     "payee_key": "flipkart",
+     "amount": 1537,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "3040",
+     "raw_sms": "Spent INR 1537 using Axis Bank Credit Card no. XX3040 on 04-12-26 19:02:05 IST at FLIPKART PA. Avl limit: INR 185911. Not you? SMS BLOCK 3040 to +919876543210.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Spent INR 99 using Axis Bank Credit Card no. XX3040 on 04-12-26 19:02:05 IST at FLIPKART PA. Avl limit: INR 185911. Not you? SMS BLOCK 3040 to +919876543210.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Flipkart",
+     "payee_key": "flipkart",
+     "amount": 99,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "3040",
+     "raw_sms": "Spent INR 99 using Axis Bank Credit Card no. XX3040 on 04-12-26 19:02:05 IST at FLIPKART PA. Avl limit: INR 185911. Not you? SMS BLOCK 3040 to +919876543210.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.4,560.00 has been credited to your credit card ending with 1046 as reversal of UPI trxn. dated 08-12-26 at MEENASTORES (UPI Ref No. 612345678906) - SBI Card",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "MEENASTORES",
+     "payee_key": "meenastores",
+     "amount": 4560,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.4,560.00 has been credited to your credit card ending with 1046 as reversal of UPI trxn. dated 08-12-26 at MEENASTORES (UPI Ref No. 612345678906) - SBI Card",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.2,730.00 has been credited to your credit card ending with 1046 as reversal of UPI trxn. dated 09-12-26 at AirbnbPaymentsIndia (UPI Ref No. 612345678907) - SBI Card",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Airbnb",
+     "payee_key": "airbnb",
+     "amount": 2730,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.2,730.00 has been credited to your credit card ending with 1046 as reversal of UPI trxn. dated 09-12-26 at AirbnbPaymentsIndia (UPI Ref No. 612345678907) - SBI Card",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Congratulations! Cashback of INR 365 has been credited to your Axis Bank Flipkart Credit Card XX3040 towards your last month spends - Axis Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 365,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "3040",
+     "raw_sms": "Congratulations! Cashback of INR 365 has been credited to your Axis Bank Flipkart Credit Card XX3040 towards your last month spends - Axis Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Received! INR 20,000.00 in HDFC Bank A/c xx4321 On 11-12-26 For IMPS -ACMEFINANCELIMITED- 612345678908 Avl bal INR 32,196.36",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "ACMEFINANCELIMITED",
+     "payee_key": "acmefinancelimited",
+     "amount": 20000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Received! INR 20,000.00 in HDFC Bank A/c xx4321 On 11-12-26 For IMPS -ACMEFINANCELIMITED- 612345678908 Avl bal INR 32,196.36",
+     "sure": true
+    }
+   },
+   {
+    "sms": "ICICI Bank Credit Card XX9012 debited for INR 299.00 on 17-Dec-26 for UPI-612345678909-Youtube. To dispute call 18001080/SMS BLOCK 9012 to 9215676766",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "YouTube",
+     "payee_key": "youtube",
+     "amount": 299,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "ICICI Bank Credit Card XX9012 debited for INR 299.00 on 17-Dec-26 for UPI-612345678909-Youtube. To dispute call 18001080/SMS BLOCK 9012 to 9215676766",
+     "sure": true
+    }
+   },
+   {
+    "sms": "UPI Mandate: Sent Rs.704.20 from HDFC Bank A/c 4321 To AIRTEL PAYMENTS BANK L 20/12/26 Ref 612345678910 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 704.2,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "UPI Mandate: Sent Rs.704.20 from HDFC Bank A/c 4321 To AIRTEL PAYMENTS BANK L 20/12/26 Ref 612345678910 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.4,714.00 spent on your SBI Credit Card ending with 1046 at MAKEMYTRIPINDIAPAYU on 13-12-26 via UPI (Ref No. 612345678911). Trxn. not done by you? Report at https://sbicard.com/Dispute",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "MakeMyTrip",
+     "payee_key": "makemytrip",
+     "amount": 4714,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.4,714.00 spent on your SBI Credit Card ending with 1046 at MAKEMYTRIPINDIAPAYU on 13-12-26 via UPI (Ref No. 612345678911). Trxn. not done by you? Report at https://sbicard.com/Dispute",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Sent Rs.80.00 From HDFC Bank A/C *4321 To KOLAR STORES On 20/12/26 Ref 612345678912 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "KOLAR STORES",
+     "payee_key": "kolar stores",
+     "amount": 80,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Sent Rs.80.00 From HDFC Bank A/C *4321 To KOLAR STORES On 20/12/26 Ref 612345678912 Not You? Call 18002586161/SMS BLOCK UPI to 7308080808",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 500.00 debited from A/c XX5678 on 20-12-26 to ICICI PRUDENTIAL. UPI Ref 612345678913 -Canara Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "ICICI PRUDENTIAL",
+     "payee_key": "icici prudential",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Canara",
+     "last4": "5678",
+     "raw_sms": "Rs 500.00 debited from A/c XX5678 on 20-12-26 to ICICI PRUDENTIAL. UPI Ref 612345678913 -Canara Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 20-12-26 by VPA stays@okaxis (UPI 612345678914)",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "stays@okaxis",
+     "payee_key": "stays",
+     "amount": 3000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 20-12-26 by VPA stays@okaxis (UPI 612345678914)",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 310.00 reversed to HDFC Bank A/c XX4321 for failed txn on 20-12-26. Ref 612345678915",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 310,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs 310.00 reversed to HDFC Bank A/c XX4321 for failed txn on 20-12-26. Ref 612345678915",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Paid Rs. 45 to Ramesh Kirana Store via UPI. Ref 612345678901",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Ramesh Kirana Store",
+     "payee_key": "ramesh kirana",
+     "amount": 45,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Paid Rs. 45 to Ramesh Kirana Store via UPI. Ref 612345678901",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 500 debited from a/c **1234 on 05-Nov for NACH. Info: ACH/LIC OF INDIA/77.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "LIC",
+     "payee_key": "lic",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": "1234",
+     "raw_sms": "Rs 500 debited from a/c **1234 on 05-Nov for NACH. Info: ACH/LIC OF INDIA/77.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "INR 1,200 spent using ICICI Bank Card XX9012 on 04-Nov-26 on IND*AMAZON. Avl Limit: INR 2,00,000.00.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Amazon",
+     "payee_key": "amazon",
+     "amount": 1200,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "INR 1,200 spent using ICICI Bank Card XX9012 on 04-Nov-26 on IND*AMAZON. Avl Limit: INR 2,00,000.00.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "₹99 paid to netflix@icici from Kotak Bank a/c x4455. UPI Ref:612340000001",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Netflix",
+     "payee_key": "netflix",
+     "amount": 99,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Kotak",
+     "last4": "4455",
+     "raw_sms": "₹99 paid to netflix@icici from Kotak Bank a/c x4455. UPI Ref:612340000001",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.250.00 spent on your SBI Credit Card ending 1046 at CAFÉ MÜNCHEN on 03/11/26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "CAFÉ MÜNCHEN",
+     "payee_key": "caf m",
+     "amount": 250,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Rs.250.00 spent on your SBI Credit Card ending 1046 at CAFÉ MÜNCHEN on 03/11/26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "आपके खाते XX1234 से Rs.75.50 debited 02-11-26 को UPI Ref 612345000001 -SBI",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 75.5,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": null,
+     "raw_sms": "आपके खाते XX1234 से Rs.75.50 debited 02-11-26 को UPI Ref 612345000001 -SBI",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Your a/c no. XXXXXXXX5678 is credited by Rs.10.00 on 2026-11-01 (IMPS Ref no 630512345678)-PNB",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 10,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "PNB",
+     "last4": "5678",
+     "raw_sms": "Your a/c no. XXXXXXXX5678 is credited by Rs.10.00 on 2026-11-01 (IMPS Ref no 630512345678)-PNB",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Txn of INR 2,345.6 done on OneCard ending in 7788 at DECATHLON SPORTS INDIA on 31 Oct 2026",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Decathlon",
+     "payee_key": "decathlon",
+     "amount": 2345.6,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "OneCard",
+     "last4": null,
+     "raw_sms": "Txn of INR 2,345.6 done on OneCard ending in 7788 at DECATHLON SPORTS INDIA on 31 Oct 2026",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Spent Rs.1800\nOn HDFC Bank Card 5566\nAt UBER INDIA SYSTEMS\nOn 2026-10-30:21:14:05\nNot You?",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Uber",
+     "payee_key": "uber",
+     "amount": 1800,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": null,
+     "raw_sms": "Spent Rs.1800\nOn HDFC Bank Card 5566\nAt UBER INDIA SYSTEMS\nOn 2026-10-30:21:14:05\nNot You?",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 5,00,000.00 credited to HDFC Bank A/c XX4321 on 01-11-26 from ACME TECHNOLOGIES PVT LTD. Avl bal INR 6,00,000",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "ACME TECHNOLOGIES PVT LTD",
+     "payee_key": "acme",
+     "amount": 500000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs 5,00,000.00 credited to HDFC Bank A/c XX4321 on 01-11-26 from ACME TECHNOLOGIES PVT LTD. Avl bal INR 6,00,000",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Amt Sent Rs.60.00\nFrom HDFC Bank A/C *4321\nTo CHAI POINT\nOn 05-11\nRef 531234567890",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "CHAI POINT",
+     "payee_key": "chai point",
+     "amount": 60,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Amt Sent Rs.60.00\nFrom HDFC Bank A/C *4321\nTo CHAI POINT\nOn 05-11\nRef 531234567890",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Cash withdrawal of Rs.2000 from ATM using Debit Card XX3344 on 29/10/2026. Avl Bal Rs.9,500.10 -Axis Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "ATM",
+     "payee_key": "atm",
+     "amount": 2000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Axis",
+     "last4": "3344",
+     "raw_sms": "Cash withdrawal of Rs.2000 from ATM using Debit Card XX3344 on 29/10/2026. Avl Bal Rs.9,500.10 -Axis Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Dear Customer, Rs.12.00 debited; SHARMA MEDICAL STORE credited. UPI:612345678999. ICICI Bank Acct XX900",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "SHARMA MEDICAL STORE",
+     "payee_key": "sharma medical",
+     "amount": 12,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": null,
+     "raw_sms": "Dear Customer, Rs.12.00 debited; SHARMA MEDICAL STORE credited. UPI:612345678999. ICICI Bank Acct XX900",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Received Rs.350.00 in your Kotak Bank AC X4455 from priya.k@okaxis on 28-10-26.UPI Ref:530199999999.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "priya.k@okaxis",
+     "payee_key": "priya k",
+     "amount": 350,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Kotak",
+     "last4": null,
+     "raw_sms": "Received Rs.350.00 in your Kotak Bank AC X4455 from priya.k@okaxis on 28-10-26.UPI Ref:530199999999.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Payment of Rs.4,500.00 received towards your SBI Credit Card ending 1046 on 27/10/26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 4500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "SBI",
+     "last4": "1046",
+     "raw_sms": "Payment of Rs.4,500.00 received towards your SBI Credit Card ending 1046 on 27/10/26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs., paid to nobody",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "nobody",
+     "payee_key": "nobody",
+     "amount": 0,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Rs., paid to nobody",
+     "sure": true
+    }
+   },
+   {
+    "sms": "No money here at all, only words from A FRIEND.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "all, only words from A FRIEND",
+     "payee_key": "all only",
+     "amount": null,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "No money here at all, only words from A FRIEND.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.15 paid on 9Nov25,14:20 to INDIAN OIL PETROL PUMP, ref AB12CD34EF",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "INDIAN OIL PETROL PUMP",
+     "payee_key": "indian oil",
+     "amount": 15,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Rs.15 paid on 9Nov25,14:20 to INDIAN OIL PETROL PUMP, ref AB12CD34EF",
+     "sure": true
+    }
+   },
+   {
+    "sms": "You have done a UPI txn. Rs.500 sent to VPA 9876543210@ybl on 31Dec",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "9876543210@ybl",
+     "payee_key": "9876543210",
+     "amount": 500,
+     "min_amount": null,
+     "due_on": "2026-12-31",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "You have done a UPI txn. Rs.500 sent to VPA 9876543210@ybl on 31Dec",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.899.00 charged on Yes Bank card no. 4321 at www.1mg.com. Txn ID: 77889900112",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Tata 1mg",
+     "payee_key": "tata 1mg",
+     "amount": 899,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Yes Bank",
+     "last4": "4321",
+     "raw_sms": "Rs.899.00 charged on Yes Bank card no. 4321 at www.1mg.com. Txn ID: 77889900112",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Refund of Rs.120.00 for your purchase from CROMA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Croma",
+     "payee_key": "croma",
+     "amount": 120,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": "9012",
+     "raw_sms": "Refund of Rs.120.00 for your purchase from CROMA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 300 reversed to your HDFC Bank A/c XX4321 on 01-11-26 for failed txn. Ref 612345678902",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 300,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs 300 reversed to your HDFC Bank A/c XX4321 on 01-11-26 for failed txn. Ref 612345678902",
+     "sure": true
+    }
+   },
+   {
+    "sms": "You have earned Rs.12 cashback on PAYTM. It has been added to your wallet.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 12,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "You have earned Rs.12 cashback on PAYTM. It has been added to your wallet.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "DEAR CARDMEMBER, PAYMENT OF Rs. 5000.00 RECEIVED TOWARDS YOUR CREDIT CARD ENDING WITH 1234 ON 12-10-2026. YOUR AVAILABLE LIMIT IS RS. 100000.00",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 5000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": null,
+     "last4": "1234",
+     "raw_sms": "DEAR CARDMEMBER, PAYMENT OF Rs. 5000.00 RECEIVED TOWARDS YOUR CREDIT CARD ENDING WITH 1234 ON 12-10-2026. YOUR AVAILABLE LIMIT IS RS. 100000.00",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 4500.00 debited from a/c **4321 on 12-10-26 to VPA cred.club@axisb (UPI Ref No 629812345678). -HDFC Bank",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "cred.club@axisb",
+     "payee_key": "cred club",
+     "amount": 4500,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs 4500.00 debited from a/c **4321 on 12-10-26 to VPA cred.club@axisb (UPI Ref No 629812345678). -HDFC Bank",
+     "sure": true
+    }
+   },
+   {
+    "sms": "INR 7,250.00 debited from your ICICI Bank Acct XX900 on 12-Oct-26 for HDFC credit card bill. UPI:612345678990",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": null,
+     "payee_key": null,
+     "amount": 7250,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "ICICI",
+     "last4": null,
+     "raw_sms": "INR 7,250.00 debited from your ICICI Bank Acct XX900 on 12-Oct-26 for HDFC credit card bill. UPI:612345678990",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.99 debited from HDFC Bank Debit Card XX3344 at SBI CARDS on 12-10-26.",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "SBI CARDS",
+     "payee_key": "sbi cards",
+     "amount": 99,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "3344",
+     "raw_sms": "Rs.99 debited from HDFC Bank Debit Card XX3344 at SBI CARDS on 12-10-26.",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 250.00 debited from A/c XX4321 on 12-10-26. Info: UPI/P2M/612345678914/BLINKIT/HDFC. Clear Bal INR -120.50",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "Blinkit",
+     "payee_key": "blinkit",
+     "amount": 250,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "HDFC",
+     "last4": "4321",
+     "raw_sms": "Rs 250.00 debited from A/c XX4321 on 12-10-26. Info: UPI/P2M/612345678914/BLINKIT/HDFC. Clear Bal INR -120.50",
+     "sure": true
+    }
+   },
+   {
+    "sms": "INR 25,000.00 credited to IndusInd Bank A/c XX5511 on 01-12-26 towards SALARY from ACME MOTORS. Available balance: ₹41,020.75",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "ACME MOTORS",
+     "payee_key": "acme motors",
+     "amount": 25000,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "IndusInd",
+     "last4": "5511",
+     "raw_sms": "INR 25,000.00 credited to IndusInd Bank A/c XX5511 on 01-12-26 towards SALARY from ACME MOTORS. Available balance: ₹41,020.75",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs 60 sent to 9876543210@airtel from Federal Bank a/c XX7711 on 01-12-26, UPI 612345678915. Do not share your PIN",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "9876543210@airtel",
+     "payee_key": "9876543210",
+     "amount": 60,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Federal Bank",
+     "last4": "7711",
+     "raw_sms": "Rs 60 sent to 9876543210@airtel from Federal Bank a/c XX7711 on 01-12-26, UPI 612345678915. Do not share your PIN",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.70.00 paid at IND*RAILWAY CATERING on 01-12-26 using RBL Credit Card ending 9911. If this was not you call 02261156300",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "RAILWAY CATERING",
+     "payee_key": "railway catering",
+     "amount": 70,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "RBL",
+     "last4": "9911",
+     "raw_sms": "Rs.70.00 paid at IND*RAILWAY CATERING on 01-12-26 using RBL Credit Card ending 9911. If this was not you call 02261156300",
+     "sure": true
+    }
+   },
+   {
+    "sms": "IMPS/612345678916/RAVI KIRAN credited Rs.75 to Union Bank of India a/c XX8811 on 02-12-26",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "RAVI KIRAN",
+     "payee_key": "ravi kiran",
+     "amount": 75,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "Union Bank",
+     "last4": "8811",
+     "raw_sms": "IMPS/612345678916/RAVI KIRAN credited Rs.75 to Union Bank of India a/c XX8811 on 02-12-26",
+     "sure": true
+    }
+   },
+   {
+    "sms": "Rs.80 sent via UPI to CENTRAL BANK STAFF CANTEEN from A/c XX2468 on 02-12-26 - slice",
+    "reminder": null,
+    "draft": {
+     "kind": "bill",
+     "payee": "CENTRAL BANK STAFF CANTEEN",
+     "payee_key": "central bank",
+     "amount": 80,
+     "min_amount": null,
+     "due_on": "2026-12-20",
+     "bank": "slice",
+     "last4": "2468",
+     "raw_sms": "Rs.80 sent via UPI to CENTRAL BANK STAFF CANTEEN from A/c XX2468 on 02-12-26 - slice",
+     "sure": true
+    }
+   }
+  ],
+  "today": "2027-01-02",
+  "zone": "Asia/Kolkata",
+  "reminders": [
+   {
+    "id": "last bill",
+    "kind": "card",
+    "payee": "SBI Credit Card",
+    "payee_key": null,
+    "amount": 9000,
+    "min_amount": null,
+    "due_on": "2026-12-05",
+    "bank": "SBI",
+    "last4": "1046",
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-11-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "part paid",
+    "kind": "card",
+    "payee": "SBI Credit Card",
+    "payee_key": null,
+    "amount": 12345,
+    "min_amount": 617,
+    "due_on": "2027-01-05",
+    "bank": "SBI",
+    "last4": "1046",
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "paid from savings",
+    "kind": "card",
+    "payee": "ICICI Credit Card",
+    "payee_key": null,
+    "amount": 4560,
+    "min_amount": null,
+    "due_on": "2027-01-04",
+    "bank": "ICICI",
+    "last4": "9012",
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "only a minimum",
+    "kind": "card",
+    "payee": "Axis Credit Card",
+    "payee_key": null,
+    "amount": null,
+    "min_amount": 200,
+    "due_on": "2027-01-08",
+    "bank": "Axis",
+    "last4": "7788",
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "airtel",
+    "kind": "bill",
+    "payee": "Airtel",
+    "payee_key": "airtel",
+    "amount": 589.82,
+    "min_amount": null,
+    "due_on": "2026-12-28",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "late",
+    "kind": "bill",
+    "payee": "BESCOM",
+    "payee_key": "bescom",
+    "amount": 1240,
+    "min_amount": null,
+    "due_on": "2026-12-30",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "gas part",
+    "kind": "bill",
+    "payee": "Indane",
+    "payee_key": "indane",
+    "amount": 1000,
+    "min_amount": null,
+    "due_on": "2027-01-03",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "with a fee",
+    "kind": "bill",
+    "payee": "Jio",
+    "payee_key": "jio",
+    "amount": 299,
+    "min_amount": null,
+    "due_on": "2027-01-03",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "emi",
+    "kind": "loan",
+    "payee": "HDFC loan",
+    "payee_key": "hdfc loan",
+    "amount": 5430,
+    "min_amount": null,
+    "due_on": "2027-01-05",
+    "bank": null,
+    "last4": "3344",
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "emi before",
+    "kind": "loan",
+    "payee": "HDFC loan",
+    "payee_key": "hdfc loan",
+    "amount": 5430,
+    "min_amount": null,
+    "due_on": "2026-12-05",
+    "bank": null,
+    "last4": "3344",
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-11-30T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "netflix",
+    "kind": "autopay",
+    "payee": "Netflix",
+    "payee_key": "netflix",
+    "amount": 649,
+    "min_amount": null,
+    "due_on": "2027-01-02",
+    "bank": "HDFC",
+    "last4": "4321",
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "gym one",
+    "kind": "autopay",
+    "payee": "Gym",
+    "payee_key": "gym",
+    "amount": 299,
+    "min_amount": null,
+    "due_on": "2027-01-01",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "gym two",
+    "kind": "autopay",
+    "payee": "Spotify",
+    "payee_key": "spotify",
+    "amount": 299,
+    "min_amount": null,
+    "due_on": "2027-01-01",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "never came",
+    "kind": "autopay",
+    "payee": "Google Play",
+    "payee_key": "google play",
+    "amount": 199,
+    "min_amount": null,
+    "due_on": "2026-12-28",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "by hand",
+    "kind": "bill",
+    "payee": "Rent",
+    "payee_key": "rent",
+    "amount": 15000,
+    "min_amount": null,
+    "due_on": "2027-01-01",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": "2027-01-01T05:00:00.000Z",
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "removed",
+    "kind": "bill",
+    "payee": "Water",
+    "payee_key": "water",
+    "amount": 340,
+    "min_amount": null,
+    "due_on": "2027-01-03",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": "2027-01-01T05:00:00.000Z"
+   },
+   {
+    "id": "long ago",
+    "kind": "bill",
+    "payee": "School",
+    "payee_key": "school",
+    "amount": 100,
+    "min_amount": null,
+    "due_on": "2026-11-01",
+    "bank": null,
+    "last4": null,
+    "raw_sms": null,
+    "done_at": null,
+    "created_at": "2026-12-16T06:00:00.000Z",
+    "deleted_at": null
+   }
+  ],
+  "rows": [
+   {
+    "id": "e0",
+    "occurred_on": "2026-12-04",
+    "direction": "credit",
+    "amount": 9000,
+    "payment_method_id": "sbi",
+    "category_id": "cardbill",
+    "merchant": null,
+    "merchant_key": null,
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2026-12-04T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e1",
+    "occurred_on": "2026-12-20",
+    "direction": "credit",
+    "amount": 5000,
+    "payment_method_id": "sbi",
+    "category_id": "cardbill",
+    "merchant": null,
+    "merchant_key": null,
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2026-12-20T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e2",
+    "occurred_on": "2027-01-01",
+    "direction": "credit",
+    "amount": 345.5,
+    "payment_method_id": "sbi",
+    "category_id": "cardbill",
+    "merchant": null,
+    "merchant_key": null,
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2027-01-01T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e3",
+    "occurred_on": "2027-01-02",
+    "direction": "debit",
+    "amount": 4560,
+    "payment_method_id": "hdfc",
+    "category_id": "cardbill",
+    "merchant": "cred",
+    "merchant_key": "cred",
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2027-01-02T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e4",
+    "occurred_on": "2026-12-26",
+    "direction": "debit",
+    "amount": 589.82,
+    "payment_method_id": "hdfc",
+    "category_id": "bills",
+    "merchant": "airtel",
+    "merchant_key": "airtel",
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2026-12-26T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e5",
+    "occurred_on": "2026-12-20",
+    "direction": "debit",
+    "amount": 400,
+    "payment_method_id": "hdfc",
+    "category_id": "bills",
+    "merchant": "indane",
+    "merchant_key": "indane",
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2026-12-20T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e6",
+    "occurred_on": "2027-01-02",
+    "direction": "debit",
+    "amount": 304,
+    "payment_method_id": "hdfc",
+    "category_id": null,
+    "merchant": "jio",
+    "merchant_key": "jio",
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2027-01-02T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e7",
+    "occurred_on": "2027-01-01",
+    "direction": "debit",
+    "amount": 299,
+    "payment_method_id": "hdfc",
+    "category_id": "food",
+    "merchant": "cafe",
+    "merchant_key": "cafe",
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2027-01-01T07:00:00.000Z",
+    "deleted_at": null
+   },
+   {
+    "id": "e8",
+    "occurred_on": "2026-12-10",
+    "direction": "debit",
+    "amount": 1240,
+    "payment_method_id": "hdfc",
+    "category_id": "food",
+    "merchant": "dinner",
+    "merchant_key": "dinner",
+    "tags": [],
+    "notes": null,
+    "source": "sms",
+    "raw_sms": null,
+    "ref_no": null,
+    "created_at": "2026-12-10T07:00:00.000Z",
+    "deleted_at": null
+   }
+  ],
+  "methods": [
+   {
+    "id": "sbi",
+    "name": "My SBI card",
+    "type": "credit_card",
+    "bank": "SBI",
+    "last4": "1046",
+    "keywords": [],
+    "archived": false,
+    "deleted_at": null
+   },
+   {
+    "id": "icici",
+    "name": "ICICI card",
+    "type": "credit_card",
+    "bank": "ICICI",
+    "last4": "9012",
+    "keywords": [],
+    "archived": false,
+    "deleted_at": null
+   },
+   {
+    "id": "hdfc",
+    "name": "HDFC savings",
+    "type": "bank_account",
+    "bank": "HDFC",
+    "last4": "4321",
+    "keywords": [],
+    "archived": false,
+    "deleted_at": null
+   }
+  ],
+  "categories": [
+   {
+    "id": "bills",
+    "name": "Bills",
+    "kind": "expense",
+    "icon": null
+   },
+   {
+    "id": "cardbill",
+    "name": "Card bill payment",
+    "kind": "transfer",
+    "icon": "Card bill payment"
+   },
+   {
+    "id": "food",
+    "name": "Food & dining",
+    "kind": "expense",
+    "icon": null
+   }
+  ],
+  "comingUp": [
+   {
+    "id": "emi before",
+    "title": "HDFC loan ••3344",
+    "account": null,
+    "state": "open",
+    "paid": 0,
+    "left": 543000,
+    "overdue": true
+   },
+   {
+    "id": "last bill",
+    "title": "My SBI card",
+    "account": "sbi",
+    "state": "paid",
+    "paid": 900000,
+    "left": 0,
+    "overdue": false
+   },
+   {
+    "id": "airtel",
+    "title": "Airtel",
+    "account": null,
+    "state": "paid",
+    "paid": 58982,
+    "left": 0,
+    "overdue": false
+   },
+   {
+    "id": "late",
+    "title": "BESCOM",
+    "account": null,
+    "state": "open",
+    "paid": 0,
+    "left": 124000,
+    "overdue": true
+   },
+   {
+    "id": "by hand",
+    "title": "Rent",
+    "account": null,
+    "state": "paid",
+    "paid": 0,
+    "left": 0,
+    "overdue": false
+   },
+   {
+    "id": "gym one",
+    "title": "Gym",
+    "account": null,
+    "state": "paid",
+    "paid": 29900,
+    "left": 0,
+    "overdue": false
+   },
+   {
+    "id": "gym two",
+    "title": "Spotify",
+    "account": null,
+    "state": "open",
+    "paid": 0,
+    "left": 29900,
+    "overdue": false
+   },
+   {
+    "id": "netflix",
+    "title": "Netflix",
+    "account": "hdfc",
+    "state": "open",
+    "paid": 0,
+    "left": 64900,
+    "overdue": false
+   },
+   {
+    "id": "gas part",
+    "title": "Indane",
+    "account": null,
+    "state": "part",
+    "paid": 40000,
+    "left": 60000,
+    "overdue": false
+   },
+   {
+    "id": "with a fee",
+    "title": "Jio",
+    "account": null,
+    "state": "paid",
+    "paid": 30400,
+    "left": 0,
+    "overdue": false
+   },
+   {
+    "id": "paid from savings",
+    "title": "ICICI card",
+    "account": "icici",
+    "state": "paid",
+    "paid": 456000,
+    "left": 0,
+    "overdue": false
+   },
+   {
+    "id": "emi",
+    "title": "HDFC loan ••3344",
+    "account": null,
+    "state": "open",
+    "paid": 0,
+    "left": 543000,
+    "overdue": false
+   },
+   {
+    "id": "part paid",
+    "title": "My SBI card",
+    "account": "sbi",
+    "state": "part",
+    "paid": 534550,
+    "left": 699950,
+    "overdue": false
+   },
+   {
+    "id": "only a minimum",
+    "title": "Axis Credit Card ••7788",
+    "account": null,
+    "state": "open",
+    "paid": 0,
+    "left": null,
+    "overdue": false
+   }
+  ],
+  "again": [
+   {
+    "here": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "r": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 620,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "asked": true,
+    "change": {
+     "amount": 620,
+     "min_amount": null,
+     "raw_sms": null
+    }
+   },
+   {
+    "here": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "r": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "asked": true,
+    "change": null
+   },
+   {
+    "here": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": "2026-12-27T05:00:00.000Z",
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "r": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 620,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "asked": true,
+    "change": null
+   },
+   {
+    "here": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 600,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": "Your Airtel postpaid bill of Rs.589.82 is due on 28-12-26. Pay at airtel.in/pay. Ignore if already paid.",
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "r": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 620,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "asked": true,
+    "change": null
+   },
+   {
+    "here": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "r": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2027-01-10",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": false
+    },
+    "asked": true,
+    "change": null
+   },
+   {
+    "here": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "r": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2027-01-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "asked": false,
+    "change": null
+   },
+   {
+    "here": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "airtel",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "r": {
+     "id": "x",
+     "kind": "bill",
+     "payee": "Airtel",
+     "payee_key": "jio",
+     "amount": 589.82,
+     "min_amount": null,
+     "due_on": "2026-12-28",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "asked": false,
+    "change": null
+   },
+   {
+    "here": {
+     "id": "y",
+     "kind": "loan",
+     "payee": "HDFC loan",
+     "payee_key": "hdfc loan",
+     "amount": 5430,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": null,
+     "last4": "3344",
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null
+    },
+    "r": {
+     "id": "z",
+     "kind": "loan",
+     "payee": "Loan",
+     "payee_key": "loan",
+     "amount": 5430,
+     "min_amount": null,
+     "due_on": "2027-01-05",
+     "bank": null,
+     "last4": null,
+     "raw_sms": null,
+     "done_at": null,
+     "created_at": "2026-12-16T06:00:00.000Z",
+     "deleted_at": null,
+     "sure": true
+    },
+    "asked": true,
+    "change": null
+   }
+  ]
+ },
  "stableIds": [
   {
    "text": "",
