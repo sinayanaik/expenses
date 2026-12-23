@@ -143,13 +143,15 @@ fun ruleFor(p: ParsedSms, rules: List<Rule>, categories: List<Category>): Rule? 
     }
 }
 
-fun suggestCategory(p: ParsedSms, rules: List<Rule>, categories: List<Category>): CategorySuggestion {
+/** [bought]: the category of the payment that this money comes back from, see History.purchaseOf(). */
+fun suggestCategory(p: ParsedSms, rules: List<Rule>, categories: List<Category>, bought: String? = null): CategorySuggestion {
     fun exact(n: String) = categories.firstOrNull { !it.deleted && it.name == n }
     fun byName(n: String) = exact(n) ?: HOME_OF[n]?.let(::exact)
     fun byRole(r: String) = categories.firstOrNull { !it.deleted && it.role == r } ?: categories.firstOrNull { !it.deleted && it.hasRole(r) }
     fun found(c: Category?, source: String) = CategorySuggestion(c, source.takeIf { c != null })
     // Before the learned rule: cashback from Amazon Pay is not shopping
     moneyBackCategory(p)?.let { return found(byRole(it), "built-in") }
+    if (bought != null) categories.firstOrNull { !it.deleted && it.id == bought }?.let { return found(it, "built-in") }
     ruleFor(p, rules, categories)?.let { rule -> return CategorySuggestion(categories.firstOrNull { it.id == rule.categoryId }, "learned") }
     if (paysCard(p)) return found(byRole(CARD_BILL), "built-in")
     brandOf(p.merchant)?.let { return found(byName(it.category), "built-in") }

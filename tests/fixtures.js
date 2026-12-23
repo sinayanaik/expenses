@@ -242,6 +242,16 @@ export const FIXTURES = [
     sms: 'Rs 500.00 debited from A/c XX5678 on 20-12-26 to ICICI PRUDENTIAL. UPI Ref 612345678913 -Canara Bank',
     expect: { bank: 'Canara', last4: '5678', merchant: 'ICICI PRUDENTIAL' },
   },
+  {
+    name: 'A refund to your account names who sent it, not the account',
+    sms: 'Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 20-12-26 by VPA stays@okaxis (UPI 612345678914)',
+    expect: { direction: 'credit', bank: 'HDFC', last4: '4321', merchant: 'stays@okaxis', ref: '612345678914' },
+  },
+  {
+    name: 'Your own account is never the shop',
+    sms: 'Rs 310.00 reversed to HDFC Bank A/c XX4321 for failed txn on 20-12-26. Ref 612345678915',
+    expect: { direction: 'credit', bank: 'HDFC', last4: '4321', merchant: null, category: 'Refunds' },
+  },
 ];
 
 // Categories and payment methods the resolve step is tested against

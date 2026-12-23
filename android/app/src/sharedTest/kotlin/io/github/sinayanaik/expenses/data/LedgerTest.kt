@@ -500,6 +500,25 @@ class LedgerTest {
         assertNull("money that came in", ledger.budgetOf(row.copy(direction = "credit")))
     }
 
+    @Test fun theBankSaysWhatYouHave() = test {
+        val row = saved(ledger.saveAsShown(add("Rs.75.00 debited from HDFC Bank A/c XX4321 on 24-10-26 to VPA shop9@okaxis (UPI 612345670001). Avl bal INR 9,000.50"), categoryId("Shopping")))
+        val account = row.paymentMethodId!!
+        assertEquals("nobody entered anything", 9_000_50L, ledger.home().have)
+        clock = clock.plusSeconds(60)
+        ledger.save(Target.Manual, EntryForm(amount = "1000", date = LocalDate.of(2026, 10, 25), direction = "credit", methodId = account))
+        assertEquals(10_000_50L, ledger.lists().balances[account])
+        assertNull("still not entered", dao.method(account)!!.balancePaise)
+        ledger.saveMethod(ledger.known().method(account)!!.copy(balancePaise = 500_00))
+        assertEquals("yours is newer", 500_00L, ledger.home().have)
+    }
+
+    @Test fun moneyThatComesBackTakesTheCategoryOfItsPurchase() = test {
+        saved(ledger.saveAsShown(add("Rs.8000.00 debited from HDFC Bank A/c XX4321 on 20-10-26 to VPA stays@okaxis (UPI 612345670001)"), categoryId("Travel")))
+        val back = ledger.addWaiting("Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 26-10-26 by VPA stays@okaxis (UPI 612345670001)")
+        assertEquals("credit" to "Travel", back.draft.sms.direction to ledger.known().category(back.draft.categoryId)?.name)
+        assertNull("not the same payment", back.duplicate)
+    }
+
     // ---- Tidying up ---------------------------------------------------------------------------
 
     /** As a phone has it that has been in use since the first version. */

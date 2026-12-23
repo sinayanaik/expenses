@@ -16,6 +16,8 @@ fun parityDifferences(goldenJson: String): List<String> {
     val receivedOn = LocalDate.parse(g.text("receivedOn")!!)
     val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!) }
     val methods = g.rows("methods").map { Method(it.text("id"), it.text("name")!!, it.text("type")!!, it.text("bank"), it.text("last4"), it.strings("keywords")) }
+    val past = g.rows("past").map { PastEntry(it.text("id")!!, it.text("category_id"), null, null, emptyList(), it.text("occurred_on")!!, it.text("created_at")!!,
+        direction = it.text("direction")!!, refNo = it.text("ref_no"), sms = it.text("raw_sms")) }
     val out = mutableListOf<String>()
     fun check(where: String, expected: Any?, got: Any?) { if (expected != got) out += "$where: web has <$expected>, Android has <$got>" }
 
@@ -38,7 +40,7 @@ fun parityDifferences(goldenJson: String): List<String> {
         check("first names in \"${sms.take(40)}\"", expect.texts("firstNames"), p.seen.merchants)
         check("warnings of \"${sms.take(40)}\"", expect.strings("warnings"), p.warnings)
 
-        val d = draftFromSms(sms, receivedOn, Known(methods, categories, rules))
+        val d = draftFromSms(sms, receivedOn, Known(methods, categories, rules, past))
         val draft = mapOf(
             "amount" to d.sms.amountPaise?.let(::plainAmount), "direction" to d.sms.direction, "date" to d.date.toString(), "merchant" to d.sms.merchant,
             "methodId" to d.methodId, "newMethod" to d.newMethod?.name, "categoryId" to d.categoryId,
@@ -65,34 +67,41 @@ private fun money(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
     fun instant(text: String?) = text?.let { OffsetDateTime.parse(it).toInstant() }
     fun JsonObject.paise(key: String) = text(key)?.let(::parsePaise)
     val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!, role = it.text("icon")) }
-    val methods = g.rows("methods").map { Method(it.text("id"), it.text("name")!!, it.text("type")!!, archived = it.text("archived") == "true", deleted = it.text("deleted_at") != null,
+    fun JsonObject.methods() = rows("methods").map { Method(it.text("id"), it.text("name")!!, it.text("type")!!, archived = it.text("archived") == "true", deleted = it.text("deleted_at") != null,
         balancePaise = it.paise("balance"), balanceAt = instant(it.text("balance_at")), limitPaise = it.paise("credit_limit"), billDay = it.text("bill_day")?.toInt(), paysFrom = it.text("pays_from")) }
-    val entries = g.rows("rows").map { r ->
-        CsvEntry(Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), r.text("merchant"), r.text("merchant_key"), r.text("category_id"), r.text("payment_method_id"),
-            r.strings("tags"), instant(r.text("created_at"))), r.text("notes"), r.text("source")!!, r.text("ref_no"), r.text("raw_sms"))
-    }
+    fun JsonObject.money() = rows("rows").map { r -> r to Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), r.text("merchant"), r.text("merchant_key"), r.text("category_id"), r.text("payment_method_id"),
+            r.strings("tags"), instant(r.text("created_at")), r.text("id")!!, r.text("ref_no"), r.text("raw_sms")) }
+    val methods = g.methods()
+    val entries = g.money().map { (r, money) -> CsvEntry(money, r.text("notes"), r.text("source")!!, r.text("ref_no"), r.text("raw_sms")) }
     val known = Known(methods, categories)
-    val ids = entries.map { it.money }.zip(g.rows("rows").map { it.text("id") }).toMap()
     check("flows", g.strings("flows"), entries.map { flowOf(it.money, known).name.lowercase() })
 
-    val web = g.getValue("overview").jsonObject
-    val ours = overview(methods, known, entries.map { it.money }, YearMonth.parse(g.text("month")!!), today, zone)
+    val said = g.getValue("said").jsonObject
+    accounts(g.getValue("overview").jsonObject, overview(methods, known, entries.map { it.money }, YearMonth.parse(g.text("month")!!), today, zone), check)
+    accounts(said.getValue("overview").jsonObject, overview(said.methods(), Known(said.methods(), categories), said.money().map { it.second }, YearMonth.parse(g.text("month")!!), today, zone), check)
+    val back = g.getValue("refunds").jsonObject
+    val refunds = refundsOf(back.money().map { it.second }, known)
+    check("what came back", back.rows("back").associate { it.text("id")!! to it.text("paise")!!.toLong() }, refunds.back)
+    check("purchase of each refund", back.rows("purchase").associate { it.text("id")!! to it.text("purchase") }, refunds.purchase.mapValues { it.value.id })
+    for (c in g.rows("cycles")) check("bill on ${c.text("day")} seen from ${c.text("today")}", listOf(c.text("from"), c.text("bill")),
+        billCycle(c.text("day")!!.toInt(), LocalDate.parse(c.text("today")!!)).let { listOf(it.from.toString(), it.bill.toString()) })
+    check("csv", g.text("csv"), toCsv(entries, known))
+    check("csv of October", g.text("csvOctober"), toCsv(entries, known, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), messages = false))
+}
+
+private fun accounts(web: JsonObject, ours: Overview, check: (String, Any?, Any?) -> Unit) {
     check("have and owe", listOf(web.text("have"), web.text("owe")), listOf(ours.have, ours.owe).map { it?.toString() })
     check("accounts", web.rows("accounts").map { it.text("id") }, ours.accounts.map { it.account.id })
     for ((w, a) in web.rows("accounts").zip(ours.accounts)) {
         val m = a.month
-        check("account ${a.account.id}", listOf(w.text("side"), w.text("balance"), w.text("left"), w.strings("entries")),
-            listOf(a.side?.name?.lowercase(), a.balance?.toString(), a.left?.toString(), a.entries.map { ids[it] }))
+        check("account ${a.account.id}", listOf(w.text("side"), w.text("balance"), w.text("said"), w.text("left"), w.strings("entries")),
+            listOf(a.side?.name?.lowercase(), a.balance?.toString(), a.said?.toString(), a.left?.toString(), a.entries.map { it.id }))
         check("month of ${a.account.id}", w.getValue("month").jsonObject.mapValues { it.value.jsonPrimitive.content.toLong() },
             mapOf("spent" to m.spent, "income" to m.income, "people" to m.people, "refund" to m.refund, "cashback" to m.cashback, "billIn" to m.billIn, "billOut" to m.billOut,
                 "movedIn" to m.movedIn, "movedOut" to m.movedOut, "in" to m.into, "out" to m.out))
         check("bill of ${a.account.id}", (w["cycle"] as? JsonObject)?.let { listOf(it.text("from"), it.text("bill"), it.text("spent")) },
             a.cycle?.let { listOf(it.from.toString(), it.bill.toString(), it.spentPaise.toString()) })
     }
-    for (c in g.rows("cycles")) check("bill on ${c.text("day")} seen from ${c.text("today")}", listOf(c.text("from"), c.text("bill")),
-        billCycle(c.text("day")!!.toInt(), LocalDate.parse(c.text("today")!!)).let { listOf(it.from.toString(), it.bill.toString()) })
-    check("csv", g.text("csv"), toCsv(entries, known))
-    check("csv of October", g.text("csvOctober"), toCsv(entries, known, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), messages = false))
 }
 
 /** js/tidy.js, and the categories a new device starts with. */

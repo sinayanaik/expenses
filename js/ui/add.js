@@ -6,7 +6,7 @@ import { parseSms, splitMessages, merchantKey } from '../parser/parse.js';
 import { matchPaymentMethod, suggestCategory, ruleFor, ruleKey, fingerprint, hasRole, CASHBACK, REFUNDS } from '../parser/resolve.js';
 import { h, $, mount, money, today, shortDate, toast } from './dom.js';
 import { installCard } from './install.js';
-import { buildHistory, lastTimeSuggestion } from '../history.js';
+import { buildHistory, lastTimeSuggestion, purchaseOf } from '../history.js';
 import { pickCategory, categoryField, tagInput, editMethod } from './pickers.js';
 import { swipeable } from './swipe.js';
 import { shorterListCard } from './tidy.js';
@@ -77,7 +77,7 @@ async function fromSms(raw, force = false) {
   const p = parseSms(raw);
   if (p.warnings.length && !force) return { kind: 'notice', p };
   const pm = matchPaymentMethod(p, ctx.methods);
-  const sug = suggestCategory(p, ctx.rules, ctx.categories);
+  const sug = suggestCategory(p, ctx.rules, ctx.categories, purchaseOf(p, ctx.history)?.category_id);
   const rule = ruleFor(p, ctx.rules, ctx.categories);
   // No card or account in the SMS (e.g. a bare UPI alert): use the method you picked for this merchant last time
   const methodId = pm.isNew ? (!pm.method && rule?.payment_method_id) || null : pm.method.id;
@@ -91,14 +91,16 @@ async function fromSms(raw, force = false) {
             payment_method_id: !!methodId, category_id: sug.source === 'learned' ? 'learned' : !!sug.category },
     suggestedCategoryId: sug.category?.id ?? null,
     newMethod: pm.isNew ? pm.method : null,
-    dup: await findDuplicate(fp),
+    dup: await findDuplicate(fp, p.direction),
   };
 }
 
-async function findDuplicate(fp) {
-  const saved = live(await db.transactions.where('fingerprint').equals(fp).toArray())[0];
+// A refund can say the same as its payment, but for the direction. So that counts too: what the SMS said, not what you made of it.
+async function findDuplicate(fp, direction) {
+  const saved = live(await db.transactions.where('fingerprint').startsWith(fp).toArray())         // with "#…" when it was saved next to another
+    .find(t => t.fingerprint.split('#')[0] === fp && (t.raw_sms ? parseSms(t.raw_sms).direction : t.direction) === direction);
   if (saved) return { tx: saved, where: 'already saved' };
-  const queued = drafts.find(d => d.d.tx?.fingerprint === fp);
+  const queued = drafts.find(d => d.d.tx?.fingerprint === fp && parseSms(d.d.tx.raw_sms).direction === direction);
   return queued ? { tx: queued.d.tx, where: 'also in this paste' } : null;
 }
 
@@ -513,7 +515,8 @@ function draftCard(d, { editing = false, onDone }) {
     } else {
       if (!(await getMeta('keepRawSms', true))) row.raw_sms = null;
       if (row.fingerprint) {
-        if (d.dup) row.fingerprint += '#' + crypto.randomUUID().slice(0, 8);   // "Save anyway": its own fingerprint
+        // "Save anyway", or a refund next to its payment: its own fingerprint, so both are kept
+        if (d.dup || live(await db.transactions.where('fingerprint').equals(row.fingerprint).toArray()).length) row.fingerprint += '#' + crypto.randomUUID().slice(0, 8);
         // Same SMS saved on two devices before they sync -> same id -> one row
         before = await db.transactions.get(await stableId(`${own}:tx:${row.fingerprint}`)) ?? null;     // may be there, deleted
         saved = await saveStable('transactions', own, `:tx:${row.fingerprint}`, row);

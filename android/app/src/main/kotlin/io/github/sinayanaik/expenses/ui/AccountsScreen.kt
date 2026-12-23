@@ -149,6 +149,7 @@ private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMont
                 val balance = a.balance
                 if (balance != null) Text(if (card) owed(balance) else rupees(balance), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
                 else if (a.side != null) Button(onEdit) { Text(if (card) "Enter what you owe" else "Enter the balance") }
+                a.said?.let { Note("From the bank's message of ${shortDate(it)}, and every entry after it.") }
                 Limit(a)
                 a.cycle?.let { Text("${rupees(it.spentPaise)} spent since the last bill. The next one is made on ${shortDate(it.bill)}.", style = MaterialTheme.typography.bodyMedium) }
                 if (card && (account.limitPaise == null || account.billDay == null)) Note("Add the limit and the bill day under Edit, to see what is left and what the next bill will be.")

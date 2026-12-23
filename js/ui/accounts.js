@@ -84,6 +84,7 @@ function one(a, methods) {
       a.side && (a.balance == null
         ? h('button', { class: 'primary', onclick: () => edit(account) }, card ? 'Enter what you owe' : 'Enter the balance')
         : h('p', { class: 'big' }, h('span', { class: 'tile-label' }, card ? 'You owe' : 'Balance'), h('strong', {}, card ? owed(a.balance) : fromPaise(a.balance)))),
+      a.said && h('p', { class: 'muted' }, `From the bank’s message of ${dayLabel(a.said)}, and every entry after it.`),
       limit(a),
       a.cycle && h('p', {}, `${fromPaise(a.cycle.spent)} spent since the last bill. The next one is made on ${dayLabel(a.cycle.bill)}.`),
       card && (account.credit_limit == null || !account.bill_day) && h('p', { class: 'muted' }, 'Add the limit and the bill day under Edit, to see what is left and what the next bill will be.'),

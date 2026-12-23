@@ -100,6 +100,7 @@ const NUMBER_AFTER = /\s*\((?:UPI|Ref|IMPS|NEFT|VPA)\b[^)]*\)?\s*$/i;           
 const DATE_AFTER = /\s+\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}$/;                      // "AIRTEL 20/12/26 Ref …"
 const GATEWAY = /^(?:IND|PTM|RAZ|PYU|CCA|BIL|PAY)\*(?=[A-Z])/i;                  // "IND*AMAZON"
 const OWN = /^(?:your|my|a\/c|acct|account)\b/i;
+const OWN_NUMBER = /\b(?:a\/c|acct|account)\b\W{0,3}[x*]*\d{3,6}\b/i;                    // "refunded to HDFC Bank A/c XX4321"
 const NOT_A_NAME = /^(?!.*\d{10})[\d\s:.,\/-]*(?:IST|hrs|am|pm)?$/i;             // "17:36:19 IST"
 function cleanName(name) {
   if (OWN.test(name)) return null;
@@ -115,6 +116,7 @@ const fromParts = info => info.split('/').find(part => !NOT_THE_NAME.test(part.t
 const END = String.raw`(?=\s+(?:on|via|from|using|towards|to (?:your|a\/c)|ref\w*|UPI|Avl|Txn|has|is|was|credited|debited)\b|\.\s|\.?$)`;
 const TO = new RegExp(String.raw`\b(?:trf to|to)\s+(?!VPA\b)(.+?)` + END, 'i');       // paid to SWIGGY on ...
 const FROM = new RegExp(String.raw`\bfrom\s+(?!(?:your|a\/c)\b)(.+?)` + END, 'i');    // from RAHUL KUMAR.
+const BY = /\bby\s+VPA\s+(\S+?)(?:\s|$)/i;                                                // refunded by VPA zomato@icici
 const INFO = /\bInfo[:\s]+(.+?)(?:\.|$)/i;                                             // Info: UPI/BLINKIT/...
 const NAMES = [
   /\bfor\s+UPI[-\/]\d{9,}[-\/](.+?)(?=\.(?:\s|$)|\s+(?:on|to)\b|$)/i,                   // for UPI-612345678999-Youtube.
@@ -129,9 +131,10 @@ const NAMES = [
 
 // The first name that is somebody else's
 function parseMerchant(s, direction) {
-  for (const p of [...NAMES, INFO, ...(direction === 'credit' ? [FROM, TO] : [TO, FROM])]) {
+  for (const p of [...NAMES, INFO, ...(direction === 'credit' ? [FROM, BY, TO] : [TO, FROM])]) {
     const m = s.match(p);
     const name = m && cleanName((p === INFO ? fromParts(m[1]) : m[1]).replace(/\s+/g, ' ').trim());
+    if (name && direction === 'credit' && OWN_NUMBER.test(name)) continue;
     if (name) return brandOf(name)?.name ?? name;
   }
   return null;
@@ -144,6 +147,14 @@ export const merchantKey = name => firstKey(brandOf(name)?.name ?? name);
 const UPI_NUMBER = /\bUPI\b[^A-Za-z0-9]{0,3}(?:P2[AMP]\W)?(\d{12})\b(?!@)/i;
 const BANK_NUMBER = /\b(?:NEFT|RTGS|IMPS)\b\W{0,3}(?:[A-Z ]+-\s*)?([A-Z]{0,6}\d{9,20})\b/i;
 const refIn = (s, first) => /\d/.test(first ?? '') ? first : (s.match(UPI_NUMBER) ?? s.match(BANK_NUMBER))?.[1] ?? null;
+
+// The number that belongs to one payment only, or null. After "Ref" there can also be a plain word, a short number or a helpline.
+// Some banks write it without "Ref": "UPI/P2M/612345678999/BLINKIT". Not a phone number, as in "UPI to 919876543210@ybl".
+export function paymentNumber(ref, raw) {
+  const r = ref?.toUpperCase();
+  if (r && r.replace(/[^0-9]/g, '').length >= 8 && !/^18[06]0/.test(r)) return r;
+  return raw?.match(/\bUPI\b.{0,12}?\b(?!91[6-9])([0-9]{12})\b(?!@)/i)?.[1] ?? null;
+}
 
 // "Avl bal INR 32,196.36": what the account has after this payment. A card's "Avl limit" is something else.
 const BALANCE = /\b(?:avl|avail(?:able)?|a\/c|acct?|clr|closing|current|updated|net|total)\.?\s*bal(?:ance)?\.?\s*(?:is|:|-)?\s*(?:Rs\.?|INR|₹)\s*(-?[\d,]*\d(?:\.\d{1,2})?)/i;

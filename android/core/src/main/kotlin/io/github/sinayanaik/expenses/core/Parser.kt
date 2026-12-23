@@ -135,6 +135,7 @@ private val STARS_BEFORE = js("""^\*+""")
 private val GATEWAY = i("""^(?:IND|PTM|RAZ|PYU|CCA|BIL|PAY)\*(?=[A-Z])""")                 // "IND*AMAZON"
 private val ENDING = js("""[\s.,;:(-]+$""")
 private val OWN = i("""^(?:your|my|a\/c|acct|account)\b""")
+private val OWN_NUMBER = i("""\b(?:a\/c|acct|account)\b[^A-Za-z0-9_]{0,3}[x*]*\d{3,6}\b""")          // "refunded to HDFC Bank A/c XX4321"
 private val NOT_A_NAME = i("""^(?!.*\d{10})[\d\s:.,\/-]*(?:IST|hrs|am|pm)?$""")            // "17:36:19 IST"
 private fun cleanName(name: String): String? {
     if (OWN.containsMatchIn(name)) return null
@@ -149,6 +150,7 @@ private fun fromParts(info: String) = info.split('/').firstOrNull { !NOT_THE_NAM
 private const val END = """(?=\s+(?:on|via|from|using|towards|to (?:your|a\/c)|ref\w*|UPI|Avl|Txn|has|is|was|credited|debited)\b|\.\s|\.?$)"""
 private val TO_NAME = i("""\b(?:trf to|to)\s+(?!VPA\b)(.+?)$END""")               // paid to SWIGGY on ...
 private val FROM_NAME = i("""\bfrom\s+(?!(?:your|a\/c)\b)(.+?)$END""")            // from RAHUL KUMAR.
+private val BY_NAME = i("""\bby\s+VPA\s+(\S+?)(?:\s|$)""")                           // refunded by VPA zomato@icici
 private val INFO = i("""\bInfo[\s:]+(.+?)(?:\.|$)""")                             // Info: UPI/BLINKIT/...
 private val NAMES = listOf(
     i("""\bfor\s+UPI[-\/]\d{9,}[-\/](.+?)(?=\.(?:\s|$)|\s+(?:on|to)\b|$)"""),     // for UPI-612345678999-Youtube.
@@ -163,8 +165,8 @@ private val NAMES = listOf(
 
 /** The first name that is somebody else's. */
 private fun parseMerchant(s: String, direction: String): String? {
-    val patterns = NAMES + INFO + if (direction == "credit") listOf(FROM_NAME, TO_NAME) else listOf(TO_NAME, FROM_NAME)
-    return patterns.firstNotNullOfOrNull { p -> p.find(s)?.groupValues?.get(1)?.let { cleanName((if (p === INFO) fromParts(it) else it).collapseSpaces()) } }
+    val patterns = NAMES + INFO + if (direction == "credit") listOf(FROM_NAME, BY_NAME, TO_NAME) else listOf(TO_NAME, FROM_NAME)
+    return patterns.firstNotNullOfOrNull { p -> p.find(s)?.groupValues?.get(1)?.let { cleanName((if (p === INFO) fromParts(it) else it).collapseSpaces()) }?.takeUnless { direction == "credit" && OWN_NUMBER.containsMatchIn(it) } }
         ?.let { brandOf(it)?.name ?: it }
 }
 

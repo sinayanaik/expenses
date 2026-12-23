@@ -18,11 +18,19 @@ data class PastEntry(
     val createdAt: String,
     val deleted: Boolean = false,
     val direction: String = "debit",
+    val refNo: String? = null,
+    val sms: String? = null,
 )
 
 data class TagUse(val tag: String, val count: Int)
 /** [lastByMerchant]: by ruleKey(), so money in and out apart. What a friend sent you is not what you pay them for. */
-data class History(val categoryUse: Map<String, Int>, val tagUse: Map<String, TagUse>, val lastByMerchant: Map<String, PastEntry>)
+class History(val categoryUse: Map<String, Int>, val tagUse: Map<String, TagUse>, val lastByMerchant: Map<String, PastEntry>, private val entries: List<PastEntry> = emptyList()) {
+    /** By payment number. Only made when it is asked for. */
+    private val purchases by lazy { entries.filter { !it.deleted && it.direction == "debit" }.associateBy { paymentNumber(it.refNo, it.sms) } }
+
+    /** Money that comes in with the number of a payment you made is that payment coming back. */
+    fun purchaseOf(p: ParsedSms): PastEntry? = if (p.direction == "credit") paymentNumber(p.ref, p.raw)?.let { purchases[it] } else null
+}
 data class CategoryGroup(val label: String, val items: List<Category>)
 data class RankedCategories(val groups: List<CategoryGroup>, val exact: Category?)
 data class Suggestion(val categoryId: String?, val paymentMethodId: String?, val tags: List<String>)
@@ -54,7 +62,7 @@ fun buildHistory(entries: List<PastEntry>): History {
             if (prev == null || compareValuesBy(t, prev, { it.occurredOn }, { it.createdAt }) > 0) last[key] = t
         }
     }
-    return History(categoryUse, tagUse, last)
+    return History(categoryUse, tagUse, last, entries)
 }
 
 fun topTags(tagUse: Map<String, TagUse>, n: Int = 8): List<String> =

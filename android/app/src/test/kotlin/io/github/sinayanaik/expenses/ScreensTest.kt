@@ -664,6 +664,26 @@ class ScreensTest {
         assertEquals(setOf("SBI Credit Card", "Wallet"), known.methods.map { it.name }.toSet())
     }
 
+    @Test fun refundsAndWhatTheBankSays() {
+        val day = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+        runBlocking {
+            for ((sms, category) in listOf(
+                "Rs.8000.00 debited from HDFC Bank A/c XX4321 on $day to VPA stays@okaxis (UPI 612345670001). Avl bal INR 12,000.00" to "Travel",
+                "Rs.3000.00 refunded to HDFC Bank A/c XX4321 on $day by VPA stays@okaxis (UPI 612345670001)" to "Travel",
+                "Rs.799.00 spent on your SBI Credit Card ending 1046 at MYNTRA on $day." to "Shopping",
+                "Refund of Rs.799.00 from MYNTRA has been credited to your SBI Credit Card ending 1046 on $day." to "Refunds",
+            )) { app.ledger.saveAsShown(waiting(sms).id, app.ledger.category(category, "expense")); Thread.sleep(5) }
+        }
+        main {
+            tab("Entries")
+            see("₹3,000.00 refunded"); see("For ₹8,000.00 on"); see("Fully refunded"); see("For ₹799.00 on")
+            picture("refunds")
+            tab("Accounts"); see("₹15,000.00")
+            tap("HDFC Account ••4321"); see("From the bank's message of ${shortDate(LocalDate.now())}")
+            picture("balance-from-sms")
+        }
+    }
+
     /** A phone that has been in use since an earlier version: the longer list, and entries as that version read them. */
     private fun fromBefore() = runBlocking {
         fun category(name: String) = """{"id":"${stableId("local:cat:$name")}","name":"$name","kind":"expense"}"""

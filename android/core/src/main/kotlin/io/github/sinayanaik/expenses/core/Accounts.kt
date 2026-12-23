@@ -66,18 +66,62 @@ fun entriesOf(account: Method, methods: List<Method>, rows: List<Money>): List<M
     return rows.filter { it.methodId != null && it.methodId in ids }
 }
 
+private val NEWEST_FIRST = compareByDescending<Money> { it.date }.thenByDescending { it.addedAt ?: Instant.MIN }
+
+/** Where counting starts. [said]: the entry whose SMS has this balance, or null when you entered it. */
+data class Start(val paise: Long, val day: LocalDate, val at: Instant, val said: Money?)
+// On the day itself, the start already has the entries that were there
+private fun Money.isAfter(start: Start) = date > start.day || (date == start.day && (addedAt ?: Instant.MIN) > start.at)
+
+/** What you entered, or what the bank said later in an SMS ("Avl bal"). The latter only for bank accounts: the cards of one bank can share a limit. */
+fun startOf(account: Method, rows: List<Money>, zone: ZoneId): Start? {
+    val at = account.balanceAt
+    val entered = if (account.balancePaise == null || at == null || sideOf(account) == null) null else Start(account.balancePaise, at.atZone(zone).toLocalDate(), at, null)
+    if (account.type != "bank_account") return entered
+    return rows.sortedWith(NEWEST_FIRST).asSequence().takeWhile { entered == null || it.isAfter(entered) }
+        .firstNotNullOfOrNull { t -> t.sms?.let(::balanceIn)?.let { Start(it, t.date, t.addedAt ?: Instant.MIN, t) } } ?: entered
+}
+
 /**
- * What it has, or for a credit card what you owe, now: what you entered, and everything after that. Null until you enter
- * a balance. [rows] are the entries of this account. Below zero on a card: you paid too much.
+ * What it has, or for a credit card what you owe, now: the start, and everything after that. Null as long as neither you
+ * nor the bank said. [rows] are the entries of this account. Below zero on a card: you paid too much.
  */
-fun balanceOf(account: Method, rows: List<Money>, zone: ZoneId): Long? {
-    val start = account.balancePaise ?: return null
-    val at = account.balanceAt ?: return null
-    val side = sideOf(account) ?: return null
-    val day = at.atZone(zone).toLocalDate()
-    // On the day itself, what you entered already has the entries that were there
-    val came = rows.filter { it.date > day || (it.date == day && (it.addedAt ?: Instant.MIN) > at) }.sumOf { if (it.direction == "credit") it.amountPaise else -it.amountPaise }
-    return if (side == Side.OWE) start - came else start + came
+fun balanceOf(account: Method, rows: List<Money>, zone: ZoneId, start: Start? = startOf(account, rows, zone)): Long? {
+    if (start == null) return null
+    val came = rows.filter { it.isAfter(start) }.sumOf { if (it.direction == "credit") it.amountPaise else -it.amountPaise }
+    return if (sideOf(account) == Side.OWE) start.paise - came else start.paise + came
+}
+
+/** Whether a balance can be known at all: you entered one, or there is a bank account whose SMS may say it. Spares the work when not. */
+fun mayHaveBalance(methods: List<Method>) = methods.any { it.balancePaise != null || it.type == "bank_account" }
+
+// ---- Refunds ---------------------------------------------------------------------
+
+private const val DAYS_BACK = 120L                               // that long after a purchase, the same amount from the same shop is its refund
+
+/** [back]: what came back of a purchase, by its id. [purchase]: the purchase of a refund, by the id of the refund. */
+data class Refunds(val back: Map<String, Long> = emptyMap(), val purchase: Map<String, Money> = emptyMap())
+
+/**
+ * Which refund belongs to which purchase. UPI refunds have the number of their payment. Without one it is the newest
+ * purchase of the same amount at the same shop.
+ */
+fun refundsOf(rows: List<Money>, known: Known): Refunds {
+    val byFlow = rows.groupBy { flowOf(it, known) }
+    val refunds = byFlow[Flow.REFUND]?.sortedWith(NEWEST_FIRST.reversed()) ?: return Refunds()
+    val bought = byFlow[Flow.SPENT].orEmpty().sortedWith(NEWEST_FIRST)
+    val numbers = bought.associateBy { paymentNumber(it.refNo, it.sms) }                       // the oldest one of each
+    val shops = bought.groupBy { it.amountPaise to it.merchantKey }
+    val back = mutableMapOf<String, Long>()
+    val purchase = mutableMapOf<String, Money>()
+    for (r in refunds) {
+        val p = paymentNumber(r.refNo, r.sms)?.let { numbers[it] }?.takeIf { it.date <= r.date }
+            ?: r.merchantKey?.let { key -> shops[r.amountPaise to key]?.firstOrNull { it.id !in back && it.date <= r.date && it.date >= r.date.minusDays(DAYS_BACK) } }
+            ?: continue
+        purchase[r.id] = p
+        back[p.id] = (back[p.id] ?: 0) + r.amountPaise
+    }
+    return Refunds(back, purchase)
 }
 
 /** The days that the next bill of a card covers, and what you spent on it in them. */
@@ -92,6 +136,8 @@ fun billCycle(billDay: Int, today: LocalDate): Cycle {
 }
 
 data class AccountState(val account: Method, val side: Side?, val balance: Long?, val entries: List<Money>, val month: Flows,
+    /** The day of the SMS that the balance comes from, or null. */
+    val said: LocalDate?,
     /** What is left of a card's limit. */
     val left: Long?, val cycle: Cycle?)
 
@@ -105,9 +151,10 @@ fun overview(methods: List<Method>, known: Known, rows: List<Money>, month: Year
     val accounts = live.filter { accountOf(it, live).id == it.id }.map { account ->
         val own = entriesOf(account, live, rows)
         val side = sideOf(account)
-        val balance = balanceOf(account, own, zone)
+        val start = startOf(account, own, zone)
+        val balance = balanceOf(account, own, zone, start)
         val cycle = account.billDay?.takeIf { side == Side.OWE }?.let { billCycle(it, today) }
-        AccountState(account, side, balance, own, flows(own.filter(::inMonth), known),
+        AccountState(account, side, balance, own, flows(own.filter(::inMonth), known), start?.said?.date,
             left = if (side == Side.OWE && account.limitPaise != null && balance != null) account.limitPaise - balance else null,
             cycle = cycle?.copy(spentPaise = flows(own.filter { it.date in cycle.from..cycle.bill }, known).spent))
     }.filter { a -> !a.account.archived || a.entries.any(::inMonth) }

@@ -30,6 +30,7 @@ import io.github.sinayanaik.expenses.core.flows
 import io.github.sinayanaik.expenses.core.hasRole
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.isSpending
+import io.github.sinayanaik.expenses.core.mayHaveBalance
 import io.github.sinayanaik.expenses.core.maybeSame
 import io.github.sinayanaik.expenses.core.merchantKey
 import io.github.sinayanaik.expenses.core.mergedMethod
@@ -84,7 +85,7 @@ data class Entries(val rows: List<TransactionRow>, val known: Known, val budgets
 }
 
 fun TransactionRow.toMoney() = Money(amountPaise, direction, LocalDate.parse(occurredOn), merchant, merchantKey, categoryId, paymentMethodId, tags,
-    addedAt = runCatching { Instant.parse(createdAt) }.getOrNull())
+    addedAt = runCatching { Instant.parse(createdAt) }.getOrNull(), id, refNo, rawSms)
 
 internal fun MethodRow.toCore() = Method(id, name, type, bank, last4, keywords, isDefault, archived, balancePaise = balancePaise, balanceAt = balanceAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
     limitPaise = limitPaise, billDay = billDay, paysFrom = paysFrom)
@@ -93,7 +94,7 @@ private fun CategoryRow.toCore() = Category(id, name, kind, sortOrder, role = ic
 
 /** What Settings lists. */
 data class Lists(val methods: List<MethodRow>, val categories: List<CategoryRow>, val rules: List<RuleRow>, val known: Known, val budgets: Map<String, Long>, val keepSms: Boolean,
-    /** What each account has, or what you owe on it, now. Only those whose balance you entered. */
+    /** What each account has, or what you owe on it, now. Only those whose balance you entered, or the bank told in an SMS. */
     val balances: Map<String, Long> = emptyMap())
 
 /** A payment SMS from the phone's inbox. */
@@ -166,7 +167,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         val saved = if (waiting.isEmpty()) emptyMap() else rows.map { it to it.trace() }.groupBy { it.second.amountPaise }
         val others = waiting.groupBy { it.trace.amountPaise }
         val month = thisMonth(rows, known)
-        val accounts = if (known.allMethods.none { it.balancePaise != null }) null
+        val accounts = if (!mayHaveBalance(known.allMethods)) null
             else overview(known.allMethods, known, rows.map { it.toMoney() }, month.month, now().day(), ZoneId.systemDefault())
         Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known,
             month, accounts?.have, accounts?.owe, offerShortList = dao.meta(SHORT_LIST) != "no" && shorterList(known.categories) != null)
@@ -196,7 +197,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
             methods = dao.methods().map { it.toCore() },
             categories = dao.categories().map { it.toCore() },
             rules = dao.rules().map { Rule(it.merchantKey, it.categoryId, it.paymentMethodId) },
-            entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt, direction = it.direction) },
+            entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt, direction = it.direction, refNo = it.refNo, sms = it.rawSms) },
         )
     }
 
@@ -208,7 +209,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     private suspend fun balances(known: Known): Map<String, Long> {
         val methods = known.allMethods
-        if (methods.none { it.balancePaise != null }) return emptyMap()
+        if (!mayHaveBalance(methods)) return emptyMap()
         val money = dao.transactions().map { it.toMoney() }
         return methods.mapNotNull { m -> balanceOf(m, entriesOf(m, methods, money), ZoneId.systemDefault())?.let { m.id!! to it } }.toMap()
     }

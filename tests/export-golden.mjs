@@ -4,7 +4,7 @@
 //   node tests/export-golden.mjs --check  fail when the file is out of date (CI runs this)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FIXTURES, TEST_CATEGORIES, TEST_METHODS } from './fixtures.js';
-import { TODAY, MONTH, CATEGORIES, METHODS, ROWS, CYCLES, dayInIndia } from './money-cases.js';
+import { TODAY, MONTH, CATEGORIES, METHODS, ROWS, CYCLES, SAID_METHODS, SAID_ROWS, REFUND_ROWS, dayInIndia } from './money-cases.js';
 import { OLD_LIST, LISTS, PAIRS, ENTRIES, RULES } from './tidy-cases.js';
 
 const FILE = new URL('../android/core/src/test/resources/golden.json', import.meta.url);
@@ -16,9 +16,10 @@ globalThis.Date = class extends RealDate {
   constructor(...a) { a.length ? super(...a) : super(`${RECEIVED_ON}T12:00:00`); }
 };
 const { parseSms, splitMessages, merchantKey } = await import('../js/parser/parse.js');
+const { buildHistory, purchaseOf } = await import('../js/history.js');
 const { matchPaymentMethod, suggestCategory, ruleFor, fingerprint, SHORT_LIST, CASHBACK, CARD_BILL, PEOPLE } = await import('../js/parser/resolve.js');
 const { BRANDS, PLACES, brandOf } = await import('../js/parser/brands.js');
-const { flowOf, overview, billCycle } = await import('../js/accounts.js');
+const { flowOf, overview, billCycle, refundsOf } = await import('../js/accounts.js');
 const { toCsv } = await import('../js/csv.js');
 const { shorterList, mergedMethod, betterEntry, improvements, wrongRules, FIRST_OF } = await import('../js/tidy.js');
 
@@ -82,14 +83,21 @@ const joined = [
   'short',
 ];
 
+// Saved before these SMS came: money that comes back takes the category of its purchase
+const PAST = [
+  { id: 'bought', direction: 'debit', category: 'Groceries', ref_no: '612345678902', raw_sms: null },            // "Rs 300 reversed ..."
+  { id: 'card bill', direction: 'debit', category: 'Shopping', ref_no: null, raw_sms: 'Rs.4,500.00 paid. UPI:612345678999' },
+].map(({ category, ...t }) => ({ ...t, category_id: TEST_CATEGORIES.find(c => c.name === category).id, payment_method_id: null, merchant_key: null, tags: [],
+  occurred_on: '2026-10-01', created_at: '2026-10-01T10:00:00.000Z' }));
+
 // The web app's own fromSms(), taken from the source because add.js needs a browser to load
 const addJs = readFileSync(new URL('../js/ui/add.js', import.meta.url), 'utf8');
 const fromSmsSource = addJs.match(/async function fromSms\([\s\S]*?\n\}/)[0];
 if (!addJs.includes('`:tx:${row.fingerprint}`')) throw new Error('js/ui/add.js makes the row id of a saved SMS in a new way: update this script');
 async function draft(sms, rules) {
-  const ctx = { methods: TEST_METHODS, categories: TEST_CATEGORIES, rules };
-  const fromSms = new Function('ctx', 'parseSms', 'matchPaymentMethod', 'suggestCategory', 'ruleFor', 'fingerprint', 'findDuplicate',
-    `${fromSmsSource}; return fromSms;`)(ctx, parseSms, matchPaymentMethod, suggestCategory, ruleFor, fingerprint, async () => null);
+  const ctx = { methods: TEST_METHODS, categories: TEST_CATEGORIES, rules, history: buildHistory(PAST) };
+  const fromSms = new Function('ctx', 'parseSms', 'matchPaymentMethod', 'suggestCategory', 'ruleFor', 'purchaseOf', 'fingerprint', 'findDuplicate',
+    `${fromSmsSource}; return fromSms;`)(ctx, parseSms, matchPaymentMethod, suggestCategory, ruleFor, purchaseOf, fingerprint, async () => null);
   const { tx, newMethod, auto } = await fromSms(sms, true);
   return {
     amount: tx.amount == null ? null : tx.amount.toFixed(2), direction: tx.direction, date: tx.occurred_on, merchant: tx.merchant,
@@ -97,6 +105,8 @@ async function draft(sms, rules) {
     ref: tx.ref_no, raw: tx.raw_sms, fingerprint: tx.fingerprint, rowId: await stableId(`local:tx:${tx.fingerprint}`),
   };
 }
+
+const withIds = ({ have, owe, accounts }) => ({ have, owe, accounts: accounts.map(({ account, entries, ...a }) => ({ id: account.id, entries: entries.map(t => t.id), ...a })) });
 
 // From the source, because seed.js needs a browser to load too
 const STARTERS = new Function('SHORT_LIST', 'CASHBACK', 'CARD_BILL', 'PEOPLE', 'FIRST_OF',
@@ -108,6 +118,7 @@ const golden = {
   receivedOn: RECEIVED_ON,
   categories: TEST_CATEGORIES,
   methods: TEST_METHODS,
+  past: PAST,
   sms: await Promise.all(everySms.map(async ({ sms, rules }) => {
     const p = parseSms(sms);
     const ruleRows = rules.map(r => ({ merchant_key: r.merchant_key, category_id: TEST_CATEGORIES.find(c => c.name === r.category).id,
@@ -132,8 +143,10 @@ const golden = {
   money: {
     today: TODAY, month: MONTH, zone: 'Asia/Kolkata', categories: CATEGORIES, methods: METHODS, rows: ROWS,
     flows: ROWS.map(t => flowOf(t, CATEGORIES.find(c => c.id === t.category_id))),
-    overview: (({ have, owe, accounts }) => ({ have, owe, accounts: accounts.map(({ account, entries, ...a }) => ({ id: account.id, entries: entries.map(t => t.id), ...a })) }))(
-      overview({ methods: METHODS, categories: CATEGORIES, rows: ROWS, month: MONTH, today: TODAY, dayOf: dayInIndia })),
+    overview: withIds(overview({ methods: METHODS, categories: CATEGORIES, rows: ROWS, month: MONTH, today: TODAY, dayOf: dayInIndia })),
+    said: { methods: SAID_METHODS, rows: SAID_ROWS, overview: withIds(overview({ methods: SAID_METHODS, categories: CATEGORIES, rows: SAID_ROWS, month: MONTH, today: TODAY, dayOf: dayInIndia })) },
+    refunds: { rows: REFUND_ROWS, ...(({ back, purchase }) => ({ back: [...back].map(([id, paise]) => ({ id, paise })), purchase: [...purchase].map(([id, p]) => ({ id, purchase: p.id })) }))(
+      refundsOf(REFUND_ROWS, id => CATEGORIES.find(c => c.id === id))) },
     cycles: CYCLES.map(([day, today]) => ({ day, today, ...billCycle(day, today) })),
     csv: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS }),
     csvOctober: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS, from: '2026-10-01', to: '2026-10-31', messages: false }),

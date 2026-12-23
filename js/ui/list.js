@@ -1,10 +1,10 @@
 // List screen: one month at a time, grouped by day, with search and filters.
 // Tap a row to edit it, push it right to choose its category, left (or long-press, or right-click) to delete it.
 import { db, live, liveRows } from '../db.js';
-import { entriesOf, flows } from '../accounts.js';
+import { entriesOf, flows, paise, refundsOf } from '../accounts.js';
 import { openEditor, changeCategory, deleteEntry } from './add.js';
 import { swipeable } from './swipe.js';
-import { h, $, mount, money, fromPaise, monthKey, shiftMonth, monthLabel, dayLabel } from './dom.js';
+import { h, $, mount, money, fromPaise, monthKey, shiftMonth, monthLabel, dayLabel, shortDate } from './dom.js';
 
 const NONE = 'none';                         // in place of a category id: entries that have none
 const ALL = { q: '', category: '', method: '', direction: '', account: '' };
@@ -20,12 +20,21 @@ export async function monthRows(month) {
   return live(await db.transactions.where('occurred_on').between(`${month}-01`, `${month}-31`, true, true).toArray());
 }
 
+// "Fully refunded", "₹500.00 refunded", or for a refund the purchase it belongs to
+function refundNote(t, { back, purchase }) {
+  const p = purchase.get(t.id), came = back.get(t.id);
+  if (p) return `For ${fromPaise(paise(p.amount))} on ${shortDate(p.occurred_on)}`;
+  return came ? came >= paise(t.amount) ? 'Fully refunded' : `${fromPaise(came)} refunded` : null;
+}
+
 export async function showList() {
   const root = $('#view-list');
-  const [rows, categories, methods] = await Promise.all([
-    monthRows(state.month), liveRows('categories'), liveRows('payment_methods')]);
+  // Every entry, because a refund can come in another month than its purchase
+  const [every, categories, methods] = await Promise.all(['transactions', 'categories', 'payment_methods'].map(liveRows));
+  const rows = every.filter(t => t.occurred_on.startsWith(state.month));
   const cat = new Map(categories.map(c => [c.id, c]));
   const pm = new Map(methods.map(m => [m.id, m]));
+  const refunds = refundsOf(every, id => cat.get(id));
 
   const q = state.q.toLowerCase();
   const account = pm.get(state.account);
@@ -73,12 +82,12 @@ export async function showList() {
     Object.entries(days).map(([day, txs]) => h('section', { class: 'day' },
       h('div', { class: 'day-head' }, h('span', {}, dayLabel(day)),
         h('span', {}, fromPaise(total(txs).spent))),
-      txs.map(t => row(t, cat.get(t.category_id), pm.get(t.payment_method_id))))));
+      txs.map(t => row(t, cat.get(t.category_id), pm.get(t.payment_method_id), refundNote(t, refunds))))));
 
   if (state.q) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
 }
 
-function row(t, c, m) {
+function row(t, c, m, note) {
   let timer = null, longPressed = false;
   const del = () => deleteEntry(t);          // no question first: the message that follows has Undo
   const el = h('button', {
@@ -93,7 +102,8 @@ function row(t, c, m) {
   },
     h('span', { class: 'tx-main' },
       h('span', { class: 'tx-title' }, t.merchant || c?.name || 'Entry'),
-      h('span', { class: 'tx-sub' }, [c?.name || 'No category', m?.name].filter(Boolean).join(' · '))),
+      h('span', { class: 'tx-sub' }, [c?.name || 'No category', m?.name].filter(Boolean).join(' · ')),
+      note && h('span', { class: 'tx-sub came' }, note)),
     h('span', { class: 'tx-amt' }, (t.direction === 'credit' ? '+' : '') + money(t.amount)));
   return swipeable(el, { right: { label: 'Category', run: () => changeCategory(t) }, left: { label: 'Delete', className: 'bad', run: del } });
 }

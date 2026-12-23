@@ -68,6 +68,32 @@
    "keywords": []
   }
  ],
+ "past": [
+  {
+   "id": "bought",
+   "direction": "debit",
+   "ref_no": "612345678902",
+   "raw_sms": null,
+   "category_id": "cat-0",
+   "payment_method_id": null,
+   "merchant_key": null,
+   "tags": [],
+   "occurred_on": "2026-10-01",
+   "created_at": "2026-10-01T10:00:00.000Z"
+  },
+  {
+   "id": "card bill",
+   "direction": "debit",
+   "ref_no": null,
+   "raw_sms": "Rs.4,500.00 paid. UPI:612345678999",
+   "category_id": "cat-2",
+   "payment_method_id": null,
+   "merchant_key": null,
+   "tags": [],
+   "occurred_on": "2026-10-01",
+   "created_at": "2026-10-01T10:00:00.000Z"
+  }
+ ],
  "sms": [
   {
    "sms": "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26. Trxn. not done by you? Report at https://sbicard.com/Dispute",
@@ -1317,7 +1343,7 @@
     "merchant": "MOHAN LAL",
     "methodId": null,
     "newMethod": "slice Account ••2468",
-    "categoryId": "cat-8",
+    "categoryId": "cat-0",
     "learned": false,
     "ref": "612345678902",
     "raw": "Rs. 7,000 received in slice A/c xx2468 on 02-Dec-26 from MOHAN LAL via UPI (Ref ID: 612345678902). Avl. Bal. Rs. 7,125.50 - slice",
@@ -2056,6 +2082,94 @@
     "raw": "Rs 500.00 debited from A/c XX5678 on 20-12-26 to ICICI PRUDENTIAL. UPI Ref 612345678913 -Canara Bank",
     "fingerprint": "2026-12-20|500.00|5678|612345678913",
     "rowId": "49f6604b-f7a7-5e38-9205-dfe35e7c33cf"
+   }
+  },
+  {
+   "sms": "Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 20-12-26 by VPA stays@okaxis (UPI 612345678914)",
+   "rules": [],
+   "expect": {
+    "amount": "3000.00",
+    "direction": "credit",
+    "date": "2026-12-20",
+    "bank": "HDFC",
+    "instrumentType": "bank_account",
+    "last4": "4321",
+    "viaUpi": true,
+    "merchant": "stays@okaxis",
+    "merchantKey": "stays",
+    "ref": "612345678914",
+    "balance": null,
+    "warnings": [],
+    "firstNames": [
+     "HDFC Bank A/c XX4321",
+     "HDFC Bank A/c XX4321"
+    ],
+    "raw": "Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 20-12-26 by VPA stays@okaxis (UPI 612345678914)",
+    "fingerprint": "2026-12-20|3000.00|4321|hdfc bank",
+    "methodId": null,
+    "methodName": "HDFC Account ••4321",
+    "methodType": "bank_account",
+    "methodIsNew": true,
+    "category": "Refunds",
+    "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "3000.00",
+    "direction": "credit",
+    "date": "2026-12-20",
+    "merchant": "stays@okaxis",
+    "methodId": null,
+    "newMethod": "HDFC Account ••4321",
+    "categoryId": "cat-5",
+    "learned": false,
+    "ref": "612345678914",
+    "raw": "Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 20-12-26 by VPA stays@okaxis (UPI 612345678914)",
+    "fingerprint": "2026-12-20|3000.00|4321|hdfc bank",
+    "rowId": "c32f1f11-47f8-065b-e2e1-e39312e481fa"
+   }
+  },
+  {
+   "sms": "Rs 310.00 reversed to HDFC Bank A/c XX4321 for failed txn on 20-12-26. Ref 612345678915",
+   "rules": [],
+   "expect": {
+    "amount": "310.00",
+    "direction": "credit",
+    "date": "2026-12-20",
+    "bank": "HDFC",
+    "instrumentType": "bank_account",
+    "last4": "4321",
+    "viaUpi": false,
+    "merchant": null,
+    "merchantKey": null,
+    "ref": "612345678915",
+    "balance": null,
+    "warnings": [],
+    "firstNames": [
+     "HDFC Bank A/c XX4321 for failed",
+     "HDFC Bank A/c XX4321 for failed"
+    ],
+    "raw": "Rs 310.00 reversed to HDFC Bank A/c XX4321 for failed txn on 20-12-26. Ref 612345678915",
+    "fingerprint": "2026-12-20|310.00|4321|612345678915",
+    "methodId": null,
+    "methodName": "HDFC Account ••4321",
+    "methodType": "bank_account",
+    "methodIsNew": true,
+    "category": "Refunds",
+    "categorySource": "guess"
+   },
+   "draft": {
+    "amount": "310.00",
+    "direction": "credit",
+    "date": "2026-12-20",
+    "merchant": null,
+    "methodId": null,
+    "newMethod": "HDFC Account ••4321",
+    "categoryId": "cat-5",
+    "learned": false,
+    "ref": "612345678915",
+    "raw": "Rs 310.00 reversed to HDFC Bank A/c XX4321 for failed txn on 20-12-26. Ref 612345678915",
+    "fingerprint": "2026-12-20|310.00|4321|612345678915",
+    "rowId": "1401a2e2-9cae-0bef-38ab-d4b4bb8d08ef"
    }
   },
   {
@@ -3026,7 +3140,7 @@
     "merchant": null,
     "methodId": null,
     "newMethod": "HDFC Account ••4321",
-    "categoryId": "cat-5",
+    "categoryId": "cat-0",
     "learned": false,
     "ref": "612345678902",
     "raw": "Rs 300 reversed to your HDFC Bank A/c XX4321 on 01-11-26 for failed txn. Ref 612345678902",
@@ -5516,6 +5630,7 @@
      ],
      "side": "have",
      "balance": 12734025,
+     "said": null,
      "month": {
       "spent": 36035,
       "income": 8200000,
@@ -5543,6 +5658,7 @@
      ],
      "side": "owe",
      "balance": -314700,
+     "said": null,
      "month": {
       "spent": 100200,
       "income": 0,
@@ -5570,6 +5686,7 @@
      ],
      "side": null,
      "balance": null,
+     "said": null,
      "month": {
       "spent": 0,
       "income": 0,
@@ -5593,6 +5710,7 @@
      ],
      "side": "have",
      "balance": null,
+     "said": null,
      "month": {
       "spent": 0,
       "income": 0,
@@ -5616,6 +5734,7 @@
      ],
      "side": "owe",
      "balance": -20000,
+     "said": null,
      "month": {
       "spent": 0,
       "income": 30000,
@@ -5631,6 +5750,604 @@
      },
      "left": null,
      "cycle": null
+    }
+   ]
+  },
+  "said": {
+   "methods": [
+    {
+     "id": "sms",
+     "name": "Never entered",
+     "type": "bank_account",
+     "bank": null,
+     "last4": null,
+     "keywords": [],
+     "is_default": false,
+     "archived": false,
+     "deleted_at": null,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    {
+     "id": "later",
+     "name": "Entered, then an SMS",
+     "type": "bank_account",
+     "bank": null,
+     "last4": null,
+     "keywords": [],
+     "is_default": false,
+     "archived": false,
+     "deleted_at": null,
+     "balance": 100,
+     "balance_at": "2026-11-01T10:00:00.000Z",
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    {
+     "id": "mine",
+     "name": "An SMS, then corrected by you",
+     "type": "bank_account",
+     "bank": null,
+     "last4": null,
+     "keywords": [],
+     "is_default": false,
+     "archived": false,
+     "deleted_at": null,
+     "balance": 777,
+     "balance_at": "2026-11-03T10:00:00.000Z",
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    {
+     "id": "said-card",
+     "name": "A card",
+     "type": "credit_card",
+     "bank": null,
+     "last4": null,
+     "keywords": [],
+     "is_default": false,
+     "archived": false,
+     "deleted_at": null,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    {
+     "id": "said-debit",
+     "name": "Its debit card",
+     "type": "debit_card",
+     "bank": null,
+     "last4": null,
+     "keywords": [],
+     "is_default": false,
+     "archived": false,
+     "deleted_at": null,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": "sms"
+    }
+   ],
+   "rows": [
+    {
+     "id": "s1",
+     "amount": 10,
+     "direction": "debit",
+     "occurred_on": "2026-11-01",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "sms",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": "Rs.10 debited from a/c XX4321. Avl bal INR 9,000.00",
+     "ref_no": null,
+     "created_at": "2026-11-01T12:00:00.000Z"
+    },
+    {
+     "id": "s2",
+     "amount": 10,
+     "direction": "debit",
+     "occurred_on": "2026-11-02",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "said-debit",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": "Rs.10 debited from a/c XX4321. Avl bal INR 8,000.50",
+     "ref_no": null,
+     "created_at": "2026-11-02T12:00:00.000Z"
+    },
+    {
+     "id": "s3",
+     "amount": 100.5,
+     "direction": "debit",
+     "occurred_on": "2026-11-02",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "sms",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-02T11:00:00.000Z"
+    },
+    {
+     "id": "s4",
+     "amount": 50,
+     "direction": "credit",
+     "occurred_on": "2026-11-02",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "sms",
+     "category_id": "pay",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-02T13:00:00.000Z"
+    },
+    {
+     "id": "s5",
+     "amount": 1000,
+     "direction": "debit",
+     "occurred_on": "2026-11-04",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "said-debit",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-04T12:00:00.000Z"
+    },
+    {
+     "id": "s6",
+     "amount": 10,
+     "direction": "debit",
+     "occurred_on": "2026-11-02",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "later",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": "Rs.10 debited from a/c XX4321. Avl bal INR -20.25",
+     "ref_no": null,
+     "created_at": "2026-11-02T12:00:00.000Z"
+    },
+    {
+     "id": "s7",
+     "amount": 1000,
+     "direction": "credit",
+     "occurred_on": "2026-11-03",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "later",
+     "category_id": "pay",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-03T12:00:00.000Z"
+    },
+    {
+     "id": "s8",
+     "amount": 10,
+     "direction": "debit",
+     "occurred_on": "2026-11-03",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "mine",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": "Rs.10 debited from a/c XX4321. Avl bal INR 5,000.00",
+     "ref_no": null,
+     "created_at": "2026-11-03T09:00:00.000Z"
+    },
+    {
+     "id": "s9",
+     "amount": 77,
+     "direction": "debit",
+     "occurred_on": "2026-11-04",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "mine",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-04T12:00:00.000Z"
+    },
+    {
+     "id": "s10",
+     "amount": 10,
+     "direction": "debit",
+     "occurred_on": "2026-11-04",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "said-card",
+     "category_id": "food",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": "Rs.10 debited from a/c XX4321. Avl bal INR 1.00",
+     "ref_no": null,
+     "created_at": "2026-11-04T12:00:00.000Z"
+    }
+   ],
+   "overview": {
+    "have": 873025,
+    "owe": null,
+    "accounts": [
+     {
+      "id": "sms",
+      "entries": [
+       "s1",
+       "s2",
+       "s3",
+       "s4",
+       "s5"
+      ],
+      "side": "have",
+      "balance": 705050,
+      "said": "2026-11-02",
+      "month": {
+       "spent": 112050,
+       "income": 5000,
+       "people": 0,
+       "refund": 0,
+       "cashback": 0,
+       "billIn": 0,
+       "billOut": 0,
+       "movedIn": 0,
+       "movedOut": 0,
+       "in": 5000,
+       "out": 112050
+      },
+      "left": null,
+      "cycle": null
+     },
+     {
+      "id": "later",
+      "entries": [
+       "s6",
+       "s7"
+      ],
+      "side": "have",
+      "balance": 97975,
+      "said": "2026-11-02",
+      "month": {
+       "spent": 1000,
+       "income": 100000,
+       "people": 0,
+       "refund": 0,
+       "cashback": 0,
+       "billIn": 0,
+       "billOut": 0,
+       "movedIn": 0,
+       "movedOut": 0,
+       "in": 100000,
+       "out": 1000
+      },
+      "left": null,
+      "cycle": null
+     },
+     {
+      "id": "mine",
+      "entries": [
+       "s8",
+       "s9"
+      ],
+      "side": "have",
+      "balance": 70000,
+      "said": null,
+      "month": {
+       "spent": 8700,
+       "income": 0,
+       "people": 0,
+       "refund": 0,
+       "cashback": 0,
+       "billIn": 0,
+       "billOut": 0,
+       "movedIn": 0,
+       "movedOut": 0,
+       "in": 0,
+       "out": 8700
+      },
+      "left": null,
+      "cycle": null
+     },
+     {
+      "id": "said-card",
+      "entries": [
+       "s10"
+      ],
+      "side": "owe",
+      "balance": null,
+      "said": null,
+      "month": {
+       "spent": 1000,
+       "income": 0,
+       "people": 0,
+       "refund": 0,
+       "cashback": 0,
+       "billIn": 0,
+       "billOut": 0,
+       "movedIn": 0,
+       "movedOut": 0,
+       "in": 0,
+       "out": 1000
+      },
+      "left": null,
+      "cycle": null
+     }
+    ]
+   }
+  },
+  "refunds": {
+   "rows": [
+    {
+     "id": "trip",
+     "amount": 8000,
+     "direction": "debit",
+     "occurred_on": "2026-10-09",
+     "merchant": "Airbnb",
+     "merchant_key": "airbnb",
+     "payment_method_id": "hdfc",
+     "category_id": "shop",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": "612345678931",
+     "created_at": "2026-10-09T12:00:00.000Z"
+    },
+    {
+     "id": "part",
+     "amount": 3000,
+     "direction": "credit",
+     "occurred_on": "2026-11-12",
+     "merchant": "Airbnb",
+     "merchant_key": "airbnb",
+     "payment_method_id": "hdfc",
+     "category_id": "shop",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": "Refund of Rs 3000 credited to a/c XX4321. UPI/612345678931/AIRBNB",
+     "ref_no": null,
+     "created_at": "2026-11-12T12:00:00.000Z"
+    },
+    {
+     "id": "rest",
+     "amount": 5000,
+     "direction": "credit",
+     "occurred_on": "2026-11-20",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "hdfc",
+     "category_id": "back",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": "612345678931",
+     "created_at": "2026-11-20T12:00:00.000Z"
+    },
+    {
+     "id": "shirt",
+     "amount": 799,
+     "direction": "debit",
+     "occurred_on": "2026-11-01",
+     "merchant": "Myntra",
+     "merchant_key": "myntra",
+     "payment_method_id": "card",
+     "category_id": "shop",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-01T12:00:00.000Z"
+    },
+    {
+     "id": "shirt again",
+     "amount": 799,
+     "direction": "debit",
+     "occurred_on": "2026-11-02",
+     "merchant": "Myntra",
+     "merchant_key": "myntra",
+     "payment_method_id": "card",
+     "category_id": "shop",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-02T12:00:00.000Z"
+    },
+    {
+     "id": "shirt back",
+     "amount": 799,
+     "direction": "credit",
+     "occurred_on": "2026-11-05",
+     "merchant": "Myntra",
+     "merchant_key": "myntra",
+     "payment_method_id": "card",
+     "category_id": "back",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-05T12:00:00.000Z"
+    },
+    {
+     "id": "other back",
+     "amount": 799,
+     "direction": "credit",
+     "occurred_on": "2026-11-06",
+     "merchant": "Myntra",
+     "merchant_key": "myntra",
+     "payment_method_id": "card",
+     "category_id": "back",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-06T12:00:00.000Z"
+    },
+    {
+     "id": "no more",
+     "amount": 799,
+     "direction": "credit",
+     "occurred_on": "2026-11-07",
+     "merchant": "Myntra",
+     "merchant_key": "myntra",
+     "payment_method_id": "card",
+     "category_id": "back",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-07T12:00:00.000Z"
+    },
+    {
+     "id": "too old",
+     "amount": 55,
+     "direction": "debit",
+     "occurred_on": "2026-01-01",
+     "merchant": null,
+     "merchant_key": "croma",
+     "payment_method_id": "card",
+     "category_id": "shop",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-01-01T12:00:00.000Z"
+    },
+    {
+     "id": "from croma",
+     "amount": 55,
+     "direction": "credit",
+     "occurred_on": "2026-11-01",
+     "merchant": null,
+     "merchant_key": "croma",
+     "payment_method_id": "card",
+     "category_id": "back",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-11-01T12:00:00.000Z"
+    },
+    {
+     "id": "before it",
+     "amount": 8000,
+     "direction": "credit",
+     "occurred_on": "2026-10-01",
+     "merchant": null,
+     "merchant_key": "airbnb",
+     "payment_method_id": "hdfc",
+     "category_id": "back",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": null,
+     "created_at": "2026-10-01T12:00:00.000Z"
+    },
+    {
+     "id": "to savings",
+     "amount": 500,
+     "direction": "debit",
+     "occurred_on": "2026-11-03",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "hdfc",
+     "category_id": "move",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": "612345678932",
+     "created_at": "2026-11-03T12:00:00.000Z"
+    },
+    {
+     "id": "from hdfc",
+     "amount": 500,
+     "direction": "credit",
+     "occurred_on": "2026-11-03",
+     "merchant": null,
+     "merchant_key": null,
+     "payment_method_id": "cash",
+     "category_id": "back",
+     "notes": null,
+     "tags": [],
+     "source": "sms",
+     "raw_sms": null,
+     "ref_no": "612345678932",
+     "created_at": "2026-11-03T12:00:00.000Z"
+    }
+   ],
+   "back": [
+    {
+     "id": "shirt again",
+     "paise": 79900
+    },
+    {
+     "id": "shirt",
+     "paise": 79900
+    },
+    {
+     "id": "trip",
+     "paise": 800000
+    }
+   ],
+   "purchase": [
+    {
+     "id": "shirt back",
+     "purchase": "shirt again"
+    },
+    {
+     "id": "other back",
+     "purchase": "shirt"
+    },
+    {
+     "id": "part",
+     "purchase": "trip"
+    },
+    {
+     "id": "rest",
+     "purchase": "trip"
     }
    ]
   },

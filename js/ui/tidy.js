@@ -93,7 +93,7 @@ async function improve(after) {
   if (!entries.length) return toast('Everything is as good as the app can read it');
   const category = id => rows.categories.find(c => c.id === id)?.name ?? 'No category';
   const onlyNumber = x => Object.keys(x.patch).join() === 'ref_no';
-  const shown = entries.filter(x => !onlyNumber(x)).sort((a, b) => b.entry.occurred_on.localeCompare(a.entry.occurred_on));
+  const shown = entries.filter(x => !onlyNumber(x)).sort((a, b) => b.entry.occurred_on.localeCompare(a.entry.occurred_on) || b.entry.created_at.localeCompare(a.entry.created_at));
   const numbers = entries.filter(onlyNumber);
   const change = (from, to) => h('span', { class: 'change' }, h('s', {}, from), ' → ', h('strong', {}, to));
   const line = (items, content) => { const box = h('input', { type: 'checkbox', checked: true, onchange: count }); return { items, box, el: h('label', { class: 'check improve' }, box, h('span', {}, content)) }; };

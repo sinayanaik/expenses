@@ -90,13 +90,16 @@ export function ruleFor(p, rules, categories) {
   return plain;
 }
 
-export function suggestCategory(p, rules, categories) {
+// bought: the category of the payment that this money comes back from, see purchaseOf() in js/history.js
+export function suggestCategory(p, rules, categories, bought = null) {
   const byName = n => categories.find(c => !c.deleted_at && c.name === n) ?? (HOME_OF[n] ? byName(HOME_OF[n]) : null);
   const byRole = r => categories.find(c => !c.deleted_at && c.icon === r) || categories.find(c => !c.deleted_at && hasRole(c, r)) || null;
   const as = (category, source) => ({ category, source: category ? source : null });
   // Before the learned rule: cashback from Amazon Pay is not shopping
   const back = moneyBackCategory(p);
   if (back) return as(byRole(back), 'built-in');
+  const same = bought && categories.find(c => !c.deleted_at && c.id === bought);
+  if (same) return as(same, 'built-in');
   const rule = ruleFor(p, rules, categories);
   if (rule) return { category: categories.find(c => c.id === rule.category_id), source: 'learned' };
   if (paysCard(p)) return as(byRole(CARD_BILL), 'built-in');
