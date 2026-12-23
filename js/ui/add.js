@@ -191,6 +191,7 @@ function shorten(card) {
 
   function paint() {
     const b = card.brief();
+    swipe.querySelector('.to-right').textContent = card.d.dup || !b.amount ? 'Check' : b.category ? 'Save' : 'Choose category';
     mount(text,
       h('span', { class: 'tx-main' },
         h('span', { class: 'tx-title' }, b.merchant || (b.direction === 'credit' ? 'Money in' : 'Payment')),
