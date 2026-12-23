@@ -82,6 +82,14 @@ class ReceiptTest {
         assertNull(draft(paid(phonePe(name = listOf("ICICI PRUDENTIAL"), from = "XXXXXXXX99")), sbi).newMethod, "no card is made up from the name of the shop")
     }
 
+    @Test fun anAccountNumberInPieces() {
+        fun pieces(vararg pieces: Pair<Int, String>) = paid(phonePe(from = pieces[0].second, more = pieces.drop(1).map { (left, text) -> line(left, 1015, text) })).account
+        assertEquals("46", pieces(226 to "412345XXXXXXX", 608 to "X46"))
+        assertEquals("46", pieces(226 to "412345XXXXXXXX", 638 to "46"))
+        assertEquals("4321", pieces(226 to "XXXX XXXX 4321"))
+        assertNull(pieces(226 to "412345"), "no end to be seen")
+    }
+
     @Test fun moneyThatCameIn() {
         val r = paid(phonePe(way = "Received from", name = listOf("Asha Rao"), account = "Credited to", from = "XXXXXXXX4321"))
         assertEquals("Rs.130.00 received from Asha Rao on 14-11-2026 in HDFC A/c XX4321. UPI Ref 612345678901.", r.asMessage(listOf(sbi, hdfc), today))

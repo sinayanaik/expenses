@@ -61,7 +61,8 @@ fun readReceipt(image: ImageText): ReceiptVerdict {
 
     val payee = under(who)
     val paidWith = under(find(ACCOUNT))
-    val amount = amountOf((payee + paidWith).filter { it.left > image.width * 0.6 })
+    fun isRight(l: TextLine) = l.left > image.width * 0.6
+    val amount = amountOf((payee + paidWith).filter(::isRight))
     val text = all.joinToString("\n") { it.text }
     val printed = printedDate(all.filter { it.top < who.top })
     val inNumber = dateInNumber(text)
@@ -74,7 +75,7 @@ fun readReceipt(image: ImageText): ReceiptVerdict {
         payee = nameIn(payee),
         date = printed ?: inNumber,
         ref = ref,
-        account = paidWith.firstNotNullOfOrNull { MASKED.find(it.text) }?.groupValues?.get(1),
+        account = accountIn(paidWith.filterNot(::isRight)),
         note = under(find(MESSAGE)).joinToString(" ") { it.text }.ifEmpty { null },
         doubt = doubts.joinToString(" ").ifEmpty { null },
     ))
@@ -89,7 +90,11 @@ private fun nameIn(block: List<TextLine>): String? {
 
 /** With whatever the ₹ was taken for, but never "XX46": that is the end of your account number, and the reader can break it in two. */
 private val LOOKS_LIKE_AMOUNT = i("""^[^\dx*•]{0,3}\d[\d,]*(?:\.\d{1,3})?$""")
-private val MASKED = i("""[x*•]{2,}\s*(\d{2,6})$""")
+private val MASKED = i("""[x*•]{2,}(\d{2,6})$""")
+/** The end of "412345XXXXXXXX46", which can come as "412345XXXXXXX" and "X46". */
+private fun accountIn(block: List<TextLine>) = block.firstNotNullOfOrNull { l ->
+    MASKED.find(block.filter { abs(it.middle - l.middle) < l.height / 2 }.sortedBy { it.left }.joinToString("") { it.text }.replace(" ", ""))
+}?.groupValues?.get(1)
 
 // "UTR: 612345678901". The bank's SMS has the same number.
 private val UTR = i("""\b(?:UTR|UPI (?:transaction id|ref(?:erence)?(?: (?:no|number|id))?))\W{0,3}(\d{12})\b""")
