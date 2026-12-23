@@ -25,6 +25,17 @@ python3 -m http.server 8000      # any static server works
   debit card or UPI can *take money from* an account, so that its balance stays right.
 - **Cashback, refunds and card bills** are told apart from income. Paying a card bill is not spending: the purchases on the
   card are. Stats shows what you spent after refunds and cashback, and the cashback of each card.
+- **Bills and autopay under *Coming up*.** An SMS about a card bill, another bill, a loan instalment or autopay that is still to
+  come is not a payment. It is kept apart with its due date and amount, and never counted as spent. When the payment's own SMS is
+  saved, the bill is ticked off or shows what is left. Swipe right if you paid it another way, left to remove it.
+- **Money from people is not income.** A transfer from a person goes to *From people*. *Salary* is only guessed when the SMS says
+  so, or for a NEFT credit from a company. What you teach it is remembered for money in and money out apart.
+- **Balances from the bank.** "Avl bal" in an SMS sets the account's balance, and later entries go on from it. Not for credit cards.
+- **Refunds find their purchase** by its UPI number, or the same card and shop. The purchase says what came back, and the refund
+  gets its category.
+- **A shorter list of categories** is offered once: 8 for spending. Entries move along and keep the old name as a tag, with Undo.
+- **Improve saved entries** (in Settings) reads the SMS you saved before with today's rules, and lists what would change: names,
+  numbers and guessed categories. What you typed or chose yourself stays. Two accounts that are one can be merged.
 - **CSV export** for Excel and Google Sheets: a month, a year or everything, with or without the original messages. Columns:
   `Date, Type, Money out, Money in, Merchant, Category, Account, Account type, Tags, Notes, Reference, Added from, Original message`.
   Text that a spreadsheet would run as a formula gets a `'` in front, since anyone can send you an SMS.
@@ -50,9 +61,9 @@ Parser tests: open `http://localhost:8000/tests/parser.html`, or run
 6. After you have created your account, turn off **Allow new users to sign up**
    in Supabase Auth settings.
 
-**Already have a project from before the Accounts screen?** Run [`supabase/accounts.sql`](supabase/accounts.sql) once in the
-SQL Editor. It adds five columns and changes nothing else. Until then everything except balances, limits and bill days syncs,
-and both apps say so.
+**Already have a project from before January 2027?** Run [`supabase/update.sql`](supabase/update.sql) once in the SQL Editor, also
+if you ran `accounts.sql` before. It adds five columns and the table for reminders, and changes nothing else. Until then
+everything except balances, limits, bill days and reminders syncs, and both apps say so.
 
 You can check Row Level Security by signing in with a second email: its list should be empty.
 
@@ -105,7 +116,8 @@ It does everything the web app does, and more. Use it alone, or let both share o
 - **Scan old SMS** finds payments in the SMS already on your phone: the last 7, 30 or 90 days, or from a date. **Check
   payments** then lists them, to swipe one by one, or with ticks to save or skip many at once. Ticked already are those it is sure about: a known
   category, and nothing that looks like another payment. **Left out** shows the messages that name an amount but did not
-  look like a payment. Tap one to add it.
+  look like a payment. Tap one to add it, as a payment or as a bill to pay later.
+- **Bills and autopay** are listed under **Coming up**, without a banner, as in the web app.
 - **The same payment is not added twice:**
   - Scanning again leaves out what you saved, skipped or have waiting. A switch brings back what you skipped or deleted.
   - When the bank and the UPI app both write about one payment, the UPI reference number gives it away and it is asked
@@ -228,7 +240,8 @@ cd android
 ```
 
 `android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them. The
-rules for accounts and the CSV are ported from `js/accounts.js` and `js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
+rules for accounts, reminders, tidying up and the CSV are ported from `js/accounts.js`, `js/reminders.js`, `js/tidy.js` and
+`js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
 Android tests to compare against. `android/app` holds the screens and the database, with the same tables as the web app.
 The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which refuses what `supabase/schema.sql` refuses.
 `android/phone_test.py` sends real SMS to an emulator and taps through the app.
@@ -246,27 +259,31 @@ js/seed.js                   starter categories + first card; re-keys signed-out
 js/sync.js                   push dirty rows, then pull rows newer than the last pull
 js/parser/parse.js           SMS text -> fields
 js/parser/resolve.js         fields -> payment method, category, fingerprint
+js/parser/brands.js          one name for each known shop, however the bank writes it
+js/parser/first.js           how the first version read an SMS. The ids of saved entries depend on it, so it never changes
 js/accounts.js               spent, income, refund, cashback or card bill; balances and bill days (pure functions)
+js/reminders.js              bills and autopay: reading them, and which are still to be paid (pure functions)
+js/tidy.js                   the shorter list of categories, merging accounts, reading saved SMS again (pure functions)
 js/csv.js                    the spreadsheet export (pure function)
 js/history.js                most-used categories and tags, last entry per merchant (pure functions)
-js/ui/                       add.js, list.js, accounts.js, stats.js, settings.js, dom.js, pickers.js, swipe.js, install.js
+js/ui/                       add.js, list.js, accounts.js, reminders.js, tidy.js, stats.js, settings.js, dom.js, pickers.js, swipe.js, install.js
 tests/fixtures.js            SMS samples + expected fields
-tests/history-check.js       checks for js/history.js
+tests/*-cases.js, *-check.js samples and checks for the other rules
 tests/parser.html, run.mjs   test runners (browser / Node)
 tests/export-golden.mjs      writes the web parser's answers for the Android tests
 android/                     the native Android app
 supabase/schema.sql          tables, triggers, RLS, report view
-supabase/accounts.sql        only for a project from before the Accounts screen
+supabase/update.sql          only for a project from before January 2027
 ```
 
 - **Parsing:** `parseSms()` reads the amount, debit or credit, date, bank, the card or
-  account's last 4 digits, UPI, merchant and reference number. OTPs, due-date
-  reminders and statements show a warning card instead of a draft.
+  account's last 4 digits, UPI, merchant and reference number. OTPs and requests
+  show a warning card instead of a draft, and bills and autopay a reminder.
 - **Matching:** each saved payment method is scored against the SMS
   (last 4 = 4, keyword = 3, bank = 2, type = 1). A score of 4 or more is a match.
   An unknown card shows a one-tap *New: … · Save* chip.
 - **Categories:** your learned rule for that merchant comes first, then the built-in
-  keyword map (ZEPTO → Groceries), then an income guess for credits. Cashback, refunds and
+  keyword map (ZEPTO → Groceries), then a guess for credits: a person, a company or a lender. Cashback, refunds and
   card bill payments are recognised before all of these. When you save
   an entry, its merchant's category is remembered for the next SMS.
 - **Picking a category:** tap the Category field to open a search sheet. Your most-used
