@@ -1,5 +1,6 @@
 package io.github.sinayanaik.expenses.core
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
@@ -17,6 +18,7 @@ data class Money(
     val categoryId: String? = null,
     val methodId: String? = null,
     val tags: List<String> = emptyList(),
+    val addedAt: Instant? = null,
 )
 
 /** A month or a year. Compares with the one before it. */

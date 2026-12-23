@@ -138,17 +138,17 @@ class RegularTest {
 }
 
 class CsvTest {
-    @Test fun `the same as the web app's`() {
+    @Test fun `one line for each entry, oldest first`() {
         val csv = toCsv(listOf(
             CsvEntry(paid(20, "2026-10-26", "Tea, \"hot\"", "food", "sbi", tags = listOf("a", "b")), "two\nlines", "manual", null),
-            CsvEntry(Money(100250, "credit", LocalDate.of(2026, 10, 1)), null, "sms", "123456789012"),
+            CsvEntry(Money(100250, "credit", LocalDate.of(2026, 10, 1)), null, "sms", "123456789012", "Rs.1,002.50 credited\r\nto you"),
         ), KNOWN)
-        assertEquals("""
-            date,direction,amount,merchant,category,payment_method,notes,tags,source,ref_no
-            2026-10-01,credit,1002.50,,,,,,sms,123456789012
-            2026-10-26,debit,20.00,"Tea, ""hot""${'"'},Food & dining,SBI Credit Card,"two
-            lines",a; b,manual,
-        """.trimIndent(), csv)
+        assertEquals("\uFEFF" + """
+            Date,Type,Money out,Money in,Merchant,Category,Account,Account type,Tags,Notes,Reference,Added from,Original message
+            2026-10-01,Income,,1002.50,,,,,,,Ref 123456789012,SMS,"Rs.1,002.50 credited to you"
+            2026-10-26,Spent,20.00,,"Tea, ""hot""${'"'},Food & dining,SBI Credit Card,Credit card,a; b,two lines,,By hand,
+
+        """.trimIndent().replace("\n", "\r\n"), csv)
     }
 }
 

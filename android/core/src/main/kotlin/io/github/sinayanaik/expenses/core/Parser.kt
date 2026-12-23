@@ -19,7 +19,11 @@ data class ParsedSms(
     val ref: String?,
     val warnings: List<String>,
     val raw: String,
+    /** For fingerprint() only, which decides the row id: read exactly as the first version of this parser did. */
+    val seen: Seen = Seen(last4, merchantKey),
 )
+
+data class Seen(val last4: String?, val merchantKey: String?)
 
 private fun i(pattern: String) = js(pattern, ignoreCase = true)
 
@@ -39,9 +43,24 @@ private val BANKS = listOf(
 
 private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 
-internal val NOT_A_TXN = i("""\b(OTP|one time password|is due|due date|statement|min(?:imum)? amt|available (?:credit )?limit is|will be debited|request(?:ed)? money|collect request)\b""")
+private val NOT_A_TXN = i("""\b(OTP|one time password|is due|due date|statement|min(?:imum)? amt|available (?:credit )?limit is|will be debited|request(?:ed)? money|collect request)\b""")
 internal val CREDIT_WORDS = i("""\b(credited|received|refund(?:ed)?|reversed|reversal|cashback|deposited)\b""")
 internal val DEBIT_WORDS = i("""\b(spent|debited|paid|withdrawn|purchase|sent|used|txn of|transaction of|charged)\b""")
+
+// "Payment of Rs.4,500 received on your card. Your available limit is Rs.55,000": a payment, although it ends like an alert
+private val CARD_PAID = i("""\bpayment\b.*\b(?:received|credited)\b|\breceived\b.*\bpayment\b""")
+private val LIMIT_LEFT = i("""\bavailable (?:credit )?limit is\b""")
+internal fun looksLikeAlert(s: String) = NOT_A_TXN.containsMatchIn(if (CARD_PAID.containsMatchIn(s)) s.replace(LIMIT_LEFT, "") else s)
+
+// "Refund of Rs.799 for your purchase", "Rs.50 cashback": money that comes back, whatever else the SMS mentions
+private val MONEY_BACK = i("""\b(?:refund|cash ?back|reversal)\s+(?:amount\s+)?(?:of\s+)?(?:Rs\.?|INR|₹)\s*[\d,]|(?:Rs\.?|INR|₹)\s*[\d,]+(?:\.\d{1,2})?\s+(?:(?:has|have|is|was|been|as)\s+){0,2}(?:refund|cash ?back|reversed)""")
+private val ANY_SUM = i("""(?:Rs\.?|INR|₹)\s*[\d,]*\d""")
+
+/** Only when it is the first amount: "Rs.500 paid to X. Cashback of Rs.10 received" is a payment of 500. */
+private fun isMoneyBack(s: String): Boolean {
+    val at = MONEY_BACK.find(s)?.range?.first ?: return false
+    return (ANY_SUM.find(s)?.range?.first ?: -1) >= at
+}
 
 private val DATE_DMY = js("""\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b""")                   // 26/10/26, 26-10-2026
 private val DATE_ISO = js("""\b(\d{4})-(\d{2})-(\d{2})\b""")                                     // 2026-10-26
@@ -72,14 +91,24 @@ private fun parseAmount(s: String): Long? {
 private val CARD = i("""(credit|debit)?\s*card[^\d]{0,25}?(?:ending(?: with)?|no\.?|x+|\*+)\s*[x*]*\s*(\d{4})\b""")   // Card XX1046, card ending 1046
 private val ACCOUNT = i("""(?:a\/c|acct|account)[^\d]{0,15}?[x*]*\s*(\d{3,6})\b""")                                    // A/c XX1234
 private val UPI = i("""\bupi\b|VPA""")
+private val CARD_WITHOUT_NUMBER = i("""\byour\s+(?:[a-z]+\s+){0,3}(credit|debit)\s+card\b""")                             // "credited to your SBI Credit Card"
 
 private fun parseInstrument(s: String): Pair<String?, String?> {
     CARD.find(s)?.let {
         return (if (it.group(1)?.lowercase(Locale.ROOT) == "debit") "debit_card" else "credit_card") to it.groupValues[2]
     }
     ACCOUNT.find(s)?.let { return "bank_account" to it.groupValues[1].takeLast(4) }
+    CARD_WITHOUT_NUMBER.find(s)?.let { return "${it.groupValues[1].lowercase(Locale.ROOT)}_card" to null }
     return (if (UPI.containsMatchIn(s)) "upi" else null) to null
 }
+
+// A payment that says which account it left: that one is yours, and a card named after it is what was paid
+private val FROM_ACCOUNT = i("""\bfrom\s+(?:your\s+)?([^.;]{0,30}?)\s*(?:a\/c|acct|account)[^\d]{0,15}?[x*]*\s*(\d{3,6})\b""")
+
+// "MYNTRA has been credited to your ICICI Bank Card" -> "MYNTRA". "your SBI Credit Card" is not a merchant.
+private val AFTER_NAME = i("""\s+(?:has|have|is|was)\s+(?:been\s+)?(?:credited|debited|refunded|reversed|processed|received)\b.*$""")
+private val OWN = i("""^(?:your|my|a\/c|acct|account)\b""")
+private fun cleanName(name: String): String? = if (OWN.containsMatchIn(name)) null else name.replace(AFTER_NAME, "").ifEmpty { null }
 
 private const val END = """(?=\s+(?:on|via|ref\w*|UPI|Avl|Txn|has|is|was|credited|debited)\b|\.\s|\.?$)"""
 private val TO_NAME = i("""\b(?:trf to|to)\s+(?!VPA\b)(.+?)$END""")               // paid to SWIGGY on ...
@@ -93,10 +122,11 @@ private val MERCHANT = listOf(
 )
 private val TRAILING_PUNCTUATION = js("""[.,;:]+$""")
 
-private fun parseMerchant(s: String, direction: String): String? {
+/** The first name that is somebody else's. With [asBefore], the first of all, as the first version of this parser had it. */
+private fun parseMerchant(s: String, direction: String, asBefore: Boolean = false): String? {
     val last = if (direction == "credit") listOf(FROM_NAME, TO_NAME) else listOf(TO_NAME, FROM_NAME)
-    val m = (MERCHANT + last).firstNotNullOfOrNull { it.find(s) } ?: return null
-    return m.groupValues[1].collapseSpaces().replace(TRAILING_PUNCTUATION, "")
+    val names = (MERCHANT + last).asSequence().mapNotNull { it.find(s) }.map { it.groupValues[1].collapseSpaces().replace(TRAILING_PUNCTUATION, "") }
+    return if (asBefore) names.firstOrNull() else names.firstNotNullOfOrNull(::cleanName)
 }
 
 private val UPI_PARTS = js("""upi\/|\/.*$""")
@@ -118,14 +148,18 @@ private val REF = i("""\b(?:UPI\s*)?(?:Ref(?:erence)?|Txn(?:\s*ID)?)\s*(?:no|num
 fun parseSms(raw: String, receivedOn: LocalDate = LocalDate.now()): ParsedSms {
     val s = raw.collapseSpaces()
     val amount = parseAmount(s)
-    val direction = if (CREDIT_WORDS.containsMatchIn(s) && !DEBIT_WORDS.containsMatchIn(s)) "credit" else "debit"
-    val (type, last4) = parseInstrument(s)
+    val words = if (CREDIT_WORDS.containsMatchIn(s) && !DEBIT_WORDS.containsMatchIn(s)) "credit" else "debit"
+    val direction = if (isMoneyBack(s)) "credit" else words
+    val named = parseInstrument(s)
+    val from = if (direction == "debit" && named.first != "debit_card") FROM_ACCOUNT.find(s) else null
+    val (type, last4) = if (from == null) named else "bank_account" to from.groupValues[2].takeLast(4)
+    fun bankIn(text: String) = BANKS.firstOrNull { (_, re) -> re.containsMatchIn(text) }?.first
     val merchant = parseMerchant(s, direction)
     return ParsedSms(
         amountPaise = amount,
         direction = direction,
         date = parseDate(s, receivedOn) ?: receivedOn.toString(),
-        bank = BANKS.firstOrNull { (_, re) -> re.containsMatchIn(s) }?.first,
+        bank = from?.let { bankIn(it.groupValues[1]) } ?: bankIn(s),
         instrumentType = type,
         last4 = last4,
         viaUpi = UPI.containsMatchIn(s),
@@ -134,9 +168,10 @@ fun parseSms(raw: String, receivedOn: LocalDate = LocalDate.now()): ParsedSms {
         ref = REF.find(s)?.groupValues?.get(1),
         warnings = buildList {
             if (amount == null) add("No amount found")
-            if (NOT_A_TXN.containsMatchIn(s)) add("Looks like an alert, not a transaction")
+            if (looksLikeAlert(s)) add("Looks like an alert, not a transaction")
         },
         raw = raw.jsTrim(),
+        seen = Seen(named.second, merchantKey(parseMerchant(s, words, asBefore = true))),
     )
 }
 

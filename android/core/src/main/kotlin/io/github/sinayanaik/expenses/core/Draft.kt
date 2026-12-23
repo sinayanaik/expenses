@@ -20,7 +20,10 @@ class Known(
 
     fun method(id: String?) = id?.let { methods.firstOrNull { m -> m.id == it } }
     /** Also of an archived method, which old entries still show. */
-    fun methodName(id: String?) = id?.let { everyMethod.firstOrNull { m -> m.id == it }?.name }
+    fun methodName(id: String?) = anyMethod(id)?.name
+    fun anyMethod(id: String?) = id?.let { everyMethod.firstOrNull { m -> m.id == it && !m.deleted } }
+    /** Every payment method that is not deleted, archived ones too: old entries belong to their accounts. */
+    val allMethods get() = everyMethod.filterNot { it.deleted }
     fun category(id: String?) = id?.let { categories.firstOrNull { c -> c.id == it } }
 }
 
