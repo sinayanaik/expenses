@@ -51,6 +51,7 @@ import io.github.sinayanaik.expenses.Page
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Field
 import io.github.sinayanaik.expenses.core.Suggestion
+import io.github.sinayanaik.expenses.core.isReceipt
 import io.github.sinayanaik.expenses.core.topTags
 import io.github.sinayanaik.expenses.data.Target
 
@@ -97,6 +98,7 @@ private fun ColumnScope.EntryCard(entry: EntryViewModel, form: EntryForm, onClos
         }
         entry.lookalike?.let { Warning("Is it the same payment?", "This has the same amount: ${it.asked}. If it is another payment, just save it.") }
         if (entry.warnings.isNotEmpty()) Warning("Is this a payment?", entry.warnings.joinToString(". ") + ".")
+        entry.doubt?.let { Warning("Hard to read", it) }
 
         OutlinedTextField(form.amount, { entry.change { withAmount(it) } }, Modifier.fillMaxWidth(),
             label = { Text(label("Amount", Field.AMOUNT)) }, prefix = { Text("₹") }, singleLine = true, isError = entry.amountMissing,
@@ -124,7 +126,8 @@ private fun ColumnScope.EntryCard(entry: EntryViewModel, form: EntryForm, onClos
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
         form.raw?.let { sms ->
             var shown by rememberSaveable { mutableStateOf(false) }
-            TextButton({ shown = !shown }) { Text(if (shown) "Hide original SMS" else "Show original SMS") }
+            val what = if (isReceipt(sms)) "what the receipt says" else "original SMS"
+            TextButton({ shown = !shown }) { Text("${if (shown) "Hide" else "Show"} $what") }
             if (shown) Note(sms)
         }
     }

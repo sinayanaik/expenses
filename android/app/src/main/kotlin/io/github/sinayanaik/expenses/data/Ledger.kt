@@ -16,12 +16,14 @@ import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.Money
 import io.github.sinayanaik.expenses.core.PastEntry
 import io.github.sinayanaik.expenses.core.REFUNDS
+import io.github.sinayanaik.expenses.core.Receipt
 import io.github.sinayanaik.expenses.core.Reminder
 import io.github.sinayanaik.expenses.core.Rule
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
 import io.github.sinayanaik.expenses.core.Trace
 import io.github.sinayanaik.expenses.core.addTag
 import io.github.sinayanaik.expenses.core.alreadyAsked
+import io.github.sinayanaik.expenses.core.asMessage
 import io.github.sinayanaik.expenses.core.balanceOf
 import io.github.sinayanaik.expenses.core.betterEntry
 import io.github.sinayanaik.expenses.core.budgetUse
@@ -242,7 +244,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     private class Read(val sms: PendingSms, known: Known) {
         val at: Instant = Instant.ofEpochMilli(sms.receivedAt)
-        val draft = draftFromSms(sms.body!!, at.day(), known)
+        val draft = draftFromSms(sms.body!!, at.day(), known, sms.beside())
         val trace = draft.sms.trace(at.day())
         fun asDuplicate(of: Trace) = Duplicate(headline(draft.sms.amountPaise, draft.sms.direction, draft.sms.merchant), draft.date, null, surelySame(of, trace))
     }
@@ -294,6 +296,14 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     }
 
     private fun FoundSms.row() = PendingSms(body = body, bodyHash = hash(body), receivedAt = receivedAt.toEpochMilli(), fingerprint = fingerprint(parseSms(body, receivedAt.day())))
+
+    /** A receipt that was shared as an image. The same one again gives the card that is waiting already. */
+    suspend fun addReceipt(r: Receipt): Review = db.withTransaction {
+        val known = known()
+        val row = FoundSms(r.asMessage(known.methods, now().day()), now()).row().copy(payee = r.payee.orEmpty(), note = r.note, doubt = r.doubt)
+        val here = dao.waiting().firstOrNull { r.ref != null && it.bodyHash == row.bodyHash } ?: row.copy(id = dao.add(row))
+        review(here, known)
+    }
 
     /** Pasted or shared text: one or many SMS. */
     suspend fun addText(text: String): Pasted = db.withTransaction {

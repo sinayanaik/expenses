@@ -94,6 +94,7 @@ data class EntryForm(
                 useNewMethod = sure,
                 categoryId = d.categoryId,
                 suggestedCategoryId = d.categoryId,
+                notes = d.note.orEmpty(),
                 raw = d.sms.raw,
                 filledBy = buildMap {
                     if (d.sms.amountPaise != null) put(Field.AMOUNT, AUTO)

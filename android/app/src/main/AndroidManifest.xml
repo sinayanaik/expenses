@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!-- "Scan old SMS" -->
     <uses-permission android:name="android.permission.READ_SMS" />
-    <!-- Sync with your own Supabase project, and nothing else -->
+    <!-- Sync with your own Supabase project. ML Kit, which reads receipts, also uses it to send Google usage statistics, never the image -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -30,7 +30,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Messages: long-press an SMS, Share, Expenses. It only adds to "To review". -->
+        <!-- Messages: long-press an SMS, Share, Expenses. UPI apps: Share receipt, Expenses. It only adds to "To review". -->
         <activity
             android:name=".ShareActivity"
             android:excludeFromRecents="true"
@@ -40,6 +40,12 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
             </intent-filter>
         </activity>
 

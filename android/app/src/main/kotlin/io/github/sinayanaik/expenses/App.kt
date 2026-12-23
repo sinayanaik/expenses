@@ -22,6 +22,7 @@ class App : Application() {
     val ledger by lazy { Ledger(db) }
     val replica by lazy { Replica(db) }
     val backup by lazy { Backup(db) }
+    var reader: ImageReader = PhoneReader(this)                  // tests put a pretend reader here
     var http: Http = RealHttp                                    // tests put a pretend server here
     val syncer by lazy { Syncer(Account(this), replica, { method, url, headers, body -> http.send(method, url, headers, body) }) }
     /** For work that may outlive a screen or a receiver. Android can still end the app at any time. */
@@ -47,5 +48,6 @@ class App : Application() {
 
 private val Context.app get() = applicationContext as App
 val Context.ledger: Ledger get() = app.ledger
+val Context.reader: ImageReader get() = app.reader
 val Context.syncer: Syncer get() = app.syncer
 val Context.background: CoroutineScope get() = app.background
