@@ -57,10 +57,21 @@ class UpgradeTest {
         assertEquals(listOf("tea", 2050L, "Tea", listOf("a"), "Rs.20.50 spent", true), listOf(tea.id, tea.amountPaise, tea.merchant, tea.tags, tea.rawSms, tea.sync.dirty))
         assertEquals(listOf("Food", "SBI Credit Card"), listOf(entries.known.category("food")?.name, entries.known.methodName("card")))
         assertNull(entries.known.method("card")!!.balancePaise)
-        assertEquals("the categories that are new in this version", listOf("Card bill payment", "Cashback", "Food"), entries.known.categories.map { it.name }.sorted())
+        assertEquals("the categories that are new in this version", listOf("Card bill payment", "Cashback", "Food", "From people"), entries.known.categories.map { it.name }.sorted())
         val card = entries.known.method("card")!!
         Ledger(db).saveMethod(card.copy(balancePaise = 5_00, billDay = 5))
         assertEquals(5_00L, Ledger(db).known().method("card")!!.balancePaise)
+        db.close()
+    }
+
+    @Test fun fromTheSecondVersion() = runBlocking {
+        make(2) {
+            execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, balance_paise, bill_day, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 500, 5, 0, 3, 0)")
+        }
+        val db = Db.open(context); val ledger = Ledger(db)
+        assertEquals("500, 5", ledger.known().method("card")!!.let { "${it.balancePaise}, ${it.billDay}" })
+        assertEquals(1, ledger.addText("Your Airtel postpaid bill of Rs.799.00 is due tomorrow.").reminders.size)
+        assertEquals("Airtel", ledger.home().due.single().title)
         db.close()
     }
 }

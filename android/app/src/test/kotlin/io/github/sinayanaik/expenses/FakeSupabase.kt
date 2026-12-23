@@ -21,7 +21,7 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
     var code = "123456"
     var userId = "00000000-0000-4000-8000-000000000001"
     var email = "me@example.com"
-    /** False: a project that has not had supabase/accounts.sql. */
+    /** False: a project that has not had supabase/update.sql. */
     var knowsAccounts = true
     private var ticks = 0
     private var tokens = 0
@@ -61,6 +61,7 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
             path == "/auth/v1/token" -> if (refresh.remove(JSONObject(body!!).getString("refresh_token"))) session() else Answer(400, """{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}""")
             path == "/auth/v1/logout" -> Answer(204, "")
             headers["Authorization"]?.removePrefix("Bearer ") !in access -> Answer(401, """{"code":"PGRST301","message":"JWT expired"}""")
+            path.endsWith("/reminders") && !knowsAccounts -> Answer(404, """{"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.reminders' in the schema cache"}""")
             method == "GET" -> tables.getValue(path.substringAfterLast('/')).values.filter { it.getString("updated_at") > asked.getValue("updated_at").removePrefix("gt.") }
                 .sortedBy { it.getString("updated_at") }.take(minOf(pageSize, asked.getValue("limit").toInt())).let { Answer(200, JSONArray(it).toString()) }
             else -> upsert(path.substringAfterLast('/'), JSONArray(body!!), onlyNew = "ignore-duplicates" in headers.getValue("Prefer"))

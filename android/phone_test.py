@@ -270,6 +270,10 @@ def update():
     adb("install", "-r", APK)
     open_app()
     see("Scan old SMS")
+    if find("A shorter list of categories"):         # the published version still had the long one
+        screenshot("00-shorter-list")
+        reach("Use it")
+        see("You have the shorter list")
     see("₹12.00 at Before")
     if find("Finish setting up"):
         fail("a permission was lost")
@@ -333,13 +337,13 @@ def one_tap():
     """A payment with a known category is saved from the banner"""
     go_home()
     sms(ZEPTO)
-    wait("the banner asks", lambda: notified("₹1,002.00 at ZEPTO: SBI Credit Card · Groceries?"))
-    shade("₹1,002.00 at ZEPTO", "Save")
+    wait("the banner asks", lambda: notified("₹1,002.00 at Zepto: SBI Credit Card · Groceries?"))
+    shade("₹1,002.00 at Zepto", "Save")
     screenshot("06-shade")
     tap("Save")
-    wait("it says so", lambda: notified("Saved ₹1,002.00 at ZEPTO: Groceries · SBI Credit Card"))
+    wait("it says so", lambda: notified("Saved ₹1,002.00 at Zepto: Groceries · SBI Credit Card"))
     open_app()
-    wait("it is in the app", lambda: find("Recently saved") and find("₹1,002.00 at ZEPTO") and find("Groceries · SBI Credit Card"))
+    wait("it is in the app", lambda: find("Recently saved") and find("₹1,002.00 at Zepto") and find("Groceries · SBI Credit Card"))
 
 
 @scenario
@@ -348,7 +352,7 @@ def not_payments():
     before = notifications()
     open_app()
     sms("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
-    see("Ignored: An OTP, reminder or statement")
+    see("Ignored: An OTP, request or statement")
     sms("Get Rs.500 cashback on spends above Rs.5,000 with your HDFC Bank Credit Card ending 1234.")
     see("Ignored: Looks like an offer")
     if len(notifications()) > len(before) or find("To review"):
@@ -404,8 +408,8 @@ def duplicate():
     """The same payment twice is never saved in one tap"""
     go_home()
     sms(ZEPTO)
-    wait("the banner warns", lambda: notified("₹1,002.00 at ZEPTO: Possible duplicate"))
-    shade("₹1,002.00 at ZEPTO", "Check")
+    wait("the banner warns", lambda: notified("₹1,002.00 at Zepto: Possible duplicate"))
+    shade("₹1,002.00 at Zepto", "Check")
     if find("Save", exact=True):
         fail("the banner offers to save it")
     tap("Check")
@@ -523,8 +527,8 @@ def budget_and_stats():
     see("₹1,000.00")
     go_home()
     sms(f"Rs.999.00 spent on your SBI Credit Card ending 1046 at ZEPTO on {time.strftime('%d/%m/%y')}.")
-    wait("the banner asks", lambda: notified("₹999.00 at ZEPTO: SBI Credit Card · Groceries?"))
-    shade("₹999.00 at ZEPTO", "Save")
+    wait("the banner asks", lambda: notified("₹999.00 at Zepto: SBI Credit Card · Groceries?"))
+    shade("₹999.00 at Zepto", "Save")
     tap("Save")
     wait("it tells about the budget", lambda: notified("the month's budget"))
     open_app()                                       # still at the budgets
@@ -555,15 +559,41 @@ def accounts():
     see("₹5,000.00")
     go_home()
     sms(f"Rs.100.00 spent on your SBI Credit Card ending 1046 at ZEPTO on {time.strftime('%d/%m/%y')}.")
-    wait("the banner asks", lambda: notified("₹100.00 at ZEPTO: SBI Credit Card · Groceries?"))
+    wait("the banner asks", lambda: notified("₹100.00 at Zepto: SBI Credit Card · Groceries?"))
     open_app()
     see("₹5,000.00")                                 # still at the card
     tap("Home")
-    swipe("₹100.00 at ZEPTO", 600)
-    see("Saved ₹100.00 at ZEPTO")
+    swipe("₹100.00 at Zepto", 600)
+    see("Saved ₹100.00 at Zepto")
     tap("Accounts")
     see("₹5,100.00")                                 # for the card, and for "You owe"
     screenshot("18-accounts")
+    check_app_is_healthy()
+
+
+@scenario
+def reminders():
+    """A bill that is still to be paid is kept apart, without a banner, and its payment ticks it off"""
+    day = lambda n: time.strftime("%d-%m-%y", time.localtime(time.time() + n * 86400))
+    go_home()
+    before = notifications()
+    sms(f"Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.5,100.00, Minimum Amount Due: Rs.255.00. Due date: {day(12)}.")
+    sms(f"Rs.649.00 will be debited from HDFC Bank A/c XX4321 on {day(1)} for NETFLIX autopay.")
+    open_app()
+    tap("Home")
+    see("Coming up (2)")
+    see("minimum ₹255.00")
+    see("Autopay tomorrow")
+    screenshot("18-coming-up")
+    if len(notifications()) > len(before):
+        fail("it asked about a bill as if it were a payment")
+    swipe("Netflix", 600)
+    see("Paid: Netflix")
+    see("Coming up (1)")
+    sms(f"Payment of Rs.5,100.00 received towards your SBI Credit Card ending 1046 on {day(0)}. Ref 612345670123. Thank you.")
+    see("Card bill payment?")
+    swipe("₹5,100.00 received", 600)
+    wait("the bill is ticked off", lambda: find("Recently saved") and not find("Coming up"))
     check_app_is_healthy()
 
 
@@ -603,7 +633,7 @@ def backup():
     files = wait("the file is there", lambda: shell("find /sdcard/ -name 'expenses-*.json' 2>/dev/null").split())
     see("Your data")
     tables = json.loads(shell(f"cat '{files[0]}'"))["tables"]
-    if not any(t["merchant"] == "SWIGGY" and t["amount"] == 450 for t in tables["transactions"]):
+    if not any(t["merchant"] == "Swiggy" and t["amount"] == 450 for t in tables["transactions"]):
         fail(f"the backup misses an entry: {tables['transactions']}")
 
     reach("Everything")                              # the same for a spreadsheet
@@ -614,7 +644,7 @@ def backup():
     see("Your data")
     data = adb("exec-out", f"cat '{csv_file[0]}'", binary=True)
     rows = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline="")))
-    swiggy = next((r for r in rows if r["Merchant"] == "SWIGGY"), None) or fail(f"the spreadsheet misses an entry: {rows}")
+    swiggy = next((r for r in rows if r["Merchant"] == "Swiggy"), None) or fail(f"the spreadsheet misses an entry: {rows}")
     if not data.startswith(b"\xef\xbb\xbf") or "•" in swiggy["Account"] or "ending 4321 at SWIGGY" not in swiggy["Original message"]:
         fail(f"the spreadsheet is not as it should be: {data[:3]} {swiggy}")
 

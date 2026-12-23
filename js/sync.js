@@ -1,11 +1,13 @@
-import { db, TABLES, LOCAL_ONLY, LATER, setMeta } from './db.js';
+import { db, TABLES, LOCAL_ONLY, LATER, LATER_TABLES, setMeta } from './db.js';
 import { supabase, configured } from './supabase.js';
 import { adoptLocalRows } from './seed.js';
 
 const PAGE = 1000;
 const NO_SUCH_COLUMN = ['PGRST204', '42703'];  // from the API, and from the database itself
+const NO_SUCH_TABLE = ['PGRST205', '42P01'];
 let running = null, timer = null;
-let detailsWait = false;                       // account details that the project has no columns for yet
+const waits = new Set();                       // what the project has no place for yet
+const missing = (table, error) => LATER_TABLES.includes(table) && NO_SUCH_TABLE.includes(error?.code);
 
 export function queueSync(delay = 1500) {
   clearTimeout(timer);
@@ -27,15 +29,15 @@ async function doSync() {
   if (!session) return { status: 'signed-out' };
   await adoptLocalRows(session.user.id);     // rows made before the first sign-in
   const failed = [];
-  detailsWait = false;
+  waits.clear();
   for (const t of TABLES) failed.push(...await push(t));
   let pulled = 0;
   for (const t of TABLES) pulled += await pull(t);
   if (pulled) dispatchEvent(new Event('data-pulled'));   // screens re-render with the other device's edits
   await setMeta('lastSyncAt', new Date().toISOString());
   if (failed.length) return { status: 'error', message: `${failed.length} item(s) could not be synced: ${failed[0]}` };
-  if (detailsWait) return { status: 'error', message: 'Everything is synced except account balances, limits and bill days. ' +
-    'For those, run supabase/accounts.sql once in your project: Supabase → SQL Editor.' };
+  if (waits.size) return { status: 'error', message: `Everything is synced except ${[...waits].join(' and ')}. ` +
+    'For those, run supabase/update.sql once in your project: Supabase → SQL Editor.' };
   return { status: 'ok' };
 }
 
@@ -44,12 +46,13 @@ const toServer = (r, without = []) => Object.fromEntries(Object.entries(r).filte
 // Sends rows and marks them as sent. Returns the error, if any.
 async function send(table, rows, opts) {
   let { error } = await supabase.from(table).upsert(rows.map(r => toServer(r)), opts);
+  if (missing(table, error)) { waits.add('reminders'); return null; }
   let sent = rows;
   if (LATER[table] && NO_SUCH_COLUMN.includes(error?.code)) {
-    // The project has not had supabase/accounts.sql: send the rest, and what has more to tell waits
+    // The project has not had supabase/update.sql: send the rest, and what has more to tell waits
     ({ error } = await supabase.from(table).upsert(rows.map(r => toServer(r, LATER[table])), opts));
     sent = rows.filter(r => LATER[table].every(k => r[k] == null));
-    if (!error && sent.length < rows.length) detailsWait = true;
+    if (!error && sent.length < rows.length) waits.add('account balances, limits and bill days');
   }
   if (!error) await markClean(table, sent);
   return error;
@@ -94,6 +97,7 @@ async function pull(table) {
   for (;;) {
     const { data, error } = await supabase.from(table).select('*')
       .gt('updated_at', since).order('updated_at').limit(PAGE);
+    if (missing(table, error)) return 0;
     if (error) throw error;
     if (!data.length) break;
     count += data.length;

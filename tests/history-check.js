@@ -17,6 +17,7 @@ const txs = [
   tx(4, 'swiggy', 'c-food', '2026-10-05'),
   tx(5, 'uber', 'c-groc', '2026-10-06', [], { deleted_at: '2026-10-07' }),                       // deleted: ignored
   tx(6, null, null, '2026-10-08'),
+  tx(7, 'zepto', null, '2026-10-21', [], { direction: 'credit' }),
 ];
 const h = buildHistory(txs);
 
@@ -29,6 +30,7 @@ const cases = [
   ['tagUse merges case variants', h.tagUse.get('veg').n, 2],
   ['topTags most used first', topTags(h.tagUse, 2), ['veg', 'party']],
   ['lastByMerchant: newest by date, then created_at', h.lastByMerchant.get('zepto').id, 3],
+  ['lastByMerchant: money in is apart from money out', h.lastByMerchant.get('+zepto').id, 7],
   ['lastByMerchant skips deleted entries', h.lastByMerchant.has('uber'), false],
   ['rank (no query): Most used first, deleted category hidden',
     rankCategories(cats, h.catUse).groups.map(g => [g.label, g.items.map(c => c.name)]),

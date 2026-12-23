@@ -49,7 +49,8 @@ data class EntryForm(
     fun suggestCategoryAgain(known: Known): EntryForm {
         if (categoryTouched) return this
         val key = merchantKey(merchantName)
-        val asSms = ParsedSms(null, direction, "", null, raw?.let { parseSms(it) }?.instrumentType, null, false, merchantName, key, null, emptyList(), raw.orEmpty())
+        val sms = raw?.let { parseSms(it) }
+        val asSms = ParsedSms(null, direction, "", null, sms?.instrumentType, null, sms?.viaUpi == true, merchantName, key, null, emptyList(), raw.orEmpty())
         val found = suggestCategory(asSms, known.rules, known.categories)
         val id = found.category?.id ?: return this
         return copy(categoryId = id, suggestedCategoryId = id, filledBy = filledBy + (Field.CATEGORY to label(found.source)))
@@ -57,7 +58,7 @@ data class EntryForm(
 
     /** What you chose for this merchant last time, when that differs from the card. [ownId] is the entry being edited. */
     fun lastTime(known: Known, ownId: String? = null): Suggestion? {
-        val last = merchantKey(merchantName)?.let { known.history.lastByMerchant[it] }?.takeIf { it.id != ownId } ?: return null
+        val last = merchantKey(merchantName)?.let { known.history.lastByMerchant[ruleKey(it, direction)] }?.takeIf { it.id != ownId } ?: return null
         // Leave out a category or method that has since been deleted or archived
         val usable = last.copy(categoryId = known.category(last.categoryId)?.id, paymentMethodId = known.method(last.paymentMethodId)?.id)
         return lastTimeSuggestion(usable, Suggestion(categoryId, methodId, allTags))

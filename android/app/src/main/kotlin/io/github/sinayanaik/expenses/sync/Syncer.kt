@@ -34,7 +34,7 @@ class SignedOut : Exception("You were signed out. Sign in again to go on syncing
 /** Sends what changed here, then fetches what changed elsewhere. A port of js/sync.js. */
 class Syncer(private val account: Account, private val replica: Replica, private val http: Http = RealHttp, private val now: () -> Instant = Instant::now) {
     private val one = Mutex()                                    // one at a time: a refresh token works only once
-    private var detailsWait = false                              // account details that the project has no columns for yet
+    private val waits = linkedSetOf<String>()                    // what the project has no place for yet
     private val _state = MutableStateFlow(SyncState(account.connection, account.session?.email, SyncStatus.Idle))
     val state: StateFlow<SyncState> = _state
     val signedIn get() = account.session != null
@@ -94,14 +94,14 @@ class Syncer(private val account: Account, private val replica: Replica, private
         var problems: List<String>
         var tries = 0
         do {
-            detailsWait = false
+            waits.clear()
             problems = TABLES.flatMap { push(it) }
-        } while (problems.isEmpty() && !detailsWait && ++tries < 3 && TABLES.any { replica.toSend(it).isNotEmpty() })   // edited meanwhile
+        } while (problems.isEmpty() && waits.isEmpty() && ++tries < 3 && TABLES.any { replica.toSend(it).isNotEmpty() })   // edited meanwhile
         for (table in TABLES) eachPage(table, replica.seenUpTo(table)) { replica.pulled(table, it) }
         replica.synced(now())
         return when {
             problems.isNotEmpty() -> SyncStatus.Failed("${problems.size} could not be sent. The first: ${problems.first()}")
-            detailsWait -> SyncStatus.Failed("Everything is synced except account balances, limits and bill days. For those, run supabase/accounts.sql once in your project: Supabase, SQL Editor")
+            waits.isNotEmpty() -> SyncStatus.Failed("Everything is synced except ${waits.joinToString(" and ")}. For those, run supabase/update.sql once in your project: Supabase, SQL Editor")
             else -> SyncStatus.Done
         }
     }
@@ -109,7 +109,7 @@ class Syncer(private val account: Account, private val replica: Replica, private
     private suspend fun eachPage(table: Table<*>, from: String, take: suspend (List<JSONObject>) -> Unit) {
         var since = from
         while (true) {
-            val rows = asked { changed(it, table.name, since) }
+            val rows = try { asked { changed(it, table.name, since) } } catch (e: ServerError) { if (e.noTable && table.isLater) return else throw e }
             if (rows.isEmpty()) return
             take(rows)
             since = rows.last().getString("updated_at")
@@ -127,12 +127,13 @@ class Syncer(private val account: Account, private val replica: Replica, private
                     asked { upsert(it, table.name, rows, onlyNew) }
                     replica.sent(table, some)
                 } catch (e: ServerError) {
+                    if (e.noTable && table.isLater) { waits += "reminders"; return }
                     if (!e.oldTables || table.later.isEmpty()) throw e
-                    // The project has not had supabase/accounts.sql: send the rest, and what has more to tell waits
+                    // The project has not had supabase/update.sql: send the rest, and what has more to tell waits
                     val whole = some.filterIndexed { i, _ -> table.later.all(rows[i]::isNull) }
                     asked { upsert(it, table.name, rows.map { row -> JSONObject(row.toString()).apply { table.later.forEach(::remove) } }, onlyNew) }
                     replica.sent(table, whole)
-                    if (whole.size < some.size) detailsWait = true
+                    if (whole.size < some.size) waits += "account balances, limits and bill days"
                 }
             }
             try {

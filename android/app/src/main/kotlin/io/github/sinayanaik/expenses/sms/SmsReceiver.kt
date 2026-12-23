@@ -36,12 +36,13 @@ private val AFTER_MESSAGES = 4.seconds
 
 /**
  * Keeps a payment for review and notifies: quietly at once, with a banner [bannerAfter] that.
- * Of everything else only the outcome is kept, never the text.
+ * A reminder goes under "Coming up" without a word. Of everything else only the outcome is kept, never the text.
  */
 suspend fun handleSms(context: Context, sender: String?, body: String, now: Instant = Instant.now(), bannerAfter: Duration = AFTER_MESSAGES): SmsVerdict {
     val verdict = checkSms(sender, body, now.atZone(ZoneId.systemDefault()).toLocalDate())
     LastSms.save(context, LastSms(now, when (verdict) {
         is SmsVerdict.Ignored -> "Ignored: ${verdict.reason}"
+        is SmsVerdict.Later -> if (context.ledger.addReminder(verdict.reminder, now)) "A reminder, now under Coming up" else "A reminder you already have"
         // Stored first: if the banner is missed, or the phone restarts, it is still under "To review"
         is SmsVerdict.Transaction -> {
             val review = context.ledger.addArrived(body, now)

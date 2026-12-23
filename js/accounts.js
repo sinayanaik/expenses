@@ -1,26 +1,28 @@
 // What an entry means for your money, and what each account has or owes.
 // Pure functions, no DOM or database. android/core/.../Accounts.kt has the same, and golden.json compares the two.
 // Sums are whole paise, so they never pick up rounding errors.
-import { hasRole, CASHBACK, REFUNDS, CARD_BILL } from './parser/resolve.js';
+import { hasRole, CASHBACK, REFUNDS, CARD_BILL, PEOPLE } from './parser/resolve.js';
+import { balanceIn, paymentNumber } from './parser/parse.js';
 
 export const paise = amount => Math.round(Number(amount || 0) * 100);
 
-export const FLOW_LABEL = { spent: 'Spent', income: 'Income', refund: 'Refund', cashback: 'Cashback', bill: 'Card bill', moved: 'Transfer' };
+export const FLOW_LABEL = { spent: 'Spent', income: 'Income', people: 'From people', refund: 'Refund', cashback: 'Cashback', bill: 'Card bill', moved: 'Transfer' };
 
-// spent, income, refund, cashback, bill (paying a credit card) or moved (between your own accounts).
+// spent, income, people (what others sent you: money in, but no income), refund, cashback, bill (paying a credit card) or moved (between your own accounts).
 // A credit in a spending category is a refund: money back from a shop.
 export function flowOf(t, category) {
   if (hasRole(category, CARD_BILL)) return 'bill';
   if (category?.kind === 'transfer') return 'moved';
   if (t.direction === 'debit') return 'spent';
   if (hasRole(category, CASHBACK)) return 'cashback';
+  if (hasRole(category, PEOPLE)) return 'people';
   if (hasRole(category, REFUNDS) || category?.kind === 'expense') return 'refund';
   return 'income';
 }
 
-// { spent, income, refund, cashback, billIn, billOut, movedIn, movedOut, in, out }
+// { spent, income, people, refund, cashback, billIn, billOut, movedIn, movedOut, in, out }
 export function flows(rows, categoryOf) {
-  const sum = { spent: 0, income: 0, refund: 0, cashback: 0, billIn: 0, billOut: 0, movedIn: 0, movedOut: 0, in: 0, out: 0 };
+  const sum = { spent: 0, income: 0, people: 0, refund: 0, cashback: 0, billIn: 0, billOut: 0, movedIn: 0, movedOut: 0, in: 0, out: 0 };
   for (const t of rows) {
     const flow = flowOf(t, categoryOf(t.category_id)), way = t.direction === 'credit' ? 'In' : 'Out', p = paise(t.amount);
     sum[flow === 'bill' || flow === 'moved' ? flow + way : flow] += p;
@@ -50,15 +52,56 @@ export function entriesOf(account, methods, rows) {
 
 const localDay = iso => new Date(iso).toLocaleDateString('en-CA');
 
-// What it has, or for a credit card what you owe, now: what you entered, and everything after that.
-// Null until you enter a balance. `rows` are the entries of this account. Below zero on a card: you paid too much.
-export function balanceOf(account, rows, dayOf = localDay) {
-  if (account.balance == null || !account.balance_at || !sideOf(account)) return null;
-  const day = dayOf(account.balance_at), at = Date.parse(account.balance_at);
-  // On the day itself, what you entered already has the entries that were there
-  const later = rows.filter(t => t.occurred_on > day || (t.occurred_on === day && Date.parse(t.created_at) > at));
-  const came = later.reduce((s, t) => s + (t.direction === 'credit' ? 1 : -1) * paise(t.amount), 0);
-  return paise(account.balance) + (sideOf(account) === 'owe' ? -came : came);
+const newestFirst = (a, b) => (a.occurred_on < b.occurred_on ? 1 : a.occurred_on > b.occurred_on ? -1 : Date.parse(b.created_at) - Date.parse(a.created_at));
+// On the day itself, the start already has the entries that were there
+const after = (t, start) => t.occurred_on > start.day || (t.occurred_on === start.day && Date.parse(t.created_at) > start.at);
+
+// Where counting starts: { paise, day, at, said }. What you entered, or what the bank said later in an SMS ("Avl bal"):
+// `said` is then the entry of that SMS. Only for bank accounts: the cards of one bank can share a limit.
+export function startOf(account, rows, dayOf = localDay) {
+  const entered = account.balance == null || !account.balance_at || !sideOf(account) ? null
+    : { paise: paise(account.balance), day: dayOf(account.balance_at), at: Date.parse(account.balance_at), said: null };
+  if (account.type !== 'bank_account') return entered;
+  for (const t of [...rows].sort(newestFirst)) {
+    if (entered && !after(t, entered)) break;
+    const balance = balanceIn(t.raw_sms);
+    if (balance != null) return { paise: Math.round(balance * 100), day: t.occurred_on, at: Date.parse(t.created_at), said: t };
+  }
+  return entered;
+}
+
+// What it has, or for a credit card what you owe, now: the start, and everything after that.
+// Null as long as neither you nor the bank said. `rows` are the entries of this account. Below zero on a card: you paid too much.
+export function balanceOf(account, rows, dayOf = localDay, start = startOf(account, rows, dayOf)) {
+  if (!start) return null;
+  const came = rows.filter(t => after(t, start)).reduce((s, t) => s + (t.direction === 'credit' ? 1 : -1) * paise(t.amount), 0);
+  return start.paise + (sideOf(account) === 'owe' ? -came : came);
+}
+
+// ---- Refunds -------------------------------------------------------------------
+
+const DAYS_BACK = 120;                                              // that long after a purchase, the same amount from the same shop is its refund
+const daysBetween = (a, b) => (Date.parse(b) - Date.parse(a)) / 86400000;
+
+// Which refund belongs to which purchase: { back: Map(purchase id -> paise that came back), purchase: Map(refund id -> the purchase) }.
+// UPI refunds have the number of their payment. Without one it is the newest purchase of the same amount at the same shop.
+export function refundsOf(rows, categoryOf) {
+  const back = new Map(), purchase = new Map(), oldestFirst = (a, b) => -newestFirst(a, b);
+  const flow = new Map(rows.map(t => [t, flowOf(t, categoryOf(t.category_id))]));
+  const refunds = rows.filter(t => flow.get(t) === 'refund').sort(oldestFirst);
+  if (!refunds.length) return { back, purchase };
+  const bought = rows.filter(t => flow.get(t) === 'spent').sort(newestFirst);
+  const numbers = new Map(), shops = Object.groupBy(bought, t => `${paise(t.amount)}|${t.merchant_key}`);
+  for (const t of bought) { const n = paymentNumber(t.ref_no, t.raw_sms); if (n) numbers.set(n, t); }
+  for (const r of refunds) {
+    const same = numbers.get(paymentNumber(r.ref_no, r.raw_sms));
+    const p = same && same.occurred_on <= r.occurred_on ? same
+      : r.merchant_key && shops[`${paise(r.amount)}|${r.merchant_key}`]?.find(t => !back.has(t.id) && t.occurred_on <= r.occurred_on && daysBetween(t.occurred_on, r.occurred_on) <= DAYS_BACK);
+    if (!p) continue;
+    purchase.set(r.id, p);
+    back.set(p.id, (back.get(p.id) ?? 0) + paise(r.amount));
+  }
+  return { back, purchase };
 }
 
 // The days that the next bill of a card covers: { from, bill }. The bill is made at the end of `billDay`, or of the last day of a shorter month.
@@ -76,16 +119,17 @@ export function billCycle(billDay, today) {
 }
 
 // Everything the Accounts screen shows. rows: entries that are not deleted; month: 'YYYY-MM'.
-// { have, owe, accounts: [{ account, side, balance, entries, month, left, cycle }] }; have and owe are null when no balance is known
+// { have, owe, accounts: [{ account, side, balance, said, entries, month, left, cycle }] }; have and owe are null when no balance
+// is known, and `said` is the day of the SMS that a balance comes from
 export function overview({ methods, categories, rows, month, today, dayOf }) {
   const live = methods.filter(m => !m.deleted_at);
   const cat = new Map(categories.map(c => [c.id, c]));
   const accounts = live.filter(m => accountOf(m, live).id === m.id).map(account => {
     const own = entriesOf(account, live, rows);
-    const balance = balanceOf(account, own, dayOf);
+    const start = startOf(account, own, dayOf), balance = balanceOf(account, own, dayOf, start);
     const cycle = sideOf(account) === 'owe' && account.bill_day ? billCycle(account.bill_day, today) : null;
     if (cycle) cycle.spent = flows(own.filter(t => t.occurred_on >= cycle.from && t.occurred_on <= cycle.bill), id => cat.get(id)).spent;
-    return { account, side: sideOf(account), balance, entries: own,
+    return { account, side: sideOf(account), balance, said: start?.said?.occurred_on ?? null, entries: own,
       month: flows(own.filter(t => t.occurred_on.startsWith(month)), id => cat.get(id)),
       left: sideOf(account) === 'owe' && account.credit_limit != null && balance != null ? paise(account.credit_limit) - balance : null, cycle };
   }).filter(a => !a.account.archived || a.entries.some(t => t.occurred_on.startsWith(month)));

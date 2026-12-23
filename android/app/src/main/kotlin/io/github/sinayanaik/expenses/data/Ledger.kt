@@ -1,25 +1,32 @@
 package io.github.sinayanaik.expenses.data
 
 import androidx.room.withTransaction
+import io.github.sinayanaik.expenses.core.Better
 import io.github.sinayanaik.expenses.core.BudgetUse
 import io.github.sinayanaik.expenses.core.CASHBACK
 import io.github.sinayanaik.expenses.core.Category
 import io.github.sinayanaik.expenses.core.Draft
+import io.github.sinayanaik.expenses.core.Due
 import io.github.sinayanaik.expenses.core.EVERYTHING
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Flows
+import io.github.sinayanaik.expenses.core.FromSms
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.Money
 import io.github.sinayanaik.expenses.core.PastEntry
 import io.github.sinayanaik.expenses.core.REFUNDS
+import io.github.sinayanaik.expenses.core.Reminder
 import io.github.sinayanaik.expenses.core.Rule
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
-import io.github.sinayanaik.expenses.core.STARTER_ROLES
 import io.github.sinayanaik.expenses.core.Trace
+import io.github.sinayanaik.expenses.core.addTag
+import io.github.sinayanaik.expenses.core.alreadyAsked
 import io.github.sinayanaik.expenses.core.balanceOf
+import io.github.sinayanaik.expenses.core.betterEntry
 import io.github.sinayanaik.expenses.core.budgetUse
 import io.github.sinayanaik.expenses.core.collapseSpaces
+import io.github.sinayanaik.expenses.core.comingUp
 import io.github.sinayanaik.expenses.core.draftFromSms
 import io.github.sinayanaik.expenses.core.entriesOf
 import io.github.sinayanaik.expenses.core.fingerprint
@@ -27,24 +34,34 @@ import io.github.sinayanaik.expenses.core.flows
 import io.github.sinayanaik.expenses.core.hasRole
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.isSpending
+import io.github.sinayanaik.expenses.core.mayHaveBalance
 import io.github.sinayanaik.expenses.core.maybeSame
 import io.github.sinayanaik.expenses.core.merchantKey
+import io.github.sinayanaik.expenses.core.mergedMethod
 import io.github.sinayanaik.expenses.core.overview
 import io.github.sinayanaik.expenses.core.parsePaise
 import io.github.sinayanaik.expenses.core.parseSms
 import io.github.sinayanaik.expenses.core.paymentNumber
 import io.github.sinayanaik.expenses.core.plainAmount
+import io.github.sinayanaik.expenses.core.readReminder
+import io.github.sinayanaik.expenses.core.reminderKey
+import io.github.sinayanaik.expenses.core.ruleKey
+import io.github.sinayanaik.expenses.core.saysMore
+import io.github.sinayanaik.expenses.core.shorterList
 import io.github.sinayanaik.expenses.core.splitMessages
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.core.surelySame
 import io.github.sinayanaik.expenses.core.trace
 import io.github.sinayanaik.expenses.core.transactionKey
+import io.github.sinayanaik.expenses.core.wrongRules
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 import java.time.YearMonth
+import java.time.ZoneId
 import java.util.UUID
 import kotlin.math.abs
 
@@ -60,7 +77,11 @@ data class Review(val id: Long, val receivedAt: Instant, val draft: Draft, val d
 data class Duplicate(val title: String, val date: LocalDate, val savedId: String?, val sure: Boolean = false)
 
 /** [have] and [owe] are what your accounts add up to. Null as long as you have not entered a balance. */
-data class Home(val waiting: List<Review>, val recent: List<TransactionRow>, val known: Known, val month: ThisMonth, val have: Long? = null, val owe: Long? = null)
+data class Home(val waiting: List<Review>, val recent: List<TransactionRow>, val known: Known, val month: ThisMonth, val have: Long? = null, val owe: Long? = null,
+    /** Whether to offer the shorter list of categories. */
+    val offerShortList: Boolean = false,
+    /** Bills and autopay, the next one first, also those that are paid. */
+    val due: List<Due> = emptyList())
 
 /** [budgets]: only those that are set. */
 data class ThisMonth(val month: YearMonth, val sums: Flows, val budgets: List<BudgetUse>) {
@@ -68,21 +89,24 @@ data class ThisMonth(val month: YearMonth, val sums: Flows, val budgets: List<Bu
 }
 
 /** Every saved entry, newest day first. [money] is the same list, as the sums and filters need it. */
-data class Entries(val rows: List<TransactionRow>, val known: Known, val budgets: Map<String, Long> = emptyMap()) {
+data class Entries(val rows: List<TransactionRow>, val known: Known, val budgets: Map<String, Long> = emptyMap(), val due: List<Due> = emptyList()) {
     val money: List<Money> = rows.map { it.toMoney() }
 }
 
 fun TransactionRow.toMoney() = Money(amountPaise, direction, LocalDate.parse(occurredOn), merchant, merchantKey, categoryId, paymentMethodId, tags,
-    addedAt = runCatching { Instant.parse(createdAt) }.getOrNull())
+    addedAt = runCatching { Instant.parse(createdAt) }.getOrNull(), id, refNo, rawSms)
 
 internal fun MethodRow.toCore() = Method(id, name, type, bank, last4, keywords, isDefault, archived, balancePaise = balancePaise, balanceAt = balanceAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
     limitPaise = limitPaise, billDay = billDay, paysFrom = paysFrom)
 /** What a category is for, Cashback or card bills, is in its icon: no app shows icons, and it stays when you rename the category. */
 private fun CategoryRow.toCore() = Category(id, name, kind, sortOrder, role = icon)
 
+internal fun ReminderRow.toCore() = Reminder(kind, payee, payeeKey, amountPaise, minPaise, LocalDate.parse(dueOn), bank, last4, rawSms, id = id,
+    doneAt = doneAt?.let { runCatching { Instant.parse(it) }.getOrNull() }, createdAt = runCatching { Instant.parse(createdAt) }.getOrNull(), deleted = deletedAt != null)
+
 /** What Settings lists. */
 data class Lists(val methods: List<MethodRow>, val categories: List<CategoryRow>, val rules: List<RuleRow>, val known: Known, val budgets: Map<String, Long>, val keepSms: Boolean,
-    /** What each account has, or what you owe on it, now. Only those whose balance you entered. */
+    /** What each account has, or what you owe on it, now. Only those whose balance you entered, or the bank told in an SMS. */
     val balances: Map<String, Long> = emptyMap())
 
 /** A payment SMS from the phone's inbox. */
@@ -104,10 +128,18 @@ sealed interface Target {
  * How things were before a step, to take it back with [Ledger.undo]. Only in memory: the text of a skipped SMS is
  * erased from the phone at once, and stays readable only as long as the message with the Undo button.
  */
-class Undo internal constructor(internal val sms: List<PendingSms> = emptyList(), internal val entries: Map<String, TransactionRow?> = emptyMap(), internal val rules: Map<String, RuleRow?> = emptyMap()) {
+class Undo internal constructor(internal val sms: List<PendingSms> = emptyList(), internal val entries: Map<String, TransactionRow?> = emptyMap(), internal val rules: Map<String, RuleRow?> = emptyMap(),
+    internal val categories: Map<String, CategoryRow> = emptyMap(), internal val methods: Map<String, MethodRow> = emptyMap(), internal val meta: Map<String, String?> = emptyMap(),
+    internal val reminders: Map<String, ReminderRow?> = emptyMap()) {
     /** This step and the one after it. What was there before the first counts. */
-    operator fun plus(next: Undo) = Undo(sms + next.sms, next.entries + entries, next.rules + rules)
+    operator fun plus(next: Undo) = Undo(sms + next.sms, next.entries + entries, next.rules + rules, next.categories + categories, next.methods + methods, next.meta + meta, next.reminders + reminders)
 }
+
+/** A saved entry, and how it would be if its SMS were read now. */
+data class Improvement(val row: TransactionRow, val better: Better)
+
+/** What pasted or shared text held: payments that now wait for you, and reminders that are under "Coming up". */
+data class Pasted(val payments: List<Review>, val reminders: List<Reminder> = emptyList())
 
 /** Several payments saved in one go. */
 data class SavedAll(val count: Int, val undo: Undo)
@@ -137,7 +169,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     /** Emits now and after every change. */
     private fun <T> watch(read: suspend () -> T): Flow<T> = db.invalidationTracker
-        .createFlow("pending_sms", "transactions", "categories", "payment_methods", "merchant_rules", "meta").map { read() }
+        .createFlow("pending_sms", "transactions", "categories", "payment_methods", "merchant_rules", "reminders", "meta").map { read() }
 
     val home: Flow<Home> = watch { home() }
     val entries: Flow<Entries> = watch { entries() }
@@ -151,11 +183,14 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         val saved = if (waiting.isEmpty()) emptyMap() else rows.map { it to it.trace() }.groupBy { it.second.amountPaise }
         val others = waiting.groupBy { it.trace.amountPaise }
         val month = thisMonth(rows, known)
-        val accounts = if (known.allMethods.none { it.balancePaise != null }) null
+        val accounts = if (!mayHaveBalance(known.allMethods)) null
             else overview(known.allMethods, known, rows.map { it.toMoney() }, month.month, now().day(), ZoneId.systemDefault())
         Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known,
-            month, accounts?.have, accounts?.owe)
+            month, accounts?.have, accounts?.owe, offerShortList = dao.meta(SHORT_LIST) != "no" && shorterList(known.categories) != null, due = due(known, rows))
     }
+
+    private suspend fun due(known: Known, rows: List<TransactionRow>): List<Due> = dao.reminders().map { it.toCore() }
+        .let { all -> if (all.isEmpty()) emptyList() else comingUp(all, rows.map { it.toMoney() }, known, now().day(), ZoneId.systemDefault()) }
 
     private suspend fun thisMonth(rows: List<TransactionRow>, known: Known): ThisMonth {
         val month = YearMonth.from(now().day())
@@ -172,7 +207,9 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     }
 
     suspend fun entries(): Entries = db.withTransaction {
-        Entries(dao.transactions().sortedWith(compareByDescending<TransactionRow> { it.occurredOn }.thenByDescending { it.createdAt }), known(), budgets())
+        val rows = dao.transactions().sortedWith(compareByDescending<TransactionRow> { it.occurredOn }.thenByDescending { it.createdAt })
+        val known = known()
+        Entries(rows, known, budgets(), due(known, rows))
     }
 
     suspend fun known(): Known = db.withTransaction {
@@ -181,7 +218,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
             methods = dao.methods().map { it.toCore() },
             categories = dao.categories().map { it.toCore() },
             rules = dao.rules().map { Rule(it.merchantKey, it.categoryId, it.paymentMethodId) },
-            entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt) },
+            entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt, direction = it.direction, refNo = it.refNo, sms = it.rawSms) },
         )
     }
 
@@ -193,7 +230,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     private suspend fun balances(known: Known): Map<String, Long> {
         val methods = known.allMethods
-        if (methods.none { it.balancePaise != null }) return emptyMap()
+        if (!mayHaveBalance(methods)) return emptyMap()
         val money = dao.transactions().map { it.toMoney() }
         return methods.mapNotNull { m -> balanceOf(m, entriesOf(m, methods, money), ZoneId.systemDefault())?.let { m.id!! to it } }.toMap()
     }
@@ -259,10 +296,12 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     private fun FoundSms.row() = PendingSms(body = body, bodyHash = hash(body), receivedAt = receivedAt.toEpochMilli(), fingerprint = fingerprint(parseSms(body, receivedAt.day())))
 
     /** Pasted or shared text: one or many SMS. */
-    suspend fun addText(text: String): List<Review> = db.withTransaction {
+    suspend fun addText(text: String): Pasted = db.withTransaction {
         val clean = text.trim().take(MAX_TEXT)
         val messages = splitMessages(clean).ifEmpty { listOf(clean) }.filter { it.isNotEmpty() }
-        messages.map { addWaiting(it) }
+        // Pasting one again brings it back, also when you removed it
+        val (reminders, payments) = messages.map { it to readReminder(it, now().day()) }.partition { it.second != null }
+        Pasted(payments.map { addWaiting(it.first) }, reminders.mapNotNull { (_, r) -> r?.also { addReminder(it, again = true) } })
     }
 
     /**
@@ -313,7 +352,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     /** Whether this text is or was here, waiting, saved or skipped. */
     suspend fun seenBefore(): (String) -> Boolean {
-        val here = dao.everySms().mapTo(HashSet()) { it.bodyHash } + dao.transactions().mapNotNull { it.rawSms?.let(::hash) }
+        val here = dao.everySms().mapTo(HashSet()) { it.bodyHash } + dao.transactions().mapNotNull { it.rawSms?.let(::hash) } + dao.everyReminder().mapNotNull { it.rawSms?.let(::hash) }
         return { hash(it) in here }
     }
 
@@ -407,11 +446,15 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         // The other devices may have heard of it, so this is another edit and not a step back in the counting
         for ((id, before) in step.entries) dao.transaction(id)?.let { dao.put((before ?: it.copy(deletedAt = gone)).copy(sync = Sync.edited(it.sync))) }
         for ((id, before) in step.rules) dao.rule(id)?.let { dao.put((before ?: it.copy(deletedAt = gone)).copy(sync = Sync.edited(it.sync))) }
+        for ((id, before) in step.categories) dao.category(id)?.let { dao.put(before.copy(sync = Sync.edited(it.sync))) }
+        for ((id, before) in step.methods) dao.method(id)?.let { dao.put(before.copy(sync = Sync.edited(it.sync))) }
+        for ((id, before) in step.reminders) dao.reminder(id)?.let { dao.put((before ?: it.copy(deletedAt = gone)).copy(sync = Sync.edited(it.sync))) }
+        for ((key, before) in step.meta) if (before == null) dao.dropMeta(key) else dao.put(MetaRow(key, before))
     }
 
     /** A merchant's category and method are remembered, so its next SMS is filled in. Returns the rule as it was, if it changed. */
     private suspend fun learn(tx: TransactionRow, suggestedCategoryId: String?): Map<String, RuleRow?> {
-        val merchant = tx.merchantKey ?: return emptyMap()
+        val merchant = tx.merchantKey?.let { ruleKey(it, tx.direction) } ?: return emptyMap()      // money in and money out are learned apart
         if (tx.categoryId == null) return emptyMap()
         // Cashback from a shop says nothing about the next purchase there
         val category = dao.category(tx.categoryId)?.toCore()
@@ -492,6 +535,141 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         dao.rule(id)?.let { dao.put(it.copy(deletedAt = ISO_MILLIS.format(now()), sync = Sync.edited(it.sync))) }
     }
 
+    // ---- Tidying up: js/ui/tidy.js -----------------------------------------------------------
+
+    /** Changes rows, and remembers how each of them was. */
+    private inner class Changes {
+        private val entries = mutableMapOf<String, TransactionRow?>()
+        private val rules = mutableMapOf<String, RuleRow?>()
+        private val categories = mutableMapOf<String, CategoryRow>()
+        private val methods = mutableMapOf<String, MethodRow>()
+        private val meta = mutableMapOf<String, String?>()
+        val undo get() = Undo(entries = entries, rules = rules, categories = categories, methods = methods, meta = meta)
+
+        suspend fun entry(id: String, change: (TransactionRow) -> TransactionRow) = dao.transaction(id)?.let { r -> entries.getOrPut(id) { r }; dao.put(change(r).copy(sync = Sync.edited(r.sync))) }
+        suspend fun rule(id: String, change: (RuleRow) -> RuleRow) = dao.rule(id)?.let { r -> rules.getOrPut(id) { r }; dao.put(change(r).copy(sync = Sync.edited(r.sync))) }
+        suspend fun category(id: String, change: (CategoryRow) -> CategoryRow) = dao.category(id)?.let { r -> categories.getOrPut(id) { r }; dao.put(change(r).copy(sync = Sync.edited(r.sync))) }
+        suspend fun method(id: String, change: (MethodRow) -> MethodRow) = dao.method(id)?.let { r -> methods.getOrPut(id) { r }; dao.put(change(r).copy(sync = Sync.edited(r.sync))) }
+        suspend fun meta(key: String, value: String?) {
+            val before = dao.meta(key)
+            if (key !in meta) meta[key] = before
+            if (value == null) dao.dropMeta(key) else dao.put(MetaRow(key, value))
+        }
+    }
+
+    /** Fewer categories. Entries, rules and budgets move along, and an entry keeps the old name as a tag. Null when there is nothing to do. */
+    suspend fun useShorterList(): Undo? = db.withTransaction {
+        val plan = shorterList(known().categories) ?: return@withTransaction null
+        val gone = ISO_MILLIS.format(now())
+        // As it is now: what moves into a category that is itself renamed must not get both tags
+        val entries = dao.transactions().groupBy { it.categoryId }
+        val rules = dao.rules().groupBy { it.categoryId }
+        val budgets = budgets()
+        Changes().apply {
+            for (k in plan.keep) category(k.id) { it.copy(name = k.name, sortOrder = k.sortOrder) }
+            for (m in plan.moves) {
+                for (e in entries[m.id].orEmpty()) entry(e.id) { it.copy(categoryId = m.to, tags = m.tag?.let { tag -> addTag(it.tags, tag) } ?: it.tags) }
+                if (m.id == m.to) continue
+                for (r in rules[m.id].orEmpty()) rule(r.id) { it.copy(categoryId = m.to) }
+                category(m.id) { it.copy(deletedAt = gone) }
+                meta(MOVED + m.id, m.to)                         // a notification may still name the old one
+            }
+            for ((to, some) in plan.moves.filter { it.id != it.to && it.id in budgets }.groupBy { it.to }) {
+                meta(BUDGET + to, ((budgets[to] ?: 0) + some.sumOf { budgets.getValue(it.id) }).toString())
+                for (m in some) meta(BUDGET + m.id, null)
+            }
+        }.undo
+    }
+
+    /** "Keep mine": Home no longer offers it. It stays under Settings, Categories. */
+    suspend fun keepList() = dao.put(MetaRow(SHORT_LIST, "no"))
+
+    /** Two payment methods that are one: everything of [from] goes to [into], which learns its number. */
+    suspend fun mergeMethods(from: String, into: String): Undo? = db.withTransaction {
+        val old = dao.method(from)?.takeIf { it.deletedAt == null && from != into } ?: return@withTransaction null
+        val home = dao.method(into)?.takeIf { it.deletedAt == null } ?: return@withTransaction null
+        val merged = mergedMethod(old.toCore(), home.toCore())
+        Changes().apply {
+            method(into) { it.copy(last4 = merged.last4, bank = merged.bank, keywords = merged.keywords, isDefault = merged.isDefault, balancePaise = merged.balancePaise,
+                balanceAt = merged.balanceAt?.let(ISO_MILLIS::format), limitPaise = merged.limitPaise, billDay = merged.billDay, paysFrom = merged.paysFrom) }
+            for (e in dao.transactions()) if (e.paymentMethodId == from) entry(e.id) { it.copy(paymentMethodId = into) }
+            for (r in dao.rules()) if (r.paymentMethodId == from) rule(r.id) { it.copy(paymentMethodId = into) }
+            for (m in dao.methods()) if (m.paysFrom == from && m.id != into) method(m.id) { it.copy(paysFrom = into) }
+            method(from) { it.copy(deletedAt = ISO_MILLIS.format(now())) }
+            meta(MOVED + from, into)
+        }.undo
+    }
+
+    private fun TransactionRow.fromSms() = FromSms(id, rawSms, direction, merchant, merchantKey, refNo, categoryId)
+
+    /** Saved entries that this version reads better than the one that saved them, newest first. Reads every SMS again, so not in the database's thread. */
+    suspend fun improvements(): List<Improvement> {
+        val (rows, known) = db.withTransaction { entries().rows to known() }
+        return withContext(Dispatchers.Default) { rows.mapNotNull { row -> betterEntry(row.fromSms(), known.rules, known.categories)?.let { Improvement(row, it) } } }
+    }
+
+    /** Makes the changes in [made]. [left]: those you did not want. An entry that changed in the meantime stays as it is. */
+    suspend fun improve(made: List<Better>, left: List<Better>): Undo = db.withTransaction {
+        val known = known()
+        val wrong = wrongRules(made, left, known.rules, known.categories)
+        Changes().apply {
+            for (b in made) if (this@Ledger.entry(b.before.id)?.fromSms() == b.before)
+                entry(b.before.id) { it.copy(merchant = b.after.merchant, merchantKey = b.after.merchantKey, refNo = b.after.refNo, categoryId = b.after.categoryId) }
+            for (r in dao.rules()) if (r.merchantKey in wrong) rule(r.id) { it.copy(deletedAt = ISO_MILLIS.format(now())) }
+        }.undo
+    }
+
+    // ---- Reminders ---------------------------------------------------------------------------
+
+    /**
+     * Keeps a reminder. Banks send several for one bill: those change the amount at most. False when it was here already.
+     * With [again], one that you removed or marked as paid comes back.
+     */
+    suspend fun addReminder(r: Reminder, receivedAt: Instant = now(), again: Boolean = false): Boolean = db.withTransaction {
+        ensureSeed()
+        val key = reminderKey(r)
+        val all = dao.everyReminder()
+        val here = all.firstOrNull { it.id == stableId(owner() + key) } ?: alreadyAsked(r, all.map { it.toCore() })?.let { same -> all.first { it.id == same.id } }
+        val sms = r.sms.takeIf { keepSms() }
+        if (here != null) {
+            val back = again && (here.deletedAt != null || here.doneAt != null)
+            val open = if (back) here.copy(deletedAt = null, doneAt = null) else here
+            val row = if (saysMore(open.toCore(), r)) open.copy(amountPaise = r.amountPaise, minPaise = r.minPaise, rawSms = sms) else open
+            if (row != here) dao.put(row.copy(sync = Sync.edited(here.sync)))
+            return@withTransaction back
+        }
+        dao.put(ReminderRow(stableId(owner() + key), r.kind, r.payee, r.payeeKey, r.amountPaise, r.minPaise, r.dueOn.toString(), r.bank, r.last4, sms,
+            createdAt = ISO_MILLIS.format(receivedAt), sync = Sync.edited(null, key)))
+        rememberLocalRows()
+        true
+    }
+
+    /** Those from old SMS, oldest first. What was due before this week is most likely paid, so it is not brought up again. Returns how many are new. */
+    suspend fun addOldReminders(found: List<Pair<Reminder, Instant>>, again: Boolean = false): Int = db.withTransaction {
+        val today = now().day()
+        found.sortedBy { it.second }.filter { (r, _) -> r.dueOn >= if (r.kind == "autopay") today else today.minusDays(A_WEEK) }.count { (r, at) -> addReminder(r, at, again) }
+    }
+
+    /** A message you say is a reminder. Its text is remembered, so that a scan does not ask about it again. */
+    suspend fun addByHand(r: Reminder, body: String, receivedAt: Instant) = db.withTransaction {
+        addReminder(r, receivedAt, again = true)
+        dao.add(PendingSms(body = null, bodyHash = hash(body), fingerprint = null, receivedAt = receivedAt.toEpochMilli()))
+        Unit
+    }
+
+    private suspend fun change(id: String, change: (ReminderRow) -> ReminderRow): Undo = db.withTransaction {
+        val before = dao.reminder(id)?.takeIf { it.deletedAt == null } ?: return@withTransaction Undo()
+        dao.put(change(before).copy(sync = Sync.edited(before.sync)))
+        Undo(reminders = mapOf(id to before))
+    }
+    suspend fun markPaid(id: String, paid: Boolean = true): Undo = ISO_MILLIS.format(now()).let { at -> change(id) { it.copy(doneAt = if (paid) at else null) } }
+    suspend fun removeReminder(id: String): Undo = ISO_MILLIS.format(now()).let { at -> change(id) { it.copy(deletedAt = at) } }
+    /** What you corrected on its card: whom, how much, and when. */
+    suspend fun changeReminder(r: Reminder): Undo = change(r.id) { row ->
+        val payee = r.payee?.collapseSpaces()?.ifEmpty { null }
+        row.copy(payee = payee, payeeKey = if (row.kind == "card") null else if (payee == row.payee) row.payeeKey else merchantKey(payee), amountPaise = r.amountPaise, minPaise = r.minPaise, dueOn = r.dueOn.toString())
+    }
+
     // ---- Preferences and budgets: only on this phone -----------------------------------------
 
     private suspend fun keepSms() = dao.meta(KEEP_SMS) != "false"
@@ -513,22 +691,19 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     /**
      * Starter categories and payment method, only when this phone has none yet. The ids are the same on every device.
      * Everything that adds a row calls this first: a phone that already has one category counts as set up.
-     * Cashback and card bills came later than the other categories, so a phone in use gets them too, unless it has one like it.
+     * From people, cashback and card bills came later than the other categories, so a phone in use gets them too, unless it has one like it.
      * One that you deleted is still in the table, so it does not come back.
      */
     private suspend fun ensureSeed() {
         val all = dao.everyCategory()
         val here = all.map { it.toCore() }
         val missing = STARTER_CATEGORIES.withIndex().filter { (_, starter) ->
-            all.isEmpty() || starter.first in STARTER_ROLES && here.none { it.hasRole(starter.first) } && all.none { it.sync.stableKey == ":cat:${starter.first}" }
+            all.isEmpty() || starter.role != null && here.none { it.hasRole(starter.role!!) } && all.none { it.sync.stableKey == starter.key }
         }
         if (missing.isEmpty()) return
         val owner = owner()
         fun seed(key: String) = Sync(dirty = true, version = 1, seed = true, stableKey = key)
-        for ((i, starter) in missing) {
-            val (name, kind) = starter
-            dao.put(CategoryRow(stableId("$owner:cat:$name"), name, kind, icon = name.takeIf { it in STARTER_ROLES }, sortOrder = i, sync = seed(":cat:$name")))
-        }
+        for ((i, s) in missing) dao.put(CategoryRow(stableId(owner + s.key), s.name, s.kind, icon = s.role, sortOrder = i, sync = seed(s.key)))
         if (all.isNotEmpty()) return rememberLocalRows()
         dao.put(MethodRow(stableId(owner + STARTER_CARD), "SBI Credit Card", "credit_card", "SBI", "1046", isDefault = true, sync = seed(STARTER_CARD)))
         rememberLocalRows()
@@ -537,8 +712,11 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     /** Rows with ids made for "local" get the account's ids at the first sign-in. */
     private suspend fun rememberLocalRows() { if (owner() == LOCAL) dao.put(MetaRow(LOCAL_ROWS, "true")) }
 
-    /** A notification or an open card may still name a category or card by the id it had before the first sync. */
-    private suspend fun idNow(id: String): String = dao.meta(MOVED + id) ?: id
+    /** A notification or an open card may still name a category or card that has another id since the first sync, or is part of another one. */
+    private suspend fun idNow(id: String): String {
+        val row: Row? = dao.category(id) ?: dao.method(id)
+        return if (row != null && row.deletedAt == null) id else dao.meta(MOVED + id)?.let { idNow(it) } ?: id
+    }
 
 
     companion object {
@@ -549,7 +727,9 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         internal const val KEEP_SMS = "keepRawSms"
         internal const val BUDGET = "budget:"
         internal const val MOVED = "moved:"
+        internal const val SHORT_LIST = "shortList"
         private const val RECENT = 5
+        private const val A_WEEK = 7L
         private const val MAX_TEXT = 20_000
     }
 }

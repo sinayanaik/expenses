@@ -54,7 +54,7 @@ class BackupTest {
         ledger.saveAsShown(ledger.addWaiting(ZEPTO).id, id("Groceries"))
         val axis = ledger.saveMethod(Method(null, "Axis Debit", "debit_card", "Axis", "3344", listOf("axis"), isDefault = true))
         ledger.saveCategory(null, "Pets", "expense")
-        ledger.saveCategory(id("Rent"), "House", "expense")
+        ledger.saveCategory(id("Bills"), "House", "expense")
         byHand("Vet", "500.50", "Pets", axis, "a \"check-up\",\nyearly", listOf("cat"))
         ledger.setBudget(EVERYTHING, 10_000_00); ledger.setBudget(id("Pets"), 600_00)
     }
@@ -81,7 +81,7 @@ class BackupTest {
         here.ledger.saveCategory(null, "pets", "expense")
         here.ledger.setBudget(EVERYTHING, 1_00)
         assertEquals("the same SMS is one entry", Imported(1, 0, 1, 0), here.backup.import(file))
-        assertEquals(setOf("ZEPTO", "Tea", "Vet"), here.shown().map { it[0] }.toSet())
+        assertEquals(setOf("Zepto", "Tea", "Vet"), here.shown().map { it[0] }.toSet())
         assertEquals("one category for pets", 1, here.ledger.known().categories.count { it.name.equals("pets", ignoreCase = true) })
         assertEquals("pets", here.shown().first { it[0] == "Vet" }[2])
         assertEquals("a budget set here stays", 1_00L, here.ledger.lists().budgets[EVERYTHING])
@@ -93,7 +93,7 @@ class BackupTest {
         fun mine(key: String) = stableId(user + key)
         val file = """{"app":"expense-pwa","version":1,"exported_at":"2026-10-26T10:00:00.000Z","tables":{
             "payment_methods":[{"id":"${mine(":pm:sbi-cc-1046")}","name":"SBI Credit Card","type":"credit_card","bank":"SBI","last4":"1046","keywords":[],"is_default":true,"archived":false,"deleted_at":null,"updated_at":"2026-10-20T10:00:00.1+00:00"}],
-            "categories":[{"id":"${mine(":cat:Groceries")}","name":"Kirana","kind":"expense","sort_order":0,"deleted_at":null},{"id":"${mine(":cat:Fuel")}","name":"Fuel","kind":"expense","sort_order":4,"deleted_at":"2026-10-20T10:00:00Z"}],
+            "categories":[{"id":"${mine(":cat:Groceries")}","name":"Kirana","kind":"expense","sort_order":0,"deleted_at":null},{"id":"${mine(":cat:Travel")}","name":"Travel","kind":"expense","sort_order":4,"deleted_at":"2026-10-20T10:00:00Z"}],
             "merchant_rules":[{"id":"${mine(":rule:zepto")}","merchant_key":"zepto","category_id":"${mine(":cat:Groceries")}","hits":3}],
             "transactions":[
               {"id":"${mine(":tx:2026-10-26|1002.00|1046|zepto")}","amount":1002,"direction":"debit","occurred_on":"2026-10-26","occurred_time":null,"merchant":"ZEPTO","merchant_key":"zepto","category_id":"${mine(":cat:Groceries")}","payment_method_id":"${mine(":pm:sbi-cc-1046")}","notes":null,"tags":["home"],"source":"sms","raw_sms":null,"ref_no":null,"fingerprint":"2026-10-26|1002.00|1046|zepto","created_at":"2026-10-26T10:00:00.000Z","deleted_at":null},
@@ -105,14 +105,14 @@ class BackupTest {
         assertEquals(listOf(listOf("ZEPTO", 1002_00L, "Kirana", "SBI Credit Card"), listOf("Interest", 10L, null, null)), phone.shown().map { it.take(4) })
         assertEquals("keeps the account's id, so that it is the same one after signing in", mine(":cat:Groceries"), phone.id("Kirana"))
         assertEquals("one starter card", 1, phone.ledger.known().methods.size)
-        assertTrue("nothing here is deleted by a file", phone.ledger.known().categories.any { it.name == "Fuel" })
+        assertTrue("nothing here is deleted by a file", phone.ledger.known().categories.any { it.name == "Travel" })
     }
 
     @Test fun theWebAppCanReadOurs() = test {
         val file = JSONObject(full().backup.export())
         assertEquals("expense-pwa", file.getString("app"))
         val tables = file.getJSONObject("tables")
-        assertEquals(setOf("payment_methods", "categories", "merchant_rules", "transactions"), tables.keys().asSequence().toSet())
+        assertEquals(setOf("payment_methods", "categories", "merchant_rules", "transactions", "reminders"), tables.keys().asSequence().toSet())
         val vet = tables.getJSONArray("transactions").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("merchant") == "Vet" }
         assertEquals(500.5, vet.getDouble("amount"), 0.0)
         assertEquals("""["cat"]""", vet.getJSONArray("tags").toString())
@@ -124,8 +124,8 @@ class BackupTest {
         val lines = phone.backup.csv().removePrefix("\uFEFF").split("\r\n")
         assertEquals("Date,Type,Money out,Money in,Merchant,Category,Account,Account type,Tags,Notes,Reference,Added from,Original message", lines[0])
         assertEquals("""2026-10-25,Spent,500.50,,Vet,Pets,Axis Debit,Debit card,cat,"a ""check-up"", yearly",,By hand,""", lines[1])
-        assertEquals("""2026-10-26,Spent,1002.00,,ZEPTO,Groceries,SBI Credit Card,Credit card,,,,SMS,"$ZEPTO"""", lines[2])
-        assertEquals(listOf("2026-10-26,Spent,1002.00,,ZEPTO,Groceries,SBI Credit Card,Credit card,,,,SMS"),
+        assertEquals("""2026-10-26,Spent,1002.00,,Zepto,Groceries,SBI Credit Card,Credit card,,,,SMS,"$ZEPTO"""", lines[2])
+        assertEquals(listOf("2026-10-26,Spent,1002.00,,Zepto,Groceries,SBI Credit Card,Credit card,,,,SMS"),
             phone.backup.csv(from = LocalDate.of(2026, 10, 26), messages = false).trim().split("\r\n").drop(1))
         assertEquals("only the head", 1, phone.backup.csv(to = LocalDate.of(2026, 9, 30)).trim().split("\r\n").size)
     }
@@ -147,6 +147,17 @@ class BackupTest {
         }
         old.backup.import(without.toString())
         assertEquals(details(new), details(old))
+    }
+
+    @Test fun remindersAreInItToo() = test {
+        val old = Phone()
+        old.ledger.addText("Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on 05-11-26. Pay now to avoid late fee.")
+        old.ledger.addText("Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.12,345.00, Minimum Amount Due: Rs.617.00. Due date: 12-11-26.")
+        old.ledger.markPaid(old.ledger.entries().due.first().reminder.id)
+        val new = Phone()
+        suspend fun due(phone: Phone) = phone.ledger.entries().due.map { listOf(it.title, it.state, it.reminder.amountPaise, it.reminder.minPaise, it.reminder.dueOn, it.reminder.sms) }
+        repeat(2) { new.backup.import(old.backup.export()); assertEquals(due(old), due(new)) }
+        assertEquals(2, due(new).size)
     }
 
     @Test fun refusesOtherFiles() = test {

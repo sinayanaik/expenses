@@ -4,7 +4,8 @@
 //   node tests/export-golden.mjs --check  fail when the file is out of date (CI runs this)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FIXTURES, TEST_CATEGORIES, TEST_METHODS } from './fixtures.js';
-import { TODAY, MONTH, CATEGORIES, METHODS, ROWS, CYCLES, dayInIndia } from './money-cases.js';
+import { TODAY, MONTH, CATEGORIES, METHODS, ROWS, CYCLES, SAID_METHODS, SAID_ROWS, REFUND_ROWS, dayInIndia } from './money-cases.js';
+import { OLD_LIST, LISTS, PAIRS, ENTRIES, RULES } from './tidy-cases.js';
 
 const FILE = new URL('../android/core/src/test/resources/golden.json', import.meta.url);
 const RECEIVED_ON = '2026-11-05';            // stands in for "today" when an SMS carries no date or no year
@@ -14,10 +15,15 @@ const RealDate = Date;
 globalThis.Date = class extends RealDate {
   constructor(...a) { a.length ? super(...a) : super(`${RECEIVED_ON}T12:00:00`); }
 };
+const { readReminder, draftReminder, reminderKey, comingUp, titleOf, alreadyAsked, newerWords } = await import('../js/reminders.js');
+const { RECEIVED, REMINDER_SMS, NOT_REMINDERS, REMINDERS, R_ROWS, R_METHODS, R_CATEGORIES, R_TODAY, AGAIN } = await import('./reminder-cases.js');
 const { parseSms, splitMessages, merchantKey } = await import('../js/parser/parse.js');
-const { matchPaymentMethod, suggestCategory, fingerprint } = await import('../js/parser/resolve.js');
-const { flowOf, overview, billCycle } = await import('../js/accounts.js');
+const { buildHistory, purchaseOf } = await import('../js/history.js');
+const { matchPaymentMethod, suggestCategory, ruleFor, fingerprint, SHORT_LIST, CASHBACK, CARD_BILL, PEOPLE } = await import('../js/parser/resolve.js');
+const { BRANDS, PLACES, brandOf } = await import('../js/parser/brands.js');
+const { flowOf, overview, billCycle, refundsOf } = await import('../js/accounts.js');
 const { toCsv } = await import('../js/csv.js');
+const { shorterList, mergedMethod, betterEntry, improvements, wrongRules, FIRST_OF } = await import('../js/tidy.js');
 
 // Shapes the fixtures do not cover, mostly where two regex engines could disagree
 const EXTRA_SMS = [
@@ -48,6 +54,12 @@ const EXTRA_SMS = [
   'Rs 4500.00 debited from a/c **4321 on 12-10-26 to VPA cred.club@axisb (UPI Ref No 629812345678). -HDFC Bank',
   'INR 7,250.00 debited from your ICICI Bank Acct XX900 on 12-Oct-26 for HDFC credit card bill. UPI:612345678990',
   'Rs.99 debited from HDFC Bank Debit Card XX3344 at SBI CARDS on 12-10-26.',
+  'Rs 250.00 debited from A/c XX4321 on 12-10-26. Info: UPI/P2M/612345678914/BLINKIT/HDFC. Clear Bal INR -120.50',
+  'INR 25,000.00 credited to IndusInd Bank A/c XX5511 on 01-12-26 towards SALARY from ACME MOTORS. Available balance: ₹41,020.75',
+  'Rs 60 sent to 9876543210@airtel from Federal Bank a/c XX7711 on 01-12-26, UPI 612345678915. Do not share your PIN',
+  'Rs.70.00 paid at IND*RAILWAY CATERING on 01-12-26 using RBL Credit Card ending 9911. If this was not you call 02261156300',
+  'IMPS/612345678916/RAVI KIRAN credited Rs.75 to Union Bank of India a/c XX8811 on 02-12-26',
+  'Rs.80 sent via UPI to CENTRAL BANK STAFF CANTEEN from A/c XX2468 on 02-12-26 - slice',
 ];
 
 // A bare UPI alert names no card, so the draft takes the method you used for that merchant before
@@ -58,6 +70,9 @@ const EXTRA_RULES = {
 
 const NAMES = [null, '', 'ZEPTO', 'AMAZON PAY IN', 'zomato@icici', 'UPI/BLINKIT/612345', 'Swiggy Instamart Pvt Ltd', 'CAFÉ MÜNCHEN',
   'Tata Power Delhi Distribution', 'www.1mg.com', 'Google India Digital Services', '  ', 'चाय वाला', 'Dr. Lal Path-Labs 24x7'];
+
+// Every word of the table, alone and inside a longer name
+const BRAND_WORDS = [...Object.values(BRANDS).flatMap(Object.values), ...Object.values(PLACES)].join('|').replaceAll('=', '').split('|').flatMap(w => [w.toUpperCase(), `x${w}y 12`]);
 
 const IDS = ['', 'local:cat:Groceries', 'local:cat:Food & dining', 'local:pm:sbi-cc-1046', 'local:rule:amazon pay',
   '5f0c2a4e-8d53-4a4f-9d5b-2f6a0a4b1c11:tx:2026-10-26|1002.00|1046|zepto', 'चाय'];
@@ -70,14 +85,21 @@ const joined = [
   'short',
 ];
 
+// Saved before these SMS came: money that comes back takes the category of its purchase
+const PAST = [
+  { id: 'bought', direction: 'debit', category: 'Groceries', ref_no: '612345678902', raw_sms: null },            // "Rs 300 reversed ..."
+  { id: 'card bill', direction: 'debit', category: 'Shopping', ref_no: null, raw_sms: 'Rs.4,500.00 paid. UPI:612345678999' },
+].map(({ category, ...t }) => ({ ...t, category_id: TEST_CATEGORIES.find(c => c.name === category).id, payment_method_id: null, merchant_key: null, tags: [],
+  occurred_on: '2026-10-01', created_at: '2026-10-01T10:00:00.000Z' }));
+
 // The web app's own fromSms(), taken from the source because add.js needs a browser to load
 const addJs = readFileSync(new URL('../js/ui/add.js', import.meta.url), 'utf8');
 const fromSmsSource = addJs.match(/async function fromSms\([\s\S]*?\n\}/)[0];
 if (!addJs.includes('`:tx:${row.fingerprint}`')) throw new Error('js/ui/add.js makes the row id of a saved SMS in a new way: update this script');
 async function draft(sms, rules) {
-  const ctx = { methods: TEST_METHODS, categories: TEST_CATEGORIES, rules };
-  const fromSms = new Function('ctx', 'parseSms', 'matchPaymentMethod', 'suggestCategory', 'fingerprint', 'findDuplicate',
-    `${fromSmsSource}; return fromSms;`)(ctx, parseSms, matchPaymentMethod, suggestCategory, fingerprint, async () => null);
+  const ctx = { methods: TEST_METHODS, categories: TEST_CATEGORIES, rules, history: buildHistory(PAST) };
+  const fromSms = new Function('ctx', 'parseSms', 'matchPaymentMethod', 'suggestCategory', 'ruleFor', 'purchaseOf', 'fingerprint', 'findDuplicate',
+    `${fromSmsSource}; return fromSms;`)(ctx, parseSms, matchPaymentMethod, suggestCategory, ruleFor, purchaseOf, fingerprint, async () => null);
   const { tx, newMethod, auto } = await fromSms(sms, true);
   return {
     amount: tx.amount == null ? null : tx.amount.toFixed(2), direction: tx.direction, date: tx.occurred_on, merchant: tx.merchant,
@@ -86,11 +108,19 @@ async function draft(sms, rules) {
   };
 }
 
+const withIds = ({ have, owe, accounts }) => ({ have, owe, accounts: accounts.map(({ account, entries, ...a }) => ({ id: account.id, entries: entries.map(t => t.id), ...a })) });
+
+// From the source, because seed.js needs a browser to load too
+const STARTERS = new Function('SHORT_LIST', 'CASHBACK', 'CARD_BILL', 'PEOPLE', 'FIRST_OF',
+  `${readFileSync(new URL('../js/seed.js', import.meta.url), 'utf8').match(/const KINDS[\s\S]*?\n(?=const STARTER_METHODS)/)[0].replace('export ', '')}; return STARTER_CATEGORIES;`)(
+  SHORT_LIST, CASHBACK, CARD_BILL, PEOPLE, FIRST_OF);
+
 const golden = {
   note: 'Generated by tests/export-golden.mjs from the web app. Do not edit.',
   receivedOn: RECEIVED_ON,
   categories: TEST_CATEGORIES,
   methods: TEST_METHODS,
+  past: PAST,
   sms: await Promise.all(everySms.map(async ({ sms, rules }) => {
     const p = parseSms(sms);
     const ruleRows = rules.map(r => ({ merchant_key: r.merchant_key, category_id: TEST_CATEGORIES.find(c => c.name === r.category).id,
@@ -102,7 +132,7 @@ const golden = {
       expect: {
         amount: p.amount == null ? null : p.amount.toFixed(2), direction: p.direction, date: p.date, bank: p.bank,
         instrumentType: p.instrumentType, last4: p.last4, viaUpi: p.viaUpi, merchant: p.merchant, merchantKey: p.merchantKey,
-        ref: p.ref, warnings: p.warnings, raw: p.raw, fingerprint: fingerprint(p),
+        ref: p.ref, balance: p.balance?.toFixed(2) ?? null, warnings: p.warnings, firstNames: p.seen.merchants, raw: p.raw, fingerprint: fingerprint(p),
         methodId: pm.method?.id ?? null, methodName: pm.method?.name ?? null, methodType: pm.method?.type ?? null, methodIsNew: pm.isNew,
         category: cat.category?.name ?? null, categorySource: cat.source,
       },
@@ -110,15 +140,34 @@ const golden = {
     };
   })),
   split: joined.map(text => ({ text, parts: splitMessages(text) })),
+  brands: [...BRAND_WORDS, ...NAMES].map(name => ({ name, brand: brandOf(name)?.name ?? null, category: brandOf(name)?.category ?? null })),
   merchantKeys: NAMES.map(name => ({ name, key: merchantKey(name) })),
   money: {
     today: TODAY, month: MONTH, zone: 'Asia/Kolkata', categories: CATEGORIES, methods: METHODS, rows: ROWS,
     flows: ROWS.map(t => flowOf(t, CATEGORIES.find(c => c.id === t.category_id))),
-    overview: (({ have, owe, accounts }) => ({ have, owe, accounts: accounts.map(({ account, entries, ...a }) => ({ id: account.id, entries: entries.map(t => t.id), ...a })) }))(
-      overview({ methods: METHODS, categories: CATEGORIES, rows: ROWS, month: MONTH, today: TODAY, dayOf: dayInIndia })),
+    overview: withIds(overview({ methods: METHODS, categories: CATEGORIES, rows: ROWS, month: MONTH, today: TODAY, dayOf: dayInIndia })),
+    said: { methods: SAID_METHODS, rows: SAID_ROWS, overview: withIds(overview({ methods: SAID_METHODS, categories: CATEGORIES, rows: SAID_ROWS, month: MONTH, today: TODAY, dayOf: dayInIndia })) },
+    refunds: { rows: REFUND_ROWS, ...(({ back, purchase }) => ({ back: [...back].map(([id, paise]) => ({ id, paise })), purchase: [...purchase].map(([id, p]) => ({ id, purchase: p.id })) }))(
+      refundsOf(REFUND_ROWS, id => CATEGORIES.find(c => c.id === id))) },
     cycles: CYCLES.map(([day, today]) => ({ day, today, ...billCycle(day, today) })),
     csv: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS }),
     csvOctober: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS, from: '2026-10-01', to: '2026-10-31', messages: false }),
+  },
+  tidy: {
+    starters: STARTERS,
+    lists: Object.entries(LISTS).map(([name, categories]) => ({ name, categories, plan: shorterList(categories) })),
+    merged: PAIRS.map(([from, into]) => ({ from, into, result: mergedMethod(from, into) })),
+    categories: OLD_LIST, rules: RULES,
+    entries: ENTRIES.filter(t => !t.deleted_at).map(entry => ({ entry, patch: betterEntry(entry, RULES, OLD_LIST) })),
+    wrongRules: wrongRules(improvements(ENTRIES, RULES, OLD_LIST), [], RULES, OLD_LIST).map(r => r.merchant_key),
+  },
+  reminders: {
+    received: RECEIVED,
+    read: [...REMINDER_SMS.map(([sms]) => sms), ...NOT_REMINDERS, ...everySms.map(s => s.sms)].map(sms => { const r = readReminder(sms, RECEIVED); return { sms, reminder: r && { ...r, key: reminderKey(r) }, draft: draftReminder(sms, RECEIVED) }; }),
+    today: R_TODAY, zone: 'Asia/Kolkata', reminders: REMINDERS, rows: R_ROWS, methods: R_METHODS, categories: R_CATEGORIES,
+    comingUp: comingUp({ reminders: REMINDERS, rows: R_ROWS, methods: R_METHODS, categories: R_CATEGORIES, today: R_TODAY, dayOf: dayInIndia })
+      .map(({ reminder, account, ...c }) => ({ id: reminder.id, title: titleOf({ reminder, account }), account: account?.id ?? null, ...c })),
+    again: AGAIN.map(([here, r]) => ({ here, r, asked: !!alreadyAsked(r, [here]), change: newerWords(here, r) })),
   },
   stableIds: await Promise.all(IDS.map(async text => ({ text, id: await stableId(text) }))),
 };

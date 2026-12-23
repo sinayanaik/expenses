@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.Connection
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.readReminder
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.data.Backup
@@ -35,6 +36,9 @@ import java.time.LocalDate
 
 private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
 private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
+
+private const val AIRTEL = "Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on 05-11-26. Pay now to avoid late fee."
+private const val NETFLIX = "Rs.649.00 will be debited from HDFC Bank A/c XX4321 on 28-10-26 for NETFLIX autopay."
 
 /** Phones and one pretend server between them. */
 @RunWith(AndroidJUnit4::class)
@@ -73,13 +77,13 @@ class SyncTest {
         phone.byHand("Tea, \"hot\"", "20.5")
         assertEquals(SyncStatus.Done, phone.signIn())
 
-        assertEquals(STARTER_CATEGORIES.map { it.first }.toSet(), server.live("categories").map { it.getString("name") }.toSet())
+        assertEquals(STARTER_CATEGORIES.map { it.name }.toSet(), server.live("categories").map { it.getString("name") }.toSet())
         assertEquals("the id the web app makes for this account", stableId(server.userId + ":cat:Groceries"), phone.id("Groceries"))
-        val zepto = server.live("transactions").first { it.getString("merchant") == "ZEPTO" }
+        val zepto = server.live("transactions").first { it.getString("merchant") == "Zepto" }
         assertEquals("the same id as on every device", stableId("${server.userId}:tx:2026-10-26|1002.00|1046|zepto"), zepto.getString("id"))
         assertEquals(listOf(1002.0, 20.5), server.live("transactions").map { it.getDouble("amount") }.sortedDescending())
         assertEquals(phone.id("Groceries"), zepto.getString("category_id"))
-        assertEquals(listOf(listOf("ZEPTO", "Groceries", "SBI Credit Card"), listOf("Tea, \"hot\"", null, null)).toSet(), phone.shown().toSet())
+        assertEquals(listOf(listOf("Zepto", "Groceries", "SBI Credit Card"), listOf("Tea, \"hot\"", null, null)).toSet(), phone.shown().toSet())
         assertEquals("nothing is left to send", 0, phone.replica.toSend.first())
         server.calls.clear()
         phone.sync()
@@ -107,34 +111,34 @@ class SyncTest {
         val mine = { key: String -> stableId(server.userId + key) }
         server.put("payment_methods", "id" to "web-hdfc", "name" to "HDFC Regalia", "type" to "credit_card", "bank" to "HDFC", "last4" to "4321", "keywords" to org.json.JSONArray(), "is_default" to true)
         server.put("categories", "id" to mine(":cat:Groceries"), "name" to "Kirana", "kind" to "expense", "sort_order" to 0)
-        server.put("categories", "id" to mine(":cat:Fuel"), "name" to "Fuel", "kind" to "expense", "sort_order" to 4, "deleted_at" to "2026-10-01T00:00:00Z")
-        server.put("categories", "id" to mine(":cat:Gifts"), "name" to "Gifts", "kind" to "expense", "sort_order" to 5, "deleted_at" to "2026-10-01T00:00:00Z")
+        server.put("categories", "id" to mine(":cat:Travel"), "name" to "Travel", "kind" to "expense", "sort_order" to 4, "deleted_at" to "2026-10-01T00:00:00Z")
+        server.put("categories", "id" to mine(":cat:Health"), "name" to "Health", "kind" to "expense", "sort_order" to 5, "deleted_at" to "2026-10-01T00:00:00Z")
         server.put("categories", "id" to "web-pets", "name" to "Pets", "kind" to "expense", "sort_order" to 20)
         server.put("transactions", "id" to mine(":tx:2026-10-26|1002.00|1046|zepto"), "amount" to 1002.0, "direction" to "debit", "occurred_on" to "2026-10-26", "merchant" to "ZEPTO", "merchant_key" to "zepto",
             "category_id" to mine(":cat:Groceries"), "payment_method_id" to null, "notes" to "for Diwali", "tags" to org.json.JSONArray(listOf("home")), "source" to "sms", "fingerprint" to "2026-10-26|1002.00|1046|zepto", "created_at" to "2026-10-26T09:00:00.123456+00:00")
 
         val phone = Phone("a")
-        phone.sms(ZEPTO); phone.sms(CHAI, "Food & dining"); phone.byHand("Petrol", category = "Fuel")
+        phone.sms(ZEPTO); phone.sms(CHAI, "Food & dining"); phone.byHand("Petrol", category = "Travel")
         val pets = phone.ledger.category("pets", "expense")
         phone.byHand("Vet", category = "pets")
         phone.ledger.setBudget(pets, 500_00); phone.ledger.setBudget(phone.id("Groceries"), 100_00)
         val banner = phone.ledger.addWaiting(CHAI.replace("60", "99"))
-        val shownThere = phone.id("Entertainment")
+        val shownThere = phone.id("Other")
         assertEquals(SyncStatus.Done, phone.signIn())
 
-        assertEquals(setOf(listOf("ZEPTO", "Kirana", null), listOf("CHAI POINT", "Food & dining", "HDFC Regalia"), listOf("Petrol", "Fuel", null), listOf("Vet", "Pets", null)), phone.shown().toSet())
+        assertEquals(setOf(listOf("ZEPTO", "Kirana", null), listOf("CHAI POINT", "Food & dining", "HDFC Regalia"), listOf("Petrol", "Travel", null), listOf("Vet", "Pets", null)), phone.shown().toSet())
         assertEquals("the note made on the web is still there", listOf("for Diwali", listOf("home")), phone.entries().first { it.merchant == "ZEPTO" }.let { listOf(it.notes, it.tags) })
         val categories = phone.ledger.known().categories.map { it.name }
         assertEquals("one of each", categories.distinctBy { it.lowercase() }, categories)
-        assertFalse("deleted on the web and not used here", "Gifts" in categories)
-        assertTrue("deleted on the web, but an entry here has it", server.live("categories").any { it.getString("name") == "Fuel" })
+        assertFalse("deleted on the web and not used here", "Health" in categories)
+        assertTrue("deleted on the web, but an entry here has it", server.live("categories").any { it.getString("name") == "Travel" })
         assertEquals("one default card", listOf("HDFC Regalia"), phone.ledger.known().methods.filter { it.isDefault }.map { it.name })
         assertEquals("budgets follow", listOf("Kirana" to 1002_00L, "Pets" to 50_00L), phone.ledger.home().month.budgets.map { it.label to it.spentPaise })
         assertEquals("4 here, 4 there", 4, server.live("transactions").size)
 
         // A banner from before knows the category by its old id
         val row = (phone.ledger.saveAsShown(banner.id, shownThere) as SaveResult.Saved).row
-        assertEquals(phone.id("Entertainment"), row.categoryId)
+        assertEquals(phone.id("Other"), row.categoryId)
         phone.sync()
     }
 
@@ -247,7 +251,7 @@ class SyncTest {
         assertNull(phone.replica.user())
         assertEquals("the address stays", PROJECT, phone.account.connection?.url)
         phone.signIn()
-        assertEquals(listOf(listOf("ZEPTO", "Groceries", "SBI Credit Card")), phone.shown())
+        assertEquals(listOf(listOf("Zepto", "Groceries", "SBI Credit Card")), phone.shown())
         assertEquals("an old SMS that is saved already is not asked about again", 0, phone.ledger.addFound(listOf(FoundSms(ZEPTO, clock))).new)
         phone.syncer.signOut(disconnect = true)
         assertNull(phone.account.connection)
@@ -261,10 +265,10 @@ class SyncTest {
         server.during = { if (it == "POST /rest/v1/transactions") { server.during = {}; throw java.io.IOException("gone") } }
         server.offline = false
         val other = Phone("b")
-        other.byHand("Tea", category = "Rent")
+        other.byHand("Tea", category = "Bills")
         assertEquals(SyncStatus.Offline, other.signIn())
         other.sync()
-        assertEquals(setOf("ZEPTO", "Tea"), other.entries().map { it.merchant }.toSet())
+        assertEquals(setOf("Zepto", "Tea"), other.entries().map { it.merchant }.toSet())
         assertEquals(2, server.live("transactions").size)
     }
 
@@ -325,13 +329,13 @@ class SyncTest {
         server.knowsAccounts = false
         val a = Phone("a"); val b = Phone("b")
         a.enterAccounts()
-        a.sms(ZEPTO)
+        a.sms(ZEPTO); a.ledger.addText(AIRTEL)
         val status = a.signIn() as SyncStatus.Failed
-        assertTrue(status.why, "supabase/accounts.sql" in status.why)
-        assertEquals("the entry is there", listOf("ZEPTO"), server.live("transactions").map { it.getString("merchant") })
+        assertEquals("Everything is synced except account balances, limits and bill days and reminders. For those, run supabase/update.sql once in your project: Supabase, SQL Editor", status.why)
+        assertEquals("the entry is there", listOf("Zepto"), server.live("transactions").map { it.getString("merchant") })
         assertEquals("so are the accounts", 3, server.live("payment_methods").size)
         val entered = a.details()
-        assertEquals("what cannot be sent yet waits", 3, a.replica.toSend.first())
+        assertEquals("what cannot be sent yet waits", 4, a.replica.toSend.first())
 
         assertEquals("nothing to tell, so nothing to say", SyncStatus.Done, b.signIn())
         b.ledger.saveMethod(b.ledger.known().methods.first { it.name == "Savings" }.copy(name = "My savings"))
@@ -342,7 +346,26 @@ class SyncTest {
         server.knowsAccounts = true                              // the SQL was run
         a.sync(); b.sync()
         assertEquals(entered, b.details())
+        assertEquals(listOf("Airtel"), b.due())
         assertEquals(0, a.replica.toSend.first())
+    }
+
+    private suspend fun Phone.due() = ledger.entries().due.map { it.title + if (it.isOpen) "" else ", paid" }
+
+    @Test fun remindersGoAlong() = test {
+        val a = Phone("a"); val b = Phone("b")
+        a.ledger.addText("$AIRTEL\n\n$NETFLIX"); b.ledger.addText(AIRTEL)
+        b.ledger.markPaid(b.ledger.entries().due.single().reminder.id)
+        a.signIn(); b.signIn(); a.sync()
+        assertEquals("the same bill on both, paid on one", listOf("Netflix", "Airtel, paid"), a.due())
+        assertEquals(a.due(), b.due())
+        assertEquals(listOf("Airtel", 799.0, "2026-11-05", AIRTEL), server.live("reminders").first { it.getString("kind") == "bill" }.let { listOf(it.getString("payee"), it.getDouble("amount"), it.getString("due_on"), it.getString("raw_sms")) })
+        a.ledger.undo(a.ledger.removeReminder(a.ledger.entries().due.first().reminder.id))
+        a.ledger.removeReminder(a.ledger.entries().due.last().reminder.id)
+        a.sync(); b.sync()
+        assertEquals(listOf("Netflix"), b.due())
+        b.ledger.addReminder(readReminder(AIRTEL, LocalDate.of(2026, 10, 27))!!)
+        assertEquals("the bank reminds again of what you removed on the other phone", listOf("Netflix"), b.due())
     }
 
     @Test fun aBalanceEnteredBeforeSigningInStays() = test {
@@ -361,9 +384,9 @@ class SyncTest {
         phone.signIn()
         phone.ledger.saveMethod(Method(null, "Axis Debit", "debit_card", "Axis", "3344", listOf("axis")))
         phone.ledger.saveCategory(null, "Pets", "expense")
-        phone.ledger.deleteCategory(phone.id("Rent"))
+        phone.ledger.deleteCategory(phone.id("Bills"))
         phone.sync()
         assertEquals(listOf("3344", "[\"axis\"]"), server.live("payment_methods").first { it.getString("name") == "Axis Debit" }.let { listOf(it.getString("last4"), it.getJSONArray("keywords").toString()) })
-        assertEquals(listOf(true, false), listOf("Pets", "Rent").map { name -> server.live("categories").any { it.getString("name") == name } })
+        assertEquals(listOf(true, false), listOf("Pets", "Bills").map { name -> server.live("categories").any { it.getString("name") == name } })
     }
 }

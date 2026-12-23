@@ -105,14 +105,15 @@ fun MethodsScreen(model: SettingsViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun CategoriesScreen(model: SettingsViewModel, onBack: () -> Unit) {
+fun CategoriesScreen(model: SettingsViewModel, onShorter: () -> Unit, onBack: () -> Unit, messages: @Composable () -> Unit = {}) {
     val lists by model.lists.collectAsState()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val at = rememberLazyListState()
     val all = lists?.categories.orEmpty()
     val row = all.firstOrNull { it.id == editing }
     if (row != null || editing == ADD) CategoryForm(model, row, all) { editing = null }
-    else ListPage("Categories", onBack, at) {
+    else ListPage("Categories", onBack, at, messages) {
+        item { ShorterList(lists?.known?.categories.orEmpty(), onShorter) }
         item { Note("Entries in a Transfer category are money moved between your own accounts. Stats and budgets leave them out.") }
         for ((kind, label) in KINDS) {
             val some = all.filter { it.kind == kind }
@@ -163,15 +164,18 @@ fun RulesScreen(model: SettingsViewModel, onBack: () -> Unit) {
     } else ListPage("Learned rules", onBack, at) {
         item { Note(if (l?.rules?.isEmpty() == true) "None yet. When you save an entry, the app remembers the category for that merchant." else "Payments to these merchants get this category. Tap one to change it for the next payments. Delete one to go back to the built-in guess.") }
         items(l?.rules.orEmpty(), key = { it.id }) { r ->
-            Line(r.merchantKey, "${l?.known?.category(r.categoryId)?.name ?: "Deleted category"} · used ${r.hits}×", { changing = r.id }) {
+            Line(ruleName(r.merchantKey), "${l?.known?.category(r.categoryId)?.name ?: "Deleted category"} · used ${r.hits}×", { changing = r.id }) {
                 TextButton({ deleting = r.id }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
             }
         }
     }
     l?.rules?.firstOrNull { it.id == deleting }?.let {
-        Confirm("Delete the rule for “${it.merchantKey}”?", "Delete", onYes = { deleting = null; model.deleteRule(it.id) }, onNo = { deleting = null })
+        Confirm("Delete the rule for “${ruleName(it.merchantKey)}”?", "Delete", onYes = { deleting = null; model.deleteRule(it.id) }, onNo = { deleting = null })
     }
 }
+
+/** Rules for money in have a + in front: see ruleKey(). */
+private fun ruleName(key: String) = if (key.startsWith("+")) "from ${key.drop(1)}" else key
 
 @Composable
 fun BudgetsScreen(model: SettingsViewModel, onBack: () -> Unit) {

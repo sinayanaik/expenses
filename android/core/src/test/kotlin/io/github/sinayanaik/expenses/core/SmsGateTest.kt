@@ -33,10 +33,15 @@ class SmsGateTest {
         assertEquals(50_000, p.amountPaise)
     }
 
-    @Test fun `ignores OTPs, reminders and statements`() {
+    @Test fun `keeps bills and autopay apart from payments`() {
+        fun later(sms: String) = assertIs<SmsVerdict.Later>(checkSms("VM-HDFCBK-S", sms, day), sms).reminder.let { listOf(it.kind, it.payee, it.amountPaise, it.dueOn.toString()) }
+        assertEquals(listOf("card", "SBI Credit Card", 12_345_00L, "2026-11-05"), later("Your SBI Card statement is generated. Total amt due Rs.12,345.00, min amt due Rs.620.00. Payment due date 05/11/26."))
+        assertEquals(listOf("autopay", "Netflix", 649_00L, "2026-11-07"), later("Rs.649.00 will be debited from HDFC Bank A/c XX1234 on 07-11-26 for NETFLIX autopay."))
+        ignores("Your SBI Card statement is generated. Total amt due Rs.0.00. Payment due date 05/11/26.")
+    }
+
+    @Test fun `ignores OTPs and requests`() {
         ignores("123456 is your OTP for txn of Rs.500.00 at FLIPKART on your HDFC Bank card ending 1234. Do not share it with anyone.")
-        ignores("Your SBI Card statement is generated. Total amt due Rs.12,345.00, min amt due Rs.620.00. Payment due date 05/11/26.")
-        ignores("Rs.649.00 will be debited from HDFC Bank A/c XX1234 on 07-11-26 for NETFLIX autopay.")
         ignores("RAHUL has requested money from you on UPI. On approving, Rs.500 will be debited from your A/c XX1234.")
     }
 

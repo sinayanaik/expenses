@@ -3,12 +3,15 @@
 import { db, saveRow, saveStable, stableId, softDelete, undo, liveRows, live, getMeta } from '../db.js';
 import { owner } from '../supabase.js';
 import { parseSms, splitMessages, merchantKey } from '../parser/parse.js';
-import { matchPaymentMethod, suggestCategory, fingerprint, hasRole, CASHBACK, REFUNDS } from '../parser/resolve.js';
+import { matchPaymentMethod, suggestCategory, ruleFor, ruleKey, fingerprint, hasRole, CASHBACK, REFUNDS } from '../parser/resolve.js';
 import { h, $, mount, money, today, shortDate, toast } from './dom.js';
 import { installCard } from './install.js';
-import { buildHistory, lastTimeSuggestion } from '../history.js';
+import { buildHistory, lastTimeSuggestion, purchaseOf } from '../history.js';
 import { pickCategory, categoryField, tagInput, editMethod } from './pickers.js';
 import { swipeable } from './swipe.js';
+import { shorterListCard } from './tidy.js';
+import { readReminder, draftReminder } from '../reminders.js';
+import { dueList, dueSection, keepReminder, askReminder, isKept, reminderText } from './reminders.js';
 
 let drafts = [];                             // cards waiting on the Add screen
 let ctx = { methods: [], categories: [], rules: [], history: buildHistory([]) };
@@ -32,6 +35,13 @@ export async function showAdd() {
   if (!root.dataset.ready) { build(root); root.dataset.ready = '1'; }
   await loadContext();
   drafts.forEach(d => d.refresh());          // methods or categories may have changed elsewhere
+  mount($('#offer'), await shorterListCard({ onDone: showAdd }));
+  await showDue();
+}
+
+// The next bills, below what you just pasted
+async function showDue() {
+  mount($('#due'), dueSection(await dueList(), showDue, { max: 3, onAll: () => dispatchEvent(new CustomEvent('go', { detail: 'accounts' })) }));
 }
 
 function build(root) {
@@ -47,10 +57,12 @@ function build(root) {
         h('button', { onclick: readBox }, 'Read text'),
         h('button', { onclick: addManual }, '+ Add manually'))),
     installCard({ compact: true }),
+    h('div', { id: 'offer' }),
     h('p', { id: 'swipe-hint', class: 'muted', hidden: true }, 'Swipe right to save, left to skip. Tap a payment to change it.'),
     h('div', { id: 'drafts' }),
     h('div', { id: 'save-all', class: 'save-all', hidden: true },
-      h('button', { class: 'primary wide', onclick: saveAll }, 'Save all')));
+      h('button', { class: 'primary wide', onclick: saveAll }, 'Save all')),
+    h('div', { id: 'due' }));
 }
 
 async function fromClipboard() {
@@ -66,7 +78,10 @@ export async function parseIntoDrafts(text) {
   if (!msgs.length) msgs.push(text);
   await loadContext();
   const first = drafts.length;
-  for (const raw of msgs) addCard(await fromSms(raw), { short: msgs.length > 1 });
+  for (const raw of msgs) {
+    const r = readReminder(raw, today());
+    addCard(r ? { kind: 'reminder', r, kept: await isKept(r) } : await fromSms(raw), { short: msgs.length > 1 });
+  }
   drafts[first]?.el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
@@ -74,8 +89,8 @@ async function fromSms(raw, force = false) {
   const p = parseSms(raw);
   if (p.warnings.length && !force) return { kind: 'notice', p };
   const pm = matchPaymentMethod(p, ctx.methods);
-  const sug = suggestCategory(p, ctx.rules, ctx.categories);
-  const rule = p.merchantKey && ctx.rules.find(r => r.merchant_key === p.merchantKey);
+  const sug = suggestCategory(p, ctx.rules, ctx.categories, purchaseOf(p, ctx.history)?.category_id);
+  const rule = ruleFor(p, ctx.rules, ctx.categories);
   // No card or account in the SMS (e.g. a bare UPI alert): use the method you picked for this merchant last time
   const methodId = pm.isNew ? (!pm.method && rule?.payment_method_id) || null : pm.method.id;
   const fp = fingerprint(p);
@@ -88,14 +103,16 @@ async function fromSms(raw, force = false) {
             payment_method_id: !!methodId, category_id: sug.source === 'learned' ? 'learned' : !!sug.category },
     suggestedCategoryId: sug.category?.id ?? null,
     newMethod: pm.isNew ? pm.method : null,
-    dup: await findDuplicate(fp),
+    dup: await findDuplicate(fp, p.direction),
   };
 }
 
-async function findDuplicate(fp) {
-  const saved = live(await db.transactions.where('fingerprint').equals(fp).toArray())[0];
+// A refund can say the same as its payment, but for the direction. So that counts too: what the SMS said, not what you made of it.
+async function findDuplicate(fp, direction) {
+  const saved = live(await db.transactions.where('fingerprint').startsWith(fp).toArray())         // with "#…" when it was saved next to another
+    .find(t => t.fingerprint.split('#')[0] === fp && (t.raw_sms ? parseSms(t.raw_sms).direction : t.direction) === direction);
   if (saved) return { tx: saved, where: 'already saved' };
-  const queued = drafts.find(d => d.d.tx?.fingerprint === fp);
+  const queued = drafts.find(d => d.d.tx?.fingerprint === fp && parseSms(d.d.tx.raw_sms).direction === direction);
   return queued ? { tx: queued.d.tx, where: 'also in this paste' } : null;
 }
 
@@ -112,7 +129,7 @@ function addManual() {
 
 // short: one line instead of the whole card
 function addCard(d, { top = false, short = false } = {}) {
-  const card = d.kind === 'notice' ? noticeCard(d) : draftCard(d, { onDone: saved => dismiss(card, saved) });
+  const card = d.kind === 'notice' ? noticeCard(d) : d.kind === 'reminder' ? reminderCard(d) : draftCard(d, { onDone: saved => dismiss(card, saved) });
   if (short && d.kind === 'draft') shorten(card);
   putBack(card, top ? 0 : drafts.length);
   if (top) card.el.querySelector('input')?.focus();
@@ -154,10 +171,13 @@ async function restore(card, at) {
 async function learned() {
   await loadContext();
   drafts.forEach(c => { c.suggestAgain?.(); c.refresh(); });
+  await showDue();                           // a payment ticks off its bill
 }
 
+const canSave = c => c.d.kind === 'reminder' || (c.d.kind === 'draft' && !c.d.dup);
+
 function updateSaveAll() {
-  const n = drafts.filter(c => c.d.kind === 'draft' && !c.d.dup).length;
+  const n = drafts.filter(canSave).length;
   const bar = $('#save-all');
   bar.hidden = n < 2;
   bar.querySelector('button').textContent = `Save all (${n})`;
@@ -167,14 +187,17 @@ function updateSaveAll() {
 async function saveAll() {
   const done = [];
   for (const card of [...drafts]) {
-    if (card.d.kind !== 'draft' || card.d.dup) continue;
+    if (!canSave(card)) continue;
     const saved = await card.commit(true);
     if (!saved) continue;
     done.push({ card, at: drafts.indexOf(card), steps: saved.steps });
     removeCard(card);
   }
   if (!done.length) return;
-  toast(`Saved ${done.length} ${done.length === 1 ? 'entry' : 'entries'}`, { undo: async () => {
+  await showDue();
+  const bills = done.filter(x => x.card.d.kind === 'reminder').length, entries = done.length - bills;
+  const words = [entries && `${entries} ${entries === 1 ? 'entry' : 'entries'}`, bills && `${bills} ${bills === 1 ? 'reminder' : 'reminders'}`].filter(Boolean).join(' and ');
+  toast(`Saved ${words}`, { undo: async () => {
     for (const { card, at, steps } of done.reverse()) { await undo(steps); await restore(card, at); }
   } });
 }
@@ -220,7 +243,37 @@ function shorten(card) {
   paint();
 }
 
-// SMS that is not a transaction (OTP, bill reminder, statement)
+// You say what it is after all: the card becomes that of a payment
+async function asPayment(card, raw) {
+  const next = draftCard(await fromSms(raw, true), { onDone: saved => dismiss(next, saved) });
+  drafts[drafts.indexOf(card)] = next;
+  card.el.replaceWith(next.el);
+  updateSaveAll();
+}
+
+// A bill that is still to be paid, or autopay that is coming
+function reminderCard(d) {
+  const { title, note } = reminderText(d.r);
+  const self = { d, refresh() {}, commit: async () => ({ steps: await keepReminder(d.r) }) };
+  self.el = h('div', { class: 'card notice reminder' },
+    h('strong', {}, title),
+    h('p', { class: 'muted' }, `${note}. ${d.kept ? 'Already under Coming up.' : 'Not counted as spent.'}`),
+    h('p', { class: 'sms' }, d.r.raw_sms),
+    h('div', { class: 'actions' },
+      h('button', { onclick: () => removeCard(self) }, 'Ignore'),
+      h('button', { onclick: () => asPayment(self, d.r.raw_sms) }, 'It is a payment'),
+      h('button', { class: 'primary', onclick: () => keep(self, d.r) }, 'Keep')));
+  return self;
+}
+
+async function keep(card, r) {
+  const steps = await keepReminder(r), at = drafts.indexOf(card);
+  removeCard(card);
+  await showDue();
+  toast(`Under Coming up: ${reminderText(r).title}`, { undo: async () => { await undo(steps); await restore(card, at); } });
+}
+
+// SMS that is not a transaction (OTP, request, statement)
 function noticeCard(d) {
   const self = { d, refresh() {} };
   self.el = h('div', { class: 'card notice' },
@@ -229,12 +282,8 @@ function noticeCard(d) {
     h('p', { class: 'sms' }, d.p.raw),
     h('div', { class: 'actions' },
       h('button', { onclick: () => removeCard(self) }, 'Ignore'),
-      h('button', { onclick: async () => {
-        const next = draftCard(await fromSms(d.p.raw, true), { onDone: saved => dismiss(next, saved) });
-        drafts[drafts.indexOf(self)] = next;
-        self.el.replaceWith(next.el);
-        updateSaveAll();
-      } }, 'Add anyway')));
+      h('button', { onclick: async () => { const r = await askReminder(draftReminder(d.p.raw, today())); if (r) keep(self, r); } }, 'A bill to pay later'),
+      h('button', { onclick: () => asPayment(self, d.p.raw) }, 'Add anyway')));
   return self;
 }
 
@@ -260,7 +309,7 @@ function draftCard(d, { editing = false, onDone }) {
   const amount = h('input', { type: 'text', inputmode: 'decimal', class: 'amount', placeholder: '0.00', 'aria-label': 'Amount',
                               value: tx.amount != null ? tx.amount.toFixed(2) : '', oninput: e => { dropBadge(e); mark(); } });
   const segs = ['debit', 'credit'].map(v => h('button', { type: 'button', class: 'seg', dataset: { v },
-    onclick: e => { dir = v; dropBadge(e); paintDir(); } }, v === 'debit' ? 'Debit' : 'Credit'));
+    onclick: e => { dir = v; dropBadge(e); paintDir(); updateSuggestion(); } }, v === 'debit' ? 'Debit' : 'Credit'));
   const date = h('input', { type: 'date', value: tx.occurred_on || today(), onchange: dropBadge });
   const merchant = h('input', { type: 'text', value: tx.merchant || '', placeholder: 'Merchant or person',
                                 oninput: e => { dropBadge(e); mark(); updateSuggestion(); },
@@ -386,15 +435,15 @@ function draftCard(d, { editing = false, onDone }) {
 
   function guess() {
     const name = merchant.value.trim();
-    return suggestCategory({ merchant: name, merchantKey: merchantKey(name), direction: dir, raw: tx.raw_sms || '',
-                                  instrumentType: tx.raw_sms ? parseSms(tx.raw_sms).instrumentType : null },
-                                ctx.rules, ctx.categories).category?.id ?? null;
+    const { instrumentType = null, viaUpi = false } = tx.raw_sms ? parseSms(tx.raw_sms) : {};
+    return suggestCategory({ merchant: name, merchantKey: merchantKey(name), direction: dir, raw: tx.raw_sms || '', instrumentType, viaUpi },
+      ctx.rules, ctx.categories).category?.id ?? null;
   }
 
   // "Last time: Groceries · SBI Credit Card · #veg  [Apply]" when this merchant was saved before
   function updateSuggestion() {
     const key = merchantKey(merchant.value.trim());
-    let last = key ? ctx.history.lastByMerchant.get(key) : null;
+    let last = key ? ctx.history.lastByMerchant.get(ruleKey(key, dir)) : null;
     if (last && last.id === tx.id) last = null;
     if (last) last = {                       // leave out a category or method that has since been deleted or archived
       ...last,
@@ -510,7 +559,8 @@ function draftCard(d, { editing = false, onDone }) {
     } else {
       if (!(await getMeta('keepRawSms', true))) row.raw_sms = null;
       if (row.fingerprint) {
-        if (d.dup) row.fingerprint += '#' + crypto.randomUUID().slice(0, 8);   // "Save anyway": its own fingerprint
+        // "Save anyway", or a refund next to its payment: its own fingerprint, so both are kept
+        if (d.dup || live(await db.transactions.where('fingerprint').equals(row.fingerprint).toArray()).length) row.fingerprint += '#' + crypto.randomUUID().slice(0, 8);
         // Same SMS saved on two devices before they sync -> same id -> one row
         before = await db.transactions.get(await stableId(`${own}:tx:${row.fingerprint}`)) ?? null;     // may be there, deleted
         saved = await saveStable('transactions', own, `:tx:${row.fingerprint}`, row);
@@ -560,12 +610,13 @@ async function learn(tx, suggestedId, own) {
   if (!tx.merchant_key || !tx.category_id) return [];
   const category = await db.categories.get(tx.category_id);
   if (hasRole(category, CASHBACK) || hasRole(category, REFUNDS)) return [];     // says nothing about the next purchase there
-  const rule = live(await db.merchant_rules.where('merchant_key').equals(tx.merchant_key).toArray())[0];
+  const key = ruleKey(tx.merchant_key, tx.direction);        // money in and money out are learned apart
+  const rule = live(await db.merchant_rules.where('merchant_key').equals(key).toArray())[0];
   if (rule && rule.category_id === tx.category_id && tx.category_id === suggestedId
       && (!tx.payment_method_id || rule.payment_method_id === tx.payment_method_id)) return [];   // nothing new
-  const id = await stableId(`${own}:rule:${tx.merchant_key}`), before = await db.merchant_rules.get(id) ?? null;
-  await saveStable('merchant_rules', own, `:rule:${tx.merchant_key}`, {
-    merchant_key: tx.merchant_key, category_id: tx.category_id,
+  const id = await stableId(`${own}:rule:${key}`), before = await db.merchant_rules.get(id) ?? null;
+  await saveStable('merchant_rules', own, `:rule:${key}`, {
+    merchant_key: key, category_id: tx.category_id,
     payment_method_id: tx.payment_method_id ?? rule?.payment_method_id ?? null,
     hits: (rule?.hits ?? 0) + 1, deleted_at: null,
   });

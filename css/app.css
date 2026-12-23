@@ -46,6 +46,9 @@ body {
 
 main { max-width: 640px; margin: 0 auto; padding: 0 16px; }
 
+/* A message at the bottom must not cover the last button of the page */
+body:has(.toast) { padding-bottom: calc(var(--tabs-h) + env(safe-area-inset-bottom) + 84px); }
+
 /* ---- Header and bottom tabs ---- */
 .top {
   position: sticky; top: 0; z-index: 5;
@@ -231,6 +234,19 @@ details.sms p, .notice .sms { white-space: pre-wrap; word-break: break-word; mar
 .tx-sub.todo { color: var(--accent); }
 .tx-sub.error { color: var(--danger); }
 
+/* Coming up */
+.coming { margin: 16px 0; }
+.coming .mini { margin-top: 8px; }
+.coming .hint { padding: 6px 4px 0; }
+.coming details { margin-top: 8px; }
+.coming summary { padding: 6px 4px; color: var(--muted); font-size: 14px; cursor: pointer; }
+.coming > .tx:last-child, .coming details .tx:last-child { border-radius: 0 0 10px 10px; }
+.day-head + .swipe:has(+ :not(.swipe)), .day-head + .swipe:has(+ :not(.swipe)) .tx { border-radius: 10px; }
+.day-head + .swipe ~ .swipe:has(+ :not(.swipe)), .day-head + .swipe ~ .swipe:has(+ :not(.swipe)) .tx { border-radius: 0 0 10px 10px; }
+.tx.late .tx-sub, .tx.late .tx-amt { color: var(--danger); }
+.tx.paid { color: var(--muted); }
+dialog .actions button { padding-inline: 11px; }
+
 /* Accounts screen */
 .sums { margin: 16px 0 12px; }
 .account {
@@ -332,6 +348,16 @@ dialog.sheet[open] { display: flex; flex-direction: column; height: min(600px, c
 .sheet-head h3 { margin: 0; }
 .sheet-head button { min-height: 36px; border: 0; background: none; }
 .sheet > input[type="search"] { margin: 8px 14px; width: calc(100% - 28px); }
+/* An offer to tidy up, and the list of what would change */
+.offer { border-left: 4px solid var(--accent); }
+ul.plain { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; }
+.sheet > p { margin: 4px 14px 8px; font-size: 14px; }
+.sheet > .actions { margin: 0; padding: 10px 14px 14px; border-top: 1px solid var(--border); }
+label.improve { align-items: flex-start; padding: 10px 6px; border-bottom: 1px solid var(--border); font-size: 15px; }
+label.improve > input { margin-top: 4px; }
+label.improve > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.change s { color: var(--muted); }
+
 .opts { overflow-y: auto; padding: 0 8px 12px; flex: 1; overscroll-behavior: contain; }
 .opt {
   width: 100%; display: flex; justify-content: space-between; align-items: center; text-align: left;
@@ -362,3 +388,4 @@ dialog.sheet[open] { display: flex; flex-direction: column; height: min(600px, c
 .last-time[hidden] { display: none; }
 .last-time .mini { min-height: 34px; color: var(--accent); }
 .field select, .field > input { color: var(--text); font-size: 16px; }
+.tx-sub.came { color: var(--credit); }

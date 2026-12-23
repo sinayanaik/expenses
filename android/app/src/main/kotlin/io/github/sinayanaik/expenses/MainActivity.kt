@@ -54,7 +54,9 @@ import io.github.sinayanaik.expenses.ui.ExpensesTheme
 import io.github.sinayanaik.expenses.ui.FileAction
 import io.github.sinayanaik.expenses.ui.HomeActions
 import io.github.sinayanaik.expenses.ui.HomeScreen
+import io.github.sinayanaik.expenses.ui.ImproveScreen
 import io.github.sinayanaik.expenses.ui.MethodsScreen
+import io.github.sinayanaik.expenses.ui.ReminderForm
 import io.github.sinayanaik.expenses.ui.RulesScreen
 import io.github.sinayanaik.expenses.ui.ScanScreen
 import io.github.sinayanaik.expenses.ui.SettingsScreen
@@ -117,32 +119,38 @@ class MainActivity : ComponentActivity(), HomeActions {
         setContent {
             val home by model.home.collectAsState()
             val back = model::back
-            BackHandler(model.screen != Screen.Home || model.choosing != null, back)
+            BackHandler(model.screen != Screen.Home || model.choosing != null || model.reminding != null, back)
             val tabs = @Composable { Tabs(model.screen, ::goToTab) }
             val snackbar = remember { SnackbarHostState() }
             val messages = @Composable { SnackbarHost(snackbar) }
             val screens = rememberSaveableStateHolder()          // so that a list is where it was after you chose a category
             ExpensesTheme {
                 val choosing = model.choosing
+                val reminding = model.reminding
                 if (choosing != null) Scaffold { inner ->
                     Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
                         CategoryPage(choosing.known, choosing.current, onPick = model::chosen, onAdd = model::chosenNew, onBack = back, about = choosing.about)
                     }
+                } else if (reminding != null) Scaffold { inner ->
+                    Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
+                        ReminderForm(reminding, onSave = model::saveReminder, onPaid = model::markReminder, onRemove = model::removeReminder, onBack = back)
+                    }
                 } else screens.SaveableStateProvider("screen") { when (model.screen) {
-                    Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this, messages, tabs)
+                    Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this, dues = model, messages, tabs)
                     Screen.Scan -> ScanScreen(model.scan, access.sms, home?.waiting.orEmpty().size, model::startScan, onCheck = { model.show(Screen.Check) },
-                        onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onBack = back)
+                        onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onRemind = model::remindAnyway, onBack = back)
                     Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back, messages)
                     Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
                         onCategory = { row, known -> model.chooseCategory(row, known) }, messages, tabs)
-                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::seeAccount, messages, tabs)
+                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::seeAccount, onMerge = model::merge, dues = model, messages, tabs)
                     Screen.Stats -> StatsScreen(model.entries.collectAsState().value, model.period, { model.period = it }, onSee = model::see, onBudgets = model::budgets, tabs)
-                    Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, tabs)
+                    Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, messages, tabs)
                     Screen.Sync -> SyncScreen(settings, back)
                     Screen.Methods -> MethodsScreen(settings, back)
-                    Screen.Categories -> CategoriesScreen(settings, back)
+                    Screen.Categories -> CategoriesScreen(settings, model::useShorterList, back, messages)
                     Screen.Rules -> RulesScreen(settings, back)
                     Screen.Budgets -> BudgetsScreen(settings, back)
+                    Screen.Improve -> ImproveScreen(model, home?.known, back)
                     Screen.Tester -> TesterScreen(settings, back)
                 } }
             }
@@ -222,6 +230,9 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (screen == Screen.Accounts) model.openAccount(null)
         model.show(screen)
     }
+
+    override fun useShorterList() = model.useShorterList()
+    override fun keepList() = model.keepList()
 
     override fun showSample() {
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yy"))

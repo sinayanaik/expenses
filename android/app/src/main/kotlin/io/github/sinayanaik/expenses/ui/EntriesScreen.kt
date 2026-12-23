@@ -50,6 +50,8 @@ import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.accepts
 import io.github.sinayanaik.expenses.core.flows
 import io.github.sinayanaik.expenses.core.headline
+import io.github.sinayanaik.expenses.core.Refunds
+import io.github.sinayanaik.expenses.core.refundsOf
 import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Entries
 import io.github.sinayanaik.expenses.data.TransactionRow
@@ -76,9 +78,10 @@ fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen:
 
         val shown = remember(entries, look) { entries.matching(look) }
         val sums = remember(shown) { shown.flows(entries.known) }
+        val refunds = remember(entries) { refundsOf(entries.money, entries.known) }      // of every month: a refund can come later than its purchase
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                Text("Spent ${rupees(sums.spent)} · Received ${rupees(sums.income + sums.refund + sums.cashback)}", style = MaterialTheme.typography.titleSmall)
+                Text("Spent ${rupees(sums.spent)} · Received ${rupees(sums.received)}", style = MaterialTheme.typography.titleSmall)
                 Note(when {
                     shown.isNotEmpty() -> counted(shown.size, "entry", "entries")
                     searching -> "Nothing found."
@@ -95,7 +98,7 @@ fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen:
                 items(rows, key = { it.id }) {
                     val now by rememberUpdatedState(it)
                     SwipeRow(Swipe("Category", CHANGE_COLOR) { onCategory(now, entries.known); false }, Swipe("Delete", DELETE_COLOR) { onDelete(now) }, Modifier.animateItem()) { modifier ->
-                        Entry(it, entries.known, modifier, onDelete = { deleting = it.id }) { onOpen(it) }
+                        Entry(it, entries.known, refunds.note(it), modifier, onDelete = { deleting = it.id }) { onOpen(it) }
                     }
                 }
             }
@@ -111,6 +114,13 @@ internal fun Entries.matching(look: Look): List<TransactionRow> = rows.zip(money
 }.map { it.first }
 
 private fun List<TransactionRow>.flows(known: Known) = flows(map { it.toMoney() }, known)
+
+/** "Fully refunded", "₹500.00 refunded", or for a refund the purchase it belongs to. */
+private fun Refunds.note(t: TransactionRow): String? {
+    purchase[t.id]?.let { return "For ${rupees(it.amountPaise)} on ${shortDate(it.date)}" }
+    val came = back[t.id] ?: return null
+    return if (came >= t.amountPaise) "Fully refunded" else "${rupees(came)} refunded"
+}
 
 @Composable
 private fun Filters(f: Filter, entries: Entries, without: Int, onChange: (Filter) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -149,12 +159,13 @@ private fun Day(date: LocalDate, rows: List<TransactionRow>, known: Known) = Row
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Entry(t: TransactionRow, known: Known, modifier: Modifier, onDelete: () -> Unit, onClick: () -> Unit) =
+private fun Entry(t: TransactionRow, known: Known, refund: String?, modifier: Modifier, onDelete: () -> Unit, onClick: () -> Unit) =
     Card(modifier.fillMaxWidth().clip(CardDefaults.shape).combinedClickable(onLongClickLabel = "Delete", onLongClick = onDelete, onClick = onClick)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(t.merchant ?: known.category(t.categoryId)?.name ?: "Entry", style = MaterialTheme.typography.bodyLarge)
                 Note((listOf(details(t, known)) + t.tags.map { "#$it" }).joinToString(" · "))
+                if (refund != null) Text(refund, style = MaterialTheme.typography.bodySmall, color = creditColor())
             }
             Text((if (t.direction == "credit") "+" else "") + rupees(t.amountPaise), style = MaterialTheme.typography.bodyLarge,
                 color = if (t.direction == "credit") creditColor() else MaterialTheme.colorScheme.onSurface)

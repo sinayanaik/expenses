@@ -1,5 +1,7 @@
 // What earlier entries tell us: most-used categories and tags, and the last entry per merchant.
 // Pure functions, no DOM or database, so tests/history-check.js can run them in Node.
+import { ruleKey } from './parser/resolve.js';
+import { paymentNumber } from './parser/parse.js';
 
 const KIND_LABEL = { expense: 'Expense', income: 'Income', transfer: 'Transfer' };
 const MOST_USED = 6;
@@ -19,7 +21,9 @@ export function addTag(list, tag) {
 // One pass over the entries.
 //   catUse: category id -> times used
 //   tagUse: lower-case tag -> { tag, n }
-//   lastByMerchant: merchant_key -> the newest entry for it (by date, then when it was created)
+//   lastByMerchant: ruleKey() -> the newest entry for it (by date, then when it was created). Money in and out apart:
+//                   what a friend sent you is not what you pay them for
+//   purchases: payment number -> the entry that paid it. Only made when it is asked for
 export function buildHistory(txs) {
   const catUse = new Map(), tagUse = new Map(), lastByMerchant = new Map();
   for (const t of live(txs)) {
@@ -32,11 +36,19 @@ export function buildHistory(txs) {
       tagUse.set(tag.toLowerCase(), u);
     }
     if (t.merchant_key) {
-      const prev = lastByMerchant.get(t.merchant_key);
-      if (!prev || newer(t, prev)) lastByMerchant.set(t.merchant_key, t);
+      const key = ruleKey(t.merchant_key, t.direction), prev = lastByMerchant.get(key);
+      if (!prev || newer(t, prev)) lastByMerchant.set(key, t);
     }
   }
-  return { catUse, tagUse, lastByMerchant };
+  let purchases = null;
+  return { catUse, tagUse, lastByMerchant,
+    get purchases() { return purchases ??= new Map(live(txs).filter(t => t.direction === 'debit').map(t => [paymentNumber(t.ref_no, t.raw_sms), t])); } };
+}
+
+// Money that comes in with the number of a payment you made is that payment coming back
+export function purchaseOf(p, history) {
+  const number = p.direction === 'credit' && paymentNumber(p.ref, p.raw);
+  return number ? history.purchases.get(number) ?? null : null;
 }
 
 const newer = (a, b) => (a.occurred_on || '') > (b.occurred_on || '')

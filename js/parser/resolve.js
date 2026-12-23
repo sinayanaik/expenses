@@ -1,18 +1,5 @@
-export const DEFAULT_MERCHANTS = {              // keyword -> category name (longest match wins)
-  'Groceries':        ['zepto', 'blinkit', 'bigbasket', 'swiggy instamart', 'instamart', 'dmart', 'jiomart'],
-  'Food & dining':    ['swiggy', 'zomato', 'dominos', 'mcdonald', 'starbucks', 'kfc', 'eatsure'],
-  'Shopping':         ['amazon', 'flipkart', 'myntra', 'ajio', 'meesho', 'nykaa', 'croma'],
-  'Transport':        ['uber', 'ola', 'rapido', 'irctc', 'dmrc', 'metro', 'fastag'],
-  'Fuel':             ['indian oil', 'iocl', 'hpcl', 'bpcl', 'shell'],
-  'Bills & utilities':['airtel', 'jio', 'bses', 'tata power', 'act fibernet', 'electricity'],
-  'Subscriptions':    ['netflix', 'spotify', 'hotstar', 'prime video', 'youtube'],
-  'Health':           ['apollo', 'pharmeasy', '1mg', 'netmeds'],
-  'Travel':           ['makemytrip', 'goibibo', 'indigo', 'air india', 'oyo', 'airbnb'],
-};
-
-const KEYWORDS = Object.entries(DEFAULT_MERCHANTS)
-  .flatMap(([cat, words]) => words.map(w => [w, cat]))
-  .sort((a, b) => b[0].length - a[0].length);
+import { brandOf } from './brands.js';
+import { firstKey } from './first.js';
 
 export function matchPaymentMethod(p, methods) {
   const raw = p.raw.toLowerCase();
@@ -40,12 +27,21 @@ export function matchPaymentMethod(p, methods) {
     isNew: true };
 }
 
-// ---- Money that is neither shopping nor income ----
+// ---- What a category is for ----
 
-export const CASHBACK = 'Cashback', REFUNDS = 'Refunds', CARD_BILL = 'Card bill payment';
+export const CASHBACK = 'Cashback', REFUNDS = 'Refunds', CARD_BILL = 'Card bill payment', PEOPLE = 'From people';
+export const SALARY = 'Salary';
 
-// Whether a category is one of those three. The starter rows carry it in `icon`, so that you can rename them.
+// Whether a category is one of those four. The starter rows carry it in `icon`, so that you can rename them.
 export const hasRole = (c, role) => !!c && (c.icon === role || c.name.toLowerCase() === role.toLowerCase());
+
+// The shorter list: where the detailed starter categories went
+export const HOME_OF = {
+  'Fuel': 'Transport', 'Rent': 'Bills', 'Bills & utilities': 'Bills', 'Subscriptions': 'Bills',
+  'Personal care': 'Health', 'Entertainment': 'Other', 'Education': 'Other', 'Gifts': 'Other',
+};
+export const SHORT_LIST = ['Groceries', 'Food & dining', 'Shopping', 'Transport', 'Travel', 'Bills', 'Health', 'Other', 'Transfers',
+  SALARY, PEOPLE, REFUNDS, CASHBACK, CARD_BILL];
 
 // Sentences, so that "Rs.500 received from A. Get cashback on your next order" is not taken for cashback
 const sentences = raw => raw.replace(/\s+/g, ' ').replace(/\bRs\.\s*/gi, 'Rs ').split(/[.!?]\s+/);
@@ -65,24 +61,60 @@ const TOWARDS_CARD = /\b(?:credit ?card|card) (?:bill|dues)\b|\bcredit ?card pay
 const paysCard = p => p.direction === 'debit' && p.instrumentType !== 'credit_card'
   && (CARD_COMPANY.test(p.merchant || '') || (p.instrumentType !== 'debit_card' && TOWARDS_CARD.test(p.raw.replace(/\s+/g, ' '))));
 
-export function suggestCategory(p, rules, categories) {
-  const byName = n => categories.find(c => !c.deleted_at && c.name === n) || null;
+// ---- Who the money came from ----
+
+const COMPANY = /limited|finance|finserv|\b(?:ltd|pvt|private|llp|inc|corp(?:oration)?|company|bank|services|technologies|solutions|industries|enterprises|traders|insurance|securities|payments|india|motors|systems|software|consultancy|consulting|labs|global|group|university|college|school|hospital|foundation|trust|society|government|govt|ministry)\b/i;
+const LENDER = /finance|finserv|\bloans?\b|\bcapital\b|\blending\b|\bcredit\b/i;
+const SALARY_WORDS = /\b(?:salary|payroll|stipend)\b/i;
+const TRANSFER = /\b(?:NEFT|RTGS|ACH|NACH|ECS)\b/i;                       // how employers pay
+const isPerson = p => !!p.merchant && !COMPANY.test(p.merchant) && (!TRANSFER.test(p.raw) || p.merchant.trim().includes(' ') || p.merchant.includes('@'));
+
+const REFUND = /refund|revers/i;
+
+// Money in has rules of its own: that someone paid you back says nothing about what you pay them for.
+// In merchant_key they have a + in front, which no name has.
+export const ruleKey = (key, direction) => key && (direction === 'credit' ? '+' : '') + key;
+
+// What you taught the app about this name, or null
+export function ruleFor(p, rules, categories) {
+  const keys = [...new Set([p.merchantKey, ...(p.seen?.merchants ?? []).map(firstKey)])].filter(Boolean);       // earlier versions had other names
+  const find = way => keys.map(k => rules.find(r => !r.deleted_at && r.merchant_key === ruleKey(k, way))).find(Boolean) ?? null;
+  const kindOf = rule => categories.find(c => c.id === rule?.category_id);
+  const own = p.direction === 'credit' ? find('credit') : null;
+  if (own) return own;
+  const plain = find('debit'), c = kindOf(plain);
+  if (!plain) return null;
+  if (p.direction === 'debit') return c?.kind === 'income' ? null : plain;                // from money in, before the two were told apart
+  if (REFUND.test(p.raw)) return plain;
+  if (c?.kind === 'expense' || (c?.name === SALARY && (isPerson(p) || LENDER.test(p.merchant ?? '')))) return null;    // Salary was a guess for everyone
+  return plain;
+}
+
+// bought: the category of the payment that this money comes back from, see purchaseOf() in js/history.js
+export function suggestCategory(p, rules, categories, bought = null) {
+  const byName = n => categories.find(c => !c.deleted_at && c.name === n) ?? (HOME_OF[n] ? byName(HOME_OF[n]) : null);
   const byRole = r => categories.find(c => !c.deleted_at && c.icon === r) || categories.find(c => !c.deleted_at && hasRole(c, r)) || null;
+  const as = (category, source) => ({ category, source: category ? source : null });
   // Before the learned rule: cashback from Amazon Pay is not shopping
   const back = moneyBackCategory(p);
-  if (back) { const category = byRole(back); return { category, source: category ? 'built-in' : null }; }
-  const rule = p.merchantKey && rules.find(r => !r.deleted_at && r.merchant_key === p.merchantKey);
+  if (back) return as(byRole(back), 'built-in');
+  const same = bought && categories.find(c => !c.deleted_at && c.id === bought);
+  if (same) return as(same, 'built-in');
+  const rule = ruleFor(p, rules, categories);
   if (rule) return { category: categories.find(c => c.id === rule.category_id), source: 'learned' };
-  if (paysCard(p)) { const category = byRole(CARD_BILL); return { category, source: category ? 'built-in' : null }; }
-  const m = (p.merchant || '').toLowerCase();
-  const hit = KEYWORDS.find(([w]) => m.includes(w));
-  if (hit) return { category: byName(hit[1]), source: 'built-in' };
-  if (p.direction === 'credit') return { category: /refund|revers/i.test(p.raw) ? byRole(REFUNDS) : byName('Salary'), source: 'guess' };
-  return { category: null, source: null };
+  if (paysCard(p)) return as(byRole(CARD_BILL), 'built-in');
+  const shop = brandOf(p.merchant);
+  if (shop) return as(byName(shop.category), 'built-in');
+  if (p.direction !== 'credit') return as(null);
+  if (REFUND.test(p.raw)) return as(byRole(REFUNDS), 'guess');
+  if (SALARY_WORDS.test(p.raw)) return as(byName(SALARY), 'built-in');
+  if (!p.merchant || LENDER.test(p.merchant)) return as(null);                           // a loan is not income, so you decide
+  if (isPerson(p)) return as(byRole(PEOPLE), 'guess');
+  return as(TRANSFER.test(p.raw) || !p.viaUpi ? byName(SALARY) : null, 'guess');
 }
 
 // Same SMS -> same text on every device, also after the parser got better. It must never change.
 export function fingerprint(p) {
   const seen = p.seen ?? p;
-  return [p.date, p.amount?.toFixed(2), seen.last4 || '', p.ref || seen.merchantKey || ''].join('|');
+  return [p.date, p.amount?.toFixed(2), seen.last4 || '', seen.ref || seen.merchantKey || ''].join('|');
 }

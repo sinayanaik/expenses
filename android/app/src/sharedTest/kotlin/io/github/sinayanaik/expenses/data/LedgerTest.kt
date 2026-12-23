@@ -6,12 +6,18 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.FIRST_OF
+import io.github.sinayanaik.expenses.core.HOME_OF
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
+import io.github.sinayanaik.expenses.core.readReminder
+import io.github.sinayanaik.expenses.core.draftReminder
+import io.github.sinayanaik.expenses.core.Flows
 import io.github.sinayanaik.expenses.core.stableId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -23,6 +29,8 @@ import java.time.LocalDate
 
 private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
 private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
+private const val AIRTEL = "Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on 05-11-26. Pay now to avoid late fee."
+private const val CARD_BILL = "Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.12,345.00, Minimum Amount Due: Rs.617.00. Due date: 07-11-26."
 
 @RunWith(AndroidJUnit4::class)
 class LedgerTest {
@@ -41,7 +49,7 @@ class LedgerTest {
 
     @Test fun startsWithTheWebAppsCategoriesAndCard() = test {
         val known = ledger.known()
-        assertEquals(STARTER_CATEGORIES.map { it.first }, known.categories.map { it.name })
+        assertEquals(STARTER_CATEGORIES.map { it.name }, known.categories.map { it.name })
         assertEquals(stableId("local:cat:Groceries"), known.categories.first().id)
         assertEquals(listOf(stableId("local:pm:sbi-cc-1046")), known.methods.map { it.id })
         assertTrue(dao.categories().all { it.sync.seed && it.sync.dirty })
@@ -178,9 +186,9 @@ class LedgerTest {
     }
 
     @Test fun readsPastedText() = test {
-        assertEquals(2, ledger.addText("$ZEPTO\n\n$CHAI").size)
-        assertEquals("short text is still kept", "No amount found", ledger.addText("hello").single().draft.sms.warnings.first())
-        assertTrue(ledger.addText("  \n ").isEmpty())
+        assertEquals(2, ledger.addText("$ZEPTO\n\n$CHAI").payments.size)
+        assertEquals("short text is still kept", "No amount found", ledger.addText("hello").payments.single().draft.sms.warnings.first())
+        assertTrue(ledger.addText("  \n ").payments.isEmpty())
         assertEquals(3, ledger.home().waiting.size)
     }
 
@@ -202,7 +210,7 @@ class LedgerTest {
     @Test fun theScreenHearsAboutChanges() = test {
         assertTrue(ledger.home.first().waiting.isEmpty())
         add(ZEPTO)
-        assertEquals("₹1,002.00 at ZEPTO", ledger.home.first { it.waiting.isNotEmpty() }.waiting.single().title)
+        assertEquals("₹1,002.00 at Zepto", ledger.home.first { it.waiting.isNotEmpty() }.waiting.single().title)
     }
 
     // ---- Undo ----
@@ -227,7 +235,7 @@ class LedgerTest {
         val undo = ledger.skip(id)
         assertNull("not on the phone while it is skipped", dao.everySms().single().body)
         ledger.undo(undo)
-        assertEquals("₹1,002.00 at ZEPTO", ledger.home().waiting.single().title)
+        assertEquals("₹1,002.00 at Zepto", ledger.home().waiting.single().title)
     }
 
     @Test fun takesBackADeleteAndAnotherCategory() = test {
@@ -318,7 +326,7 @@ class LedgerTest {
             FoundSms(metro, at("18:00")), FoundSms(metro, at("09:00")))
 
         assertEquals(Added(new = 2, alreadyHere = 3), ledger.addFound(inbox))
-        assertEquals("two equal fares are two payments", listOf("₹40.00 at DMRC", "₹1,002.00 at ZEPTO", "₹40.00 at DMRC"), titles())
+        assertEquals("two equal fares are two payments", listOf("₹40.00 at DMRC", "₹1,002.00 at Zepto", "₹40.00 at DMRC"), titles())
         val (evening, _, morning) = ledger.home().waiting
         assertNull(morning.duplicate)
         assertEquals("the later one is the possible duplicate", at("18:00"), evening.receivedAt)
@@ -357,7 +365,7 @@ class LedgerTest {
         assertEquals(listOf("debit", "credit"), rows.map { it.direction })
         assertEquals(2, dao.transactions().size)
         ledger.save(Target.Saved(rows[0].id), EntryForm(amount = "349", date = LocalDate.of(2026, 10, 26), direction = "credit"))
-        assertEquals("also when you changed the direction", rows[0].id, ledger.addText(bank).single().duplicate?.savedId)
+        assertEquals("also when you changed the direction", rows[0].id, ledger.addText(bank).payments.single().duplicate?.savedId)
     }
 
     @Test fun aSecondSmsAboutAPaymentIsNotAskedAgain() = test {
@@ -366,7 +374,7 @@ class LedgerTest {
         saved(ledger.saveAsShown(first.id, null))
         assertNull("once it is saved", ledger.addArrived(upiApp.replace("LTD", "Limited")))
         assertEquals(0, ledger.home().waiting.size)
-        assertEquals("pasted by hand it is shown, with a warning", true, ledger.addText(upiApp).single().duplicate?.sure)
+        assertEquals("pasted by hand it is shown, with a warning", true, ledger.addText(upiApp).payments.single().duplicate?.sure)
         assertTrue("without a number it may be a second payment", ledger.addArrived(ZEPTO) != null && ledger.addArrived(ZEPTO) != null)
     }
 
@@ -447,7 +455,7 @@ class LedgerTest {
         saved(ledger.save(Target.Manual, EntryForm(amount = rupees, date = LocalDate.of(2026, 10, day), merchant = merchant, categoryId = category?.let { categoryId(it) })))
 
     @Test fun aDeletedCategoryLeavesItsEntries() = test {
-        val rent = categoryId("Rent")
+        val rent = ledger.category("Rent", "expense")
         val row = spend("50", "Rent", merchant = "Mr Rao")
         ledger.setBudget(rent, 100_00)
         assertEquals(1, ledger.entriesInCategory(rent))
@@ -471,9 +479,9 @@ class LedgerTest {
     @Test fun changesAndForgetsWhatWasLearned() = test {
         spend("50", "Food & dining", merchant = "Chai Point")
         val rule = ledger.lists().rules.single()
-        ledger.changeRule(rule.id, categoryId("Entertainment"))
+        ledger.changeRule(rule.id, categoryId("Other"))
         suspend fun guess() = ledger.addWaiting(CHAI).let { r -> r.draft.categorySource to r.known.category(r.draft.categoryId)?.name }
-        assertEquals("learned" to "Entertainment", guess())
+        assertEquals("learned" to "Other", guess())
         ledger.deleteRule(rule.id)
         assertEquals(emptyList<RuleRow>(), ledger.lists().rules)
         assertNotEquals("learned", guess().first)
@@ -497,6 +505,112 @@ class LedgerTest {
         assertNull("money that came in", ledger.budgetOf(row.copy(direction = "credit")))
     }
 
+    @Test fun theBankSaysWhatYouHave() = test {
+        val row = saved(ledger.saveAsShown(add("Rs.75.00 debited from HDFC Bank A/c XX4321 on 24-10-26 to VPA shop9@okaxis (UPI 612345670001). Avl bal INR 9,000.50"), categoryId("Shopping")))
+        val account = row.paymentMethodId!!
+        assertEquals("nobody entered anything", 9_000_50L, ledger.home().have)
+        clock = clock.plusSeconds(60)
+        ledger.save(Target.Manual, EntryForm(amount = "1000", date = LocalDate.of(2026, 10, 25), direction = "credit", methodId = account))
+        assertEquals(10_000_50L, ledger.lists().balances[account])
+        assertNull("still not entered", dao.method(account)!!.balancePaise)
+        ledger.saveMethod(ledger.known().method(account)!!.copy(balancePaise = 500_00))
+        assertEquals("yours is newer", 500_00L, ledger.home().have)
+    }
+
+    @Test fun moneyThatComesBackTakesTheCategoryOfItsPurchase() = test {
+        saved(ledger.saveAsShown(add("Rs.8000.00 debited from HDFC Bank A/c XX4321 on 20-10-26 to VPA stays@okaxis (UPI 612345670001)"), categoryId("Travel")))
+        val back = ledger.addWaiting("Rs.3000.00 refunded to HDFC Bank A/c XX4321 on 26-10-26 by VPA stays@okaxis (UPI 612345670001)")
+        assertEquals("credit" to "Travel", back.draft.sms.direction to ledger.known().category(back.draft.categoryId)?.name)
+        assertNull("not the same payment", back.duplicate)
+    }
+
+    // ---- Tidying up ---------------------------------------------------------------------------
+
+    /** As a phone has it that has been in use since the first version. */
+    private suspend fun oldList() {
+        ledger.known()
+        for (row in dao.categories()) FIRST_OF[row.name]?.let { dao.put(row.copy(name = it)) }
+        for ((i, name) in (HOME_OF.keys - FIRST_OF.values.toSet()).withIndex())
+            dao.put(CategoryRow(stableId("local:cat:$name"), name, sortOrder = 30 + i, sync = Sync(stableKey = ":cat:$name")))
+    }
+    private suspend fun shown() = ledger.known().let { k -> ledger.entries().rows.associate { it.merchant to listOf(k.category(it.categoryId)?.name, it.tags) } }
+
+    @Test fun theShorterList() = test {
+        assertFalse("a new phone has it", ledger.home().offerShortList)
+        oldList()
+        ledger.category("Pets", "expense")
+        assertTrue(ledger.home().offerShortList)
+        spend("18000", "Rent", merchant = "Mr Rao"); spend("99", "Bills & utilities", merchant = "Jio"); spend("300", "Entertainment", merchant = "Cinema")
+        spend("500", "Education", merchant = "Book fair"); spend("40", "Pets", merchant = "Vet")
+        ledger.setBudget(categoryId("Rent"), 20_000_00); ledger.setBudget(categoryId("Bills & utilities"), 1_000_00); ledger.setBudget(categoryId("Pets"), 100_00)
+        val before = shown(); val names = ledger.known().categories.map { it.name }; val budgets = ledger.lists().budgets
+        val fuel = categoryId("Fuel"); val bills = categoryId("Bills & utilities")
+
+        val undo = ledger.useShorterList()!!
+        assertEquals(listOf("Groceries", "Food & dining", "Shopping", "Transport", "Travel", "Bills", "Health", "Other", "Pets"),
+            ledger.lists().categories.filter { it.kind == "expense" }.map { it.name })
+        assertEquals("the same row, for your other devices", bills, categoryId("Bills"))
+        assertEquals(mapOf("Mr Rao" to listOf("Bills", listOf("rent")), "Jio" to listOf("Bills", emptyList<String>()), "Cinema" to listOf("Other", listOf("entertainment")),
+            "Book fair" to listOf("Other", listOf("education")), "Vet" to listOf("Pets", emptyList<String>())), shown())
+        assertEquals("what was learned moves along", categoryId("Bills"), dao.rules().first { it.merchantKey == "mr rao" }.categoryId)
+        assertEquals("budgets are added up", mapOf(bills to 21_000_00L, categoryId("Pets") to 100_00L), ledger.lists().budgets)
+        assertFalse(ledger.home().offerShortList); assertNull(ledger.useShorterList())
+        assertTrue("the other devices have to hear of it", dao.everyCategory().first { it.id == fuel }.sync.dirty)
+        val petrol = saved(ledger.save(Target.Manual, EntryForm(amount = "5", date = LocalDate.of(2026, 10, 2), categoryId = fuel)))
+        assertEquals("a card that was open", "Transport", ledger.known().category(petrol.categoryId)?.name)
+        ledger.delete(petrol.id)
+
+        ledger.undo(undo)
+        assertEquals(before, shown())
+        assertEquals(names.toSet(), ledger.known().categories.map { it.name }.toSet())
+        assertEquals(budgets, ledger.lists().budgets)
+        assertEquals(categoryId("Rent"), dao.rules().first { it.merchantKey == "mr rao" }.categoryId)
+        ledger.keepList()
+        assertFalse("you said no", ledger.home().offerShortList)
+    }
+
+    @Test fun twoAccountsThatAreOne() = test {
+        val mine = ledger.saveMethod(Method(null, "Savings", "bank_account", balancePaise = 5_000_00))
+        val sms = "Rs.75.00 debited from HDFC Bank A/c XX4321 on 26-10-26 to VPA ravi77@okaxis (UPI 612345670001)"
+        val entry = saved(ledger.saveAsShown(add(sms), categoryId("Shopping")))
+        val double = entry.paymentMethodId!!
+        val upi = ledger.saveMethod(Method(null, "UPI", "upi", paysFrom = double))
+        val undo = ledger.mergeMethods(double, mine)!!
+        assertEquals(mine, dao.transaction(entry.id)!!.paymentMethodId)
+        assertEquals(listOf(mine, mine), listOf(dao.rules().single().paymentMethodId, dao.method(upi)!!.paysFrom))
+        assertEquals(listOf("Savings", "HDFC", "4321", 5_000_00L), dao.method(mine)!!.let { listOf(it.name, it.bank, it.last4, it.balancePaise) })
+        assertFalse(dao.methods().any { it.id == double })
+        assertEquals("its next SMS finds it", mine, ledger.addWaiting(sms.replace("75.00", "80.00").replace("0001)", "0002)")).draft.methodId)
+        assertNull("there is no such account any more", ledger.mergeMethods(double, mine))
+        ledger.undo(undo)
+        assertEquals(double, dao.transaction(entry.id)!!.paymentMethodId)
+        assertEquals(listOf(null, null, double), listOf(dao.method(mine)!!.last4, dao.method(mine)!!.bank, dao.method(upi)!!.paysFrom))
+    }
+
+    @Test fun readsSavedEntriesAgain() = test {
+        val sms = "Rs.4000.00 credited to HDFC Bank A/c XX4321 on 21-10-26 from VPA meera9@okicici (UPI 612345670002)"
+        val salary = categoryId("Salary")
+        val row = saved(ledger.saveAsShown(add(sms), salary))
+        // As version 0.1.43 saved it
+        dao.put(row.copy(merchant = "VPA meera9@okicici (UPI 612345670002)", merchantKey = "vpa meera9", refNo = null))
+        for (r in dao.rules()) dao.put(r.copy(merchantKey = "vpa meera9"))
+        val typed = saved(ledger.saveAsShown(add(ZEPTO), categoryId("Shopping")))
+        val found = ledger.improvements().single()
+        assertEquals(listOf("meera9@okicici", "meera9", "612345670002", categoryId("From people")), found.better.after.let { listOf(it.merchant, it.merchantKey, it.refNo, it.categoryId) })
+        val undo = ledger.improve(listOf(found.better), emptyList())
+        assertEquals(listOf("meera9@okicici", categoryId("From people")), dao.transaction(row.id)!!.let { listOf(it.merchant, it.categoryId) })
+        assertEquals("she is not your employer", listOf("zepto"), dao.rules().map { it.merchantKey })
+        assertEquals("the same id, so a scan finds nothing new", 0, ledger.addFound(listOf(FoundSms(sms, at("08:00")))).new)
+        assertEquals(typed.categoryId, dao.transaction(typed.id)!!.categoryId)
+        assertTrue(ledger.improvements().isEmpty())
+        ledger.undo(undo)
+        assertEquals(salary, dao.transaction(row.id)!!.categoryId)
+        assertEquals(2, dao.rules().size)
+        ledger.save(Target.Saved(row.id), EntryForm(amount = "4000", date = LocalDate.of(2026, 10, 21), merchant = "Meera", direction = "credit", categoryId = salary))
+        ledger.improve(listOf(found.better), emptyList())
+        assertEquals("changed in the meantime", "Meera", dao.transaction(row.id)!!.merchant)
+    }
+
     @Test fun keepsTheSmsOnlyIfYouWant() = test {
         ledger.setKeepSms(false)
         assertNull(saved(ledger.saveAsShown(add(ZEPTO), null)).rawSms)
@@ -510,10 +624,66 @@ class LedgerTest {
         Db.open(context).run { Ledger(this).run { addWaiting(ZEPTO); saveAsShown(addWaiting(CHAI).id, null) }; close() }
         Db.open(context).run {
             val home = Ledger(this).home()
-            assertEquals(listOf("₹1,002.00 at ZEPTO"), home.waiting.map { it.title })
+            assertEquals(listOf("₹1,002.00 at Zepto"), home.waiting.map { it.title })
             assertEquals(listOf("CHAI POINT"), home.recent.map { it.merchant })
             close()
         }
         context.deleteDatabase(name)
+    }
+
+    // ---- Reminders ----
+
+    private suspend fun due() = ledger.home().due.map { "${it.title} ${it.state} ${it.leftPaise}" }
+    private suspend fun remind(sms: String, again: Boolean = false) = ledger.addReminder(readReminder(sms, LocalDate.of(2026, 10, 26))!!, clock, again)
+
+    @Test fun aPaymentTicksOffItsBill() = test {
+        assertTrue(remind(CARD_BILL))
+        assertFalse("the bank says it again", remind(CARD_BILL.replace("is generated", "is ready")))
+        assertEquals(listOf("SBI Credit Card OPEN 1234500"), due())
+        assertEquals("not spent", Flows(), ledger.home().month.sums)
+        val part = ledger.addWaiting("Payment of Rs.2,345.00 received towards your SBI Credit Card ending 1046 on 26/10/26. Ref 612345670001.")
+        val undo = (ledger.saveAsShown(part.id, part.draft.categoryId) as SaveResult.Saved).undo
+        assertEquals(listOf("SBI Credit Card PART 1000000"), due())
+        val rest = ledger.addWaiting("Payment of Rs.10,000.00 received towards your SBI Credit Card ending 1046 on 26/10/26. Ref 612345670002.")
+        ledger.saveAsShown(rest.id, rest.draft.categoryId)
+        assertEquals(listOf("SBI Credit Card PAID 0"), due())
+        ledger.undo(undo)
+        assertEquals(listOf("SBI Credit Card PART 234500"), due())
+    }
+
+    @Test fun whatYouRemovedStaysAway() = test {
+        remind(AIRTEL)
+        val id = ledger.home().due.single().reminder.id
+        val undo = ledger.removeReminder(id)
+        assertFalse(remind(AIRTEL)); assertEquals(emptyList<String>(), due())
+        ledger.undo(undo); assertEquals(listOf("Airtel OPEN 79900"), due())
+        val paid = ledger.markPaid(id)
+        assertFalse(remind(AIRTEL)); assertEquals(listOf("Airtel PAID 0"), due())
+        ledger.undo(paid); ledger.removeReminder(id)
+        val pasted = ledger.addText(AIRTEL)
+        assertEquals("unless you paste it", listOf(0, 1), listOf(pasted.payments.size, pasted.reminders.size))
+        assertEquals(listOf("Airtel OPEN 79900"), due())
+    }
+
+    @Test fun aReminderCanBeCorrected() = test {
+        remind(AIRTEL)
+        val r = ledger.home().due.single().reminder
+        val undo = ledger.changeReminder(r.copy(payee = " Airtel  Black ", amountPaise = 850_00, dueOn = LocalDate.of(2026, 10, 20)))
+        val now = ledger.home().due.single()
+        assertEquals(listOf("Airtel Black", "airtel", 850_00L, true, r.id), listOf(now.reminder.payee, now.reminder.payeeKey, now.reminder.amountPaise, now.overdue, now.reminder.id))
+        ledger.undo(undo); assertEquals(listOf("Airtel OPEN 79900"), due())
+    }
+
+    @Test fun oldSmsBringOnlyWhatStillMatters() = test {
+        fun found(sms: String, on: String) = readReminder(sms, LocalDate.parse(on))!! to Instant.parse("${on}T10:00:00Z")
+        val lastMonth = found(AIRTEL.replace("05-11-26", "05-10-26"), "2026-09-28")
+        assertEquals(1, ledger.addOldReminders(listOf(lastMonth, found(AIRTEL, "2026-10-25"), found(AIRTEL.replace("Dear", "Hello"), "2026-10-26"))))
+        assertEquals(listOf("Airtel OPEN 79900"), due())
+        assertTrue("so a scan does not ask about it", ledger.seenBefore()(AIRTEL))
+        val odd = "Society office: maintenance Rs.1,500"
+        ledger.addByHand(draftReminder(odd, LocalDate.of(2026, 10, 26)).copy(payee = "Society", dueOn = LocalDate.of(2026, 10, 30)), odd, clock)
+        assertEquals(listOf("Society OPEN 150000", "Airtel OPEN 79900"), due())
+        assertTrue(ledger.seenBefore()(odd))
+        assertEquals("nothing waits", 0, ledger.home().waiting.size)
     }
 }

@@ -3,8 +3,11 @@
 import { parseSms, splitMessages } from '../js/parser/parse.js';
 import { matchPaymentMethod, suggestCategory, fingerprint } from '../js/parser/resolve.js';
 import { FIXTURES, TEST_CATEGORIES, TEST_METHODS } from './fixtures.js';
+import { FIRST_DAY, FIRST_IDS } from './first-ids.js';
 import { historyResults } from './history-check.js';
 import { moneyResults } from './money-check.js';
+import { tidyResults } from './tidy-check.js';
+import { reminderResults } from './reminder-check.js';
 
 export function resolveFixture(f) {
   const p = parseSms(f.sms);
@@ -43,5 +46,11 @@ export function runAll() {
     diffs: parts.length === 4 ? [] : [{ field: 'count', expected: 4, got: parts.length }],
     pass: parts.length === 4,
   });
-  return [...results, ...historyResults(), ...moneyResults()];
+
+  // The same SMS has the same id as in the first versions. An SMS without a year, or without any date, gets today's.
+  const same = (a, b) => a.slice(4) === b.slice(4) || (a.startsWith(FIRST_DAY) && a.slice(10) === b.slice(10));
+  const changed = FIRST_IDS.map(([before, sms]) => [before, fingerprint(parseSms(sms)), sms]).filter(([before, after]) => !same(before, after));
+  results.push({ name: `ids: ${FIRST_IDS.length} SMS keep the id they always had`, sms: '', got: { changed: changed.length }, pass: !changed.length,
+    diffs: changed.map(([before, after, sms]) => ({ field: sms.slice(0, 60), expected: before, got: after })) });
+  return [...results, ...historyResults(), ...moneyResults(), ...tidyResults(), ...reminderResults()];
 }

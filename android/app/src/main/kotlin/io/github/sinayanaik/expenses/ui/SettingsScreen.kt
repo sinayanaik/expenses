@@ -54,7 +54,7 @@ enum class FileAction { Csv, Backup, Import }
 
 /** The web app's js/ui/settings.js. */
 @Composable
-fun SettingsScreen(model: SettingsViewModel, onGo: (Screen) -> Unit, onFile: (FileAction) -> Unit, tabs: @Composable () -> Unit) = Scaffold(bottomBar = tabs) { inner ->
+fun SettingsScreen(model: SettingsViewModel, onGo: (Screen) -> Unit, onFile: (FileAction) -> Unit, messages: @Composable () -> Unit, tabs: @Composable () -> Unit) = Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
     val lists by model.lists.collectAsState()
     val sync by model.sync.collectAsState()
     LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -94,7 +94,12 @@ fun SettingsScreen(model: SettingsViewModel, onGo: (Screen) -> Unit, onFile: (Fi
                 Note("It lets you check an entry later. A later scan also knows by it what you have already.")
             }
         }
-        item { Card(Modifier.fillMaxWidth()) { Link("Test an SMS", "See what the app reads from a message") { onGo(Screen.Tester) } } }
+        item {
+            Card(Modifier.fillMaxWidth()) {
+                Link("Improve saved entries", "Read their SMS again: cleaner names and better categories") { onGo(Screen.Improve) }
+                Link("Test an SMS", "See what the app reads from a message") { onGo(Screen.Tester) }
+            }
+        }
     }
 }
 
@@ -115,7 +120,7 @@ private fun Link(title: String, about: String, onClick: () -> Unit) = Row(Modifi
 
 /** A page under Settings. */
 @Composable
-internal fun ListPage(title: String, onBack: () -> Unit, at: LazyListState, list: LazyListScope.() -> Unit) = Scaffold { inner ->
+internal fun ListPage(title: String, onBack: () -> Unit, at: LazyListState, messages: @Composable () -> Unit = {}, list: LazyListScope.() -> Unit) = Scaffold(snackbarHost = messages) { inner ->
     Column(Modifier.padding(inner).fillMaxSize()) {
         PageTitle(title, onBack)
         LazyColumn(state = at, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = list)
@@ -147,7 +152,11 @@ internal fun read(text: String, known: Known, today: LocalDate = LocalDate.now()
     val d = draftFromSms(text, today, known)
     val verdict = checkSms("VM-TEST", text, today)               // as if a business had sent it
     return listOf(
-        "When it arrives" to if (verdict is SmsVerdict.Ignored) "Ignored: ${verdict.reason}" else "Asks you about it",
+        "When it arrives" to when (verdict) {
+            is SmsVerdict.Ignored -> "Ignored: ${verdict.reason}"
+            is SmsVerdict.Later -> "A reminder: ${verdict.reminder.payee ?: "Bill"}, due ${shortDate(verdict.reminder.dueOn)}"
+            is SmsVerdict.Transaction -> "Asks you about it"
+        },
         "Amount" to d.sms.amountPaise?.let(::rupees),
         "Direction" to if (d.sms.direction == "credit") "Credit" else "Debit",
         "Date" to shortDate(d.date),

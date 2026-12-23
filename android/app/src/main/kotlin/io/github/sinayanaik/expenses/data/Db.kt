@@ -115,6 +115,26 @@ data class TransactionRow(
     @Embedded override val sync: Sync = Sync(),
 ) : Row
 
+/** A bill, an instalment or autopay that is still to be paid. Whether an entry has paid it is not stored: comingUp() works it out. */
+@Entity(tableName = "reminders", indices = [Index("dirty")])
+data class ReminderRow(
+    @PrimaryKey override val id: String,
+    val kind: String,
+    val payee: String? = null,
+    @ColumnInfo(name = "payee_key") val payeeKey: String? = null,
+    @ColumnInfo(name = "amount_paise") val amountPaise: Long? = null,
+    @ColumnInfo(name = "min_paise") val minPaise: Long? = null,
+    @ColumnInfo(name = "due_on") val dueOn: String,
+    val bank: String? = null,
+    val last4: String? = null,
+    @ColumnInfo(name = "raw_sms") val rawSms: String? = null,
+    /** When you marked it as paid. */
+    @ColumnInfo(name = "done_at") val doneAt: String? = null,
+    @ColumnInfo(name = "created_at") val createdAt: String,
+    @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
+    @Embedded override val sync: Sync = Sync(),
+) : Row
+
 /** Settings and sync positions, as in js/db.js. */
 @Entity(tableName = "meta")
 data class MetaRow(@PrimaryKey val key: String, val value: String?)
@@ -143,12 +163,14 @@ interface LedgerDao {
     @Query("SELECT * FROM categories WHERE deleted_at IS NULL") suspend fun categories(): List<CategoryRow>
     @Query("SELECT * FROM merchant_rules WHERE deleted_at IS NULL") suspend fun rules(): List<RuleRow>
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL") suspend fun transactions(): List<TransactionRow>
+    @Query("SELECT * FROM reminders WHERE deleted_at IS NULL") suspend fun reminders(): List<ReminderRow>
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT :n") suspend fun newestTransactions(n: Int): List<TransactionRow>
 
     @Query("SELECT * FROM payment_methods WHERE id = :id") suspend fun method(id: String): MethodRow?
     @Query("SELECT * FROM categories WHERE id = :id") suspend fun category(id: String): CategoryRow?
     @Query("SELECT * FROM merchant_rules WHERE id = :id") suspend fun rule(id: String): RuleRow?
     @Query("SELECT * FROM transactions WHERE id = :id") suspend fun transaction(id: String): TransactionRow?
+    @Query("SELECT * FROM reminders WHERE id = :id") suspend fun reminder(id: String): ReminderRow?
     @Query("SELECT * FROM transactions WHERE fingerprint = :fingerprint AND deleted_at IS NULL LIMIT 1") suspend fun withFingerprint(fingerprint: String): TransactionRow?
     /** Also those whose amount was changed since: the fingerprint has what the SMS said. */
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL AND (amount_paise = :paise OR fingerprint LIKE '%|' || :amount || '|%')")
@@ -163,13 +185,15 @@ interface LedgerDao {
     @Query("SELECT * FROM categories") suspend fun everyCategory(): List<CategoryRow>
     @Query("SELECT * FROM merchant_rules") suspend fun everyRule(): List<RuleRow>
     @Query("SELECT * FROM transactions") suspend fun everyTransaction(): List<TransactionRow>
+    @Query("SELECT * FROM reminders") suspend fun everyReminder(): List<ReminderRow>
 
     /** Accounts before the cards that take money from them: the server wants to know the account first. */
     @Query("SELECT * FROM payment_methods WHERE dirty ORDER BY pays_from IS NOT NULL") suspend fun methodsToSend(): List<MethodRow>
     @Query("SELECT * FROM categories WHERE dirty") suspend fun categoriesToSend(): List<CategoryRow>
     @Query("SELECT * FROM merchant_rules WHERE dirty") suspend fun rulesToSend(): List<RuleRow>
     @Query("SELECT * FROM transactions WHERE dirty") suspend fun transactionsToSend(): List<TransactionRow>
-    @Query("SELECT (SELECT COUNT(*) FROM payment_methods WHERE dirty) + (SELECT COUNT(*) FROM categories WHERE dirty) + (SELECT COUNT(*) FROM merchant_rules WHERE dirty) + (SELECT COUNT(*) FROM transactions WHERE dirty)")
+    @Query("SELECT * FROM reminders WHERE dirty") suspend fun remindersToSend(): List<ReminderRow>
+    @Query("SELECT (SELECT COUNT(*) FROM payment_methods WHERE dirty) + (SELECT COUNT(*) FROM categories WHERE dirty) + (SELECT COUNT(*) FROM merchant_rules WHERE dirty) + (SELECT COUNT(*) FROM transactions WHERE dirty) + (SELECT COUNT(*) FROM reminders WHERE dirty)")
     fun toSend(): Flow<Int>
 
     // Only for a row that gets another id. To delete one, set deleted_at.
@@ -177,11 +201,13 @@ interface LedgerDao {
     @Query("DELETE FROM categories WHERE id = :id") suspend fun dropCategory(id: String)
     @Query("DELETE FROM merchant_rules WHERE id = :id") suspend fun dropRule(id: String)
     @Query("DELETE FROM transactions WHERE id = :id") suspend fun dropTransaction(id: String)
+    @Query("DELETE FROM reminders WHERE id = :id") suspend fun dropReminder(id: String)
 
     @Upsert suspend fun put(row: MethodRow)
     @Upsert suspend fun put(row: CategoryRow)
     @Upsert suspend fun put(row: RuleRow)
     @Upsert suspend fun put(row: TransactionRow)
+    @Upsert suspend fun put(row: ReminderRow)
 
     @Query("SELECT value FROM meta WHERE `key` = :key") suspend fun meta(key: String): String?
     @Query("SELECT * FROM meta WHERE substr(`key`, 1, length(:prefix)) = :prefix") suspend fun metaStarting(prefix: String): List<MetaRow>
@@ -199,9 +225,9 @@ interface LedgerDao {
     @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL WHERE id = :id") suspend fun finish(id: Long)
 }
 
-// 2: balance, limit, bill day and "takes money from" of a payment method
-@Database(version = 2, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, MetaRow::class, PendingSms::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2)])
+// 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders
+@Database(version = 3, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3)])
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): LedgerDao

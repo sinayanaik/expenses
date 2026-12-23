@@ -1,14 +1,13 @@
 import { db, TABLES, saveStable, stableId, getMeta, setMeta } from './db.js';
-import { CASHBACK, CARD_BILL, hasRole } from './parser/resolve.js';
+import { SHORT_LIST, CASHBACK, CARD_BILL, PEOPLE, hasRole } from './parser/resolve.js';
+import { FIRST_OF } from './tidy.js';
 
-export const STARTER_CATEGORIES = [
-  ['Groceries', 'expense'], ['Food & dining', 'expense'], ['Shopping', 'expense'], ['Transport', 'expense'],
-  ['Fuel', 'expense'], ['Rent', 'expense'], ['Bills & utilities', 'expense'], ['Subscriptions', 'expense'],
-  ['Entertainment', 'expense'], ['Health', 'expense'], ['Travel', 'expense'], ['Education', 'expense'],
-  ['Personal care', 'expense'], ['Gifts', 'expense'], ['Transfers', 'transfer'],
-  ['Salary', 'income'], ['Refunds', 'income'],
-  [CASHBACK, 'income', CASHBACK], [CARD_BILL, 'transfer', CARD_BILL],      // the third says what it is for, see hasRole()
-];
+const KINDS = { 'Transfers': 'transfer', [CARD_BILL]: 'transfer', 'Salary': 'income', [PEOPLE]: 'income', 'Refunds': 'income', [CASHBACK]: 'income' };
+const ROLES = [PEOPLE, CASHBACK, CARD_BILL];                       // these say in `icon` what they are for, see hasRole()
+
+// Bills and Other have the ids of older starter categories, so that a new device makes no second one next to yours
+export const STARTER_CATEGORIES = SHORT_LIST.map(name =>
+  ({ name, kind: KINDS[name] ?? 'expense', icon: ROLES.includes(name) ? name : null, key: `:cat:${FIRST_OF[name] ?? name}` }));
 
 const STARTER_METHODS = [
   [':pm:sbi-cc-1046', { name: 'SBI Credit Card', type: 'credit_card', bank: 'SBI', last4: '1046', is_default: true }],
@@ -19,19 +18,19 @@ const STARTER_METHODS = [
 // and `seed: 1` makes sync insert them only where the server does not have them yet.
 export async function ensureSeed(owner) {
   if (await db.categories.count()) return addNewStarters(owner);
-  for (const [i, [name, kind, icon = null]] of STARTER_CATEGORIES.entries())
-    await saveStable('categories', owner, `:cat:${name}`, { name, kind, icon, sort_order: i, seed: 1 });
+  for (const [i, { key, ...row }] of STARTER_CATEGORIES.entries())
+    await saveStable('categories', owner, key, { ...row, sort_order: i, seed: 1 });
   for (const [key, row] of STARTER_METHODS)
     await saveStable('payment_methods', owner, key, { ...row, seed: 1 });
 }
 
-// Cashback and card bills came later than the other starter categories. A device that has been in use gets them too,
+// From people, cashback and card bills came later than the other starter categories. A device that has been in use gets them too,
 // unless you have one like it. A deleted one is still in the table, so it does not come back.
 async function addNewStarters(owner) {
   const all = await db.categories.toArray();
-  for (const [i, [name, kind, role]] of STARTER_CATEGORIES.entries()) {
-    if (!role || all.some(c => hasRole(c, role)) || all.some(c => c.stable_key === `:cat:${name}`)) continue;
-    await saveStable('categories', owner, `:cat:${name}`, { name, kind, icon: role, sort_order: i, seed: 1 });
+  for (const [i, { key, ...row }] of STARTER_CATEGORIES.entries()) {
+    if (!row.icon || all.some(c => hasRole(c, row.icon)) || all.some(c => c.stable_key === key)) continue;
+    await saveStable('categories', owner, key, { ...row, sort_order: i, seed: 1 });
   }
 }
 

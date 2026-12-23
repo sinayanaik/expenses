@@ -78,30 +78,55 @@ create table merchant_rules (
   unique (user_id, merchant_key)
 );
 
--- 6. Indexes for sync pulls and monthly views
+-- 6. Reminders: bills, loan instalments and autopay that are still to be paid
+create table reminders (
+  id          uuid primary key,
+  user_id     uuid not null default auth.uid() references auth.users on delete cascade,
+  kind        text not null check (kind in ('card','bill','loan','autopay')),
+  payee       text,                                   -- "Airtel", "SBI Credit Card"
+  payee_key   text,                                   -- "airtel", as in transactions.merchant_key
+  amount      numeric(12,2),
+  min_amount  numeric(12,2),                          -- the least you must pay on a card
+  due_on      date not null,
+  bank        text,
+  last4       text,
+  raw_sms     text,
+  done_at     timestamptz,                            -- you marked it as paid. Otherwise the devices look at the transactions
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  deleted_at  timestamptz
+);
+
+-- 7. Indexes for sync pulls and monthly views
 create index on payment_methods (user_id, updated_at);
 create index on categories      (user_id, updated_at);
 create index on merchant_rules  (user_id, updated_at);
 create index on transactions    (user_id, updated_at);
+create index on reminders       (user_id, updated_at);
 create index on transactions    (user_id, occurred_on desc);
 
--- 7. Triggers + Row Level Security
+-- 8. Triggers + Row Level Security
 create trigger trg_pm_updated  before insert or update on payment_methods for each row execute function set_updated_at();
 create trigger trg_cat_updated before insert or update on categories      for each row execute function set_updated_at();
 create trigger trg_tx_updated  before insert or update on transactions    for each row execute function set_updated_at();
 create trigger trg_mr_updated  before insert or update on merchant_rules  for each row execute function set_updated_at();
+create trigger trg_rem_updated before insert or update on reminders       for each row execute function set_updated_at();
 
 alter table payment_methods enable row level security;
 alter table categories      enable row level security;
 alter table transactions    enable row level security;
 alter table merchant_rules  enable row level security;
+alter table reminders       enable row level security;
 
 create policy own_rows on payment_methods for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy own_rows on categories      for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy own_rows on transactions    for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 create policy own_rows on merchant_rules  for all using (user_id = auth.uid()) with check (user_id = auth.uid());
+create policy own_rows on reminders       for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 
--- 8. Report view: monthly spend per category
+grant select, insert, update, delete on payment_methods, categories, transactions, merchant_rules, reminders to authenticated;
+
+-- 9. Report view: monthly spend per category
 create view monthly_category_spend with (security_invoker = on) as
 select date_trunc('month', t.occurred_on)::date as month,
        c.name as category,

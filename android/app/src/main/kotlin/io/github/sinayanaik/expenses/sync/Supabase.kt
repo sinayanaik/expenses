@@ -40,9 +40,9 @@ object RealHttp : Http {
 
 /**
  * The server said no. [code] is the database's own code when one row was the problem, null when it was anything else.
- * [oldTables]: its tables miss a column that this version of the app has.
+ * [oldTables]: its tables miss a column that this version of the app has. [noTable]: or a whole table.
  */
-class ServerError(val status: Int, val code: String?, message: String, val oldTables: Boolean = false) : Exception(message)
+class ServerError(val status: Int, val code: String?, message: String, val oldTables: Boolean = false, val noTable: Boolean = false) : Exception(message)
 
 data class Session(val userId: String, val email: String, val accessToken: String, val refreshToken: String, val expiresAt: Long)
 
@@ -62,7 +62,7 @@ class Supabase(private val connection: Connection, private val http: Http, priva
         val why = listOf("message", "msg", "error_description", "error").firstNotNullOfOrNull { k -> said.optString(k).takeIf { it.isNotEmpty() && it != "null" } }
         // The database names every problem with five characters. PGRST… is about the request, not a row.
         val code = said.optString("code").takeIf { path.startsWith("/rest/") }
-        throw ServerError(answer.status, code?.takeIf { it.length == 5 }, why ?: "The project answered ${answer.status}", oldTables = code in NO_SUCH_COLUMN)
+        throw ServerError(answer.status, code?.takeIf { it.length == 5 }, why ?: "The project answered ${answer.status}", oldTables = code in NO_SUCH_COLUMN, noTable = code in NO_SUCH_TABLE)
     }
 
     /** Whether the project knows this address and key. */
@@ -107,5 +107,6 @@ class Supabase(private val connection: Connection, private val http: Http, priva
     private companion object {
         const val PAGE = 1000
         val NO_SUCH_COLUMN = setOf("PGRST204", "42703")          // from the API, and from the database itself
+        val NO_SUCH_TABLE = setOf("PGRST205", "42P01")
     }
 }

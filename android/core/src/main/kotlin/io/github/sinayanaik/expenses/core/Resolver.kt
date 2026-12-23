@@ -37,20 +37,6 @@ data class Rule(val merchantKey: String, val categoryId: String?, val paymentMet
 data class MethodMatch(val method: Method?, val isNew: Boolean)
 data class CategorySuggestion(val category: Category?, val source: String?)      // source: learned, built-in, guess
 
-val DEFAULT_MERCHANTS = mapOf(              // keyword -> category name (longest match wins)
-    "Groceries" to listOf("zepto", "blinkit", "bigbasket", "swiggy instamart", "instamart", "dmart", "jiomart"),
-    "Food & dining" to listOf("swiggy", "zomato", "dominos", "mcdonald", "starbucks", "kfc", "eatsure"),
-    "Shopping" to listOf("amazon", "flipkart", "myntra", "ajio", "meesho", "nykaa", "croma"),
-    "Transport" to listOf("uber", "ola", "rapido", "irctc", "dmrc", "metro", "fastag"),
-    "Fuel" to listOf("indian oil", "iocl", "hpcl", "bpcl", "shell"),
-    "Bills & utilities" to listOf("airtel", "jio", "bses", "tata power", "act fibernet", "electricity"),
-    "Subscriptions" to listOf("netflix", "spotify", "hotstar", "prime video", "youtube"),
-    "Health" to listOf("apollo", "pharmeasy", "1mg", "netmeds"),
-    "Travel" to listOf("makemytrip", "goibibo", "indigo", "air india", "oyo", "airbnb"),
-)
-
-private val KEYWORDS = DEFAULT_MERCHANTS.flatMap { (cat, words) -> words.map { it to cat } }.sortedByDescending { it.first.length }
-
 private val NEW_NAME = mapOf("credit_card" to "Credit Card", "debit_card" to "Debit Card", "bank_account" to "Account", "upi" to "UPI")
 
 private fun String.lower() = lowercase(Locale.ROOT)
@@ -78,13 +64,23 @@ fun matchPaymentMethod(p: ParsedSms, methods: List<Method>): MethodMatch {
     return MethodMatch(Method(id = null, name = name, type = p.instrumentType ?: "bank_account", bank = p.bank, last4 = p.last4), isNew = true)
 }
 
-// ---- Money that is neither shopping nor income ----
+// ---- What a category is for ----
 
 const val CASHBACK = "Cashback"
 const val REFUNDS = "Refunds"
 const val CARD_BILL = "Card bill payment"
+const val PEOPLE = "From people"
+const val SALARY = "Salary"
 
-/** Whether a category is one of those three. The starter rows carry it in their icon, so that you can rename them. */
+/** The shorter list: where the detailed starter categories went. */
+val HOME_OF = mapOf(
+    "Fuel" to "Transport", "Rent" to "Bills", "Bills & utilities" to "Bills", "Subscriptions" to "Bills",
+    "Personal care" to "Health", "Entertainment" to "Other", "Education" to "Other", "Gifts" to "Other",
+)
+val SHORT_LIST = listOf("Groceries", "Food & dining", "Shopping", "Transport", "Travel", "Bills", "Health", "Other", "Transfers",
+    SALARY, PEOPLE, REFUNDS, CASHBACK, CARD_BILL)
+
+/** Whether a category is one of those four. The starter rows carry it in their icon, so that you can rename them. */
 fun Category?.hasRole(role: String) = this != null && (this.role == role || name.lower() == role.lower())
 
 private fun i(pattern: String) = js(pattern, ignoreCase = true)
@@ -115,23 +111,61 @@ private val TOWARDS_CARD = i("""\b(?:credit ?card|card) (?:bill|dues)\b|\bcredit
 private fun paysCard(p: ParsedSms) = p.direction == "debit" && p.instrumentType != "credit_card" &&
     (CARD_COMPANY.containsMatchIn(p.merchant.orEmpty()) || (p.instrumentType != "debit_card" && TOWARDS_CARD.containsMatchIn(p.raw.replace(js("""\s+"""), " "))))
 
-private val REFUND = js("refund|revers", ignoreCase = true)
+// ---- Who the money came from ----
 
-fun suggestCategory(p: ParsedSms, rules: List<Rule>, categories: List<Category>): CategorySuggestion {
-    fun byName(n: String) = categories.firstOrNull { !it.deleted && it.name == n }
+private val COMPANY = i("""limited|finance|finserv|\b(?:ltd|pvt|private|llp|inc|corp(?:oration)?|company|bank|services|technologies|solutions|industries|enterprises|traders|insurance|securities|payments|india|motors|systems|software|consultancy|consulting|labs|global|group|university|college|school|hospital|foundation|trust|society|government|govt|ministry)\b""")
+private val LENDER = i("""finance|finserv|\bloans?\b|\bcapital\b|\blending\b|\bcredit\b""")
+private val SALARY_WORDS = i("""\b(?:salary|payroll|stipend)\b""")
+private val TRANSFER = i("""\b(?:NEFT|RTGS|ACH|NACH|ECS)\b""")                       // how employers pay
+private fun isPerson(p: ParsedSms) = !p.merchant.isNullOrEmpty() && !COMPANY.containsMatchIn(p.merchant) &&
+    (!TRANSFER.containsMatchIn(p.raw) || ' ' in p.merchant.jsTrim() || '@' in p.merchant)
+
+private val REFUND = i("refund|revers")
+
+/**
+ * Money in has rules of its own: that someone paid you back says nothing about what you pay them for.
+ * In merchantKey they have a + in front, which no name has.
+ */
+fun ruleKey(key: String, direction: String) = if (direction == "credit") "+$key" else key
+
+/** What you taught the app about this name, or null. */
+fun ruleFor(p: ParsedSms, rules: List<Rule>, categories: List<Category>): Rule? {
+    val keys = (listOf(p.merchantKey) + p.seen.merchants.map(::firstKey)).filterNotNull().distinct()      // earlier versions had other names
+    fun find(way: String) = keys.firstNotNullOfOrNull { k -> rules.firstOrNull { !it.deleted && it.merchantKey == ruleKey(k, way) } }
+    if (p.direction == "credit") find("credit")?.let { return it }
+    val plain = find("debit") ?: return null
+    val c = categories.firstOrNull { it.id == plain.categoryId }
+    return when {
+        p.direction == "debit" -> plain.takeIf { c?.kind != "income" }                     // from money in, before the two were told apart
+        REFUND.containsMatchIn(p.raw) -> plain
+        c?.kind == "expense" || (c?.name == SALARY && (isPerson(p) || LENDER.containsMatchIn(p.merchant.orEmpty()))) -> null    // Salary was a guess for everyone
+        else -> plain
+    }
+}
+
+/** [bought]: the category of the payment that this money comes back from, see History.purchaseOf(). */
+fun suggestCategory(p: ParsedSms, rules: List<Rule>, categories: List<Category>, bought: String? = null): CategorySuggestion {
+    fun exact(n: String) = categories.firstOrNull { !it.deleted && it.name == n }
+    fun byName(n: String) = exact(n) ?: HOME_OF[n]?.let(::exact)
     fun byRole(r: String) = categories.firstOrNull { !it.deleted && it.role == r } ?: categories.firstOrNull { !it.deleted && it.hasRole(r) }
-    fun builtIn(role: String) = byRole(role).let { CategorySuggestion(it, if (it == null) null else "built-in") }
+    fun found(c: Category?, source: String) = CategorySuggestion(c, source.takeIf { c != null })
     // Before the learned rule: cashback from Amazon Pay is not shopping
-    moneyBackCategory(p)?.let { return builtIn(it) }
-    val rule = p.merchantKey?.let { key -> rules.firstOrNull { !it.deleted && it.merchantKey == key } }
-    if (rule != null) return CategorySuggestion(categories.firstOrNull { it.id == rule.categoryId }, "learned")
-    if (paysCard(p)) return builtIn(CARD_BILL)
-    val m = p.merchant.orEmpty().lower()
-    KEYWORDS.firstOrNull { (word, _) -> word in m }?.let { (_, cat) -> return CategorySuggestion(byName(cat), "built-in") }
-    if (p.direction == "credit") return CategorySuggestion(if (REFUND.containsMatchIn(p.raw)) byRole(REFUNDS) else byName("Salary"), "guess")
-    return CategorySuggestion(null, null)
+    moneyBackCategory(p)?.let { return found(byRole(it), "built-in") }
+    if (bought != null) categories.firstOrNull { !it.deleted && it.id == bought }?.let { return found(it, "built-in") }
+    ruleFor(p, rules, categories)?.let { rule -> return CategorySuggestion(categories.firstOrNull { it.id == rule.categoryId }, "learned") }
+    if (paysCard(p)) return found(byRole(CARD_BILL), "built-in")
+    brandOf(p.merchant)?.let { return found(byName(it.category), "built-in") }
+    val byTransfer = TRANSFER.containsMatchIn(p.raw)
+    return when {
+        p.direction != "credit" -> found(null, "guess")
+        REFUND.containsMatchIn(p.raw) -> found(byRole(REFUNDS), "guess")
+        SALARY_WORDS.containsMatchIn(p.raw) -> found(byName(SALARY), "built-in")
+        p.merchant.isNullOrEmpty() || LENDER.containsMatchIn(p.merchant) -> found(null, "guess")     // a loan is not income, so you decide
+        isPerson(p) -> found(byRole(PEOPLE), "guess")
+        else -> found(if (byTransfer || !p.viaUpi) byName(SALARY) else null, "guess")
+    }
 }
 
 /** Same SMS -> same text on every device and on the web, also after the parser got better. It decides the row id, so it must never change. */
 fun fingerprint(p: ParsedSms): String =
-    listOf(p.date, p.amountPaise?.let(::plainAmount).orEmpty(), p.seen.last4.orEmpty(), p.ref ?: p.seen.merchantKey.orEmpty()).joinToString("|")
+    listOf(p.date, p.amountPaise?.let(::plainAmount).orEmpty(), p.seen.last4.orEmpty(), p.seen.ref ?: p.seen.merchantKey.orEmpty()).joinToString("|")

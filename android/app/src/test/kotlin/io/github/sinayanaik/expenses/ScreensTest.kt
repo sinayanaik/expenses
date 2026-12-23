@@ -40,6 +40,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -50,6 +51,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.sms.LastSms
 import io.github.sinayanaik.expenses.ui.shortDate
@@ -177,25 +179,25 @@ class ScreensTest {
         waiting(ZEPTO); waiting(CHAI)
         ActivityScenario.launch(MainActivity::class.java).use {
             see("To review (2)")
-            row("₹1,002.00 at ZEPTO").performTouchInput { down(centerLeft); moveBy(Offset(width * 0.5f, 0f)) }
+            row("₹1,002.00 at Zepto").performTouchInput { down(centerLeft); moveBy(Offset(width * 0.5f, 0f)) }
             picture("swipe")
-            row("₹1,002.00 at ZEPTO").performTouchInput { moveBy(Offset(-width * 0.45f, 0f)); advanceEventTime(500); moveBy(Offset(1f, 0f)); up() }
+            row("₹1,002.00 at Zepto").performTouchInput { moveBy(Offset(-width * 0.45f, 0f)); advanceEventTime(500); moveBy(Offset(1f, 0f)); up() }
             see("To review (2)")
             assertEquals("a small push does nothing", listOf(2, 0), listOf(waits(), everything().size))
-            row("₹1,002.00 at ZEPTO").performTouchInput { down(center); moveBy(Offset(-width * 0.45f, 0f)); moveBy(Offset(width * 0.45f, 0f)); up() }
+            row("₹1,002.00 at Zepto").performTouchInput { down(center); moveBy(Offset(-width * 0.45f, 0f)); moveBy(Offset(width * 0.45f, 0f)); up() }
             see("To review (2)")
             assertEquals("pushed back is not skipped", listOf(2, 0), listOf(waits(), everything().size))
 
-            right("₹1,002.00 at ZEPTO")
-            see("Saved ₹1,002.00 at ZEPTO"); see("To review (1)")
+            right("₹1,002.00 at Zepto")
+            see("Saved ₹1,002.00 at Zepto"); see("To review (1)")
             picture("undo")
             assertEquals(listOf("Groceries", "SBI Credit Card"), names(entries().single()))
             tap("Undo"); see("To review (2)")
             assertEquals("not saved, and nothing learned", listOf(0, 0), listOf(everything().size, runBlocking { app.ledger.lists() }.rules.size))
 
-            left("₹1,002.00 at ZEPTO"); see("Skipped ₹1,002.00 at ZEPTO"); see("To review (1)")
+            left("₹1,002.00 at Zepto"); see("Skipped ₹1,002.00 at Zepto"); see("To review (1)")
             tap("Undo"); see("To review (2)")
-            assertEquals("the message is back too", ZEPTO, runBlocking { app.ledger.home() }.waiting.first { r -> r.title.endsWith("ZEPTO") }.draft.sms.raw)
+            assertEquals("the message is back too", ZEPTO, runBlocking { app.ledger.home() }.waiting.first { r -> r.title.endsWith("Zepto") }.draft.sms.raw)
 
             right("₹60.00 at CHAI POINT")                       // no category yet: it asks for one, and then saves
             see("Search or add"); see("₹60.00 at CHAI POINT")
@@ -223,7 +225,7 @@ class ScreensTest {
     @Test fun swipesAreActionsForScreenReaders() {
         waiting(ZEPTO)
         ActivityScenario.launch(MainActivity::class.java).use {
-            val actions = { row("₹1,002.00 at ZEPTO").fetchSemanticsNode().config[SemanticsActions.CustomActions] }
+            val actions = { row("₹1,002.00 at Zepto").fetchSemanticsNode().config[SemanticsActions.CustomActions] }
             assertEquals(listOf("Save", "Skip"), actions().map { a -> a.label })
             ui.runOnIdle { actions().first().action() }
             until("no change") { everything().size == 1 }
@@ -243,7 +245,7 @@ class ScreensTest {
             see("Nothing matches these filters."); see("Tea stall · Food & dining")
             tap("Undo"); see("1 entry")
             tap("No category (1)"); see("2 entries")
-            left("ZEPTO"); see("Deleted ₹1,002.00 at ZEPTO"); see("1 entry")
+            left("Zepto"); see("Deleted ₹1,002.00 at Zepto"); see("1 entry")
             tap("Undo"); see("2 entries")
         }
         assertEquals(setOf("Groceries", null), everything().map { names(it).first() }.toSet())
@@ -442,7 +444,7 @@ class ScreensTest {
             ActivityScenario.launch<ReviewActivity>(open).use { see("Food & dining"); tap("Food & dining"); see("Check this payment"); tap("Save"); until("no change") { everything().size == 1 } }
 
             see("2 of 4 ticked")                                 // the other tea has its category now
-            ui.onAllNodesWithContentDescription("Tick ₹1,002.00 at ZEPTO").onFirst().performClick()
+            ui.onAllNodesWithContentDescription("Tick ₹1,002.00 at Zepto").onFirst().performClick()
             see("3 of 4 ticked")
             tap("Save 3")
             until("no change") { everything().size == 4 }
@@ -454,12 +456,59 @@ class ScreensTest {
         assertEquals("under the day of the SMS", listOf(1L, 2L, 3L, 5L).map { LocalDate.now().minusDays(it).toString() }, everything().map { it.occurredOn })
     }
 
+    private fun comingUp() = runBlocking { app.ledger.home().due.filter { it.isOpen }.map { it.title } }
+    private fun later(days: Long) = LocalDate.now().plusDays(days).format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+
+    @Test fun billsAndAutopayComingUp() {
+        runBlocking {
+            app.ledger.addText(listOf("Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.12,345.00, Minimum Amount Due: Rs.617.00. Due date: ${later(12)}.",
+                "Dear Customer, your Airtel postpaid bill of Rs.799.00 is due on ${later(5)}. Pay now to avoid late fee.",
+                "Rs.649.00 will be debited from HDFC Bank A/c XX4321 on ${later(1)} for NETFLIX autopay.",
+                "EMI of Rs.5,500.00 for your HDFC Bank loan a/c XX7788 is overdue since ${on(2).replace('/', '-')}. Please pay immediately.").joinToString("\n\n"))
+        }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            see("Coming up (4)"); see("Overdue since"); see("Autopay tomorrow")
+            picture("coming-up")
+            right("Netflix"); see("Paid: Netflix"); until("ticked off") { "Netflix" !in comingUp() }
+            tap("Undo"); until("back") { "Netflix" in comingUp() }
+            left("Netflix"); see("Removed: Netflix"); until("gone") { "Netflix" !in comingUp() }
+            until("the list has caught up") { ui.onAllNodesWithText("Coming up (3)").fetchSemanticsNodes().isNotEmpty() }
+            tap("Accounts")
+            see("still to be paid"); see("₹18,644.00")
+            picture("coming-up-all")
+            row("Airtel").performClick(); see("Due on"); see("Original SMS")
+            picture("reminder")
+            ui.onNode(hasText("Amount") and hasSetTextAction()).performTextClearance(); ui.onNode(hasText("Amount") and hasSetTextAction()).performTextInput("850")
+            tap("Save"); see("₹850.00")
+            row("Airtel").performClick(); scrollAndTap("Mark as paid"); until("ticked off") { "Airtel" !in comingUp() }
+            see("Show 1 paid"); tap("Show 1 paid"); see("· paid")
+        }
+        assertEquals(listOf("HDFC loan ••7788", "SBI Credit Card"), comingUp())
+        assertTrue("never an entry", everything().isEmpty())
+    }
+
+    @Test fun aLeftOutMessageCanBeABill() {
+        inbox(Triple("AX-SOCITY", 1, "Society Office has requested money of Rs.1,500.00 for maintenance."), Triple("VM-AIRTEL", 1, "Your Airtel postpaid bill of Rs.799.00 is due on ${later(5)}."))
+        scan().use {
+            see("1 reminder, now under Coming up."); see("Left out (1)")
+            tap("Society Office has requested money of Rs.1,500.00 for maintenance."); see("What is it?"); picture("what-is-it")
+            tap("A bill to pay later"); see("New reminder")
+            ui.onNode(hasText("Who or what") and hasSetTextAction()).run { performTextClearance(); performTextInput("Society") }
+            picture("new-reminder")
+            tap("Save"); until("kept") { "Society" in comingUp() }
+            until("no longer left out") { ui.onAllNodesWithText("Left out", substring = true).fetchSemanticsNodes().isEmpty() }
+            tap("Scan"); see("Read 2 SMS")
+            until("does not ask again") { ui.onAllNodesWithText("Left out", substring = true).fetchSemanticsNodes().isEmpty() }
+        }
+        assertEquals(setOf("Society", "Airtel"), comingUp().toSet())
+    }
+
     @Test fun scanAgain() {
         inbox(zepto(3), chai(60, 2), Triple("AX-ODDBNK", 1, "Rs 350 moved from your wallet of plenty."))
         scan().use {
             see("2 payments, all new.")
             tap("Scan"); see("2 payments. You already have them all.")
-            tap("Rs 350 moved from your wallet of plenty.")
+            tap("Rs 350 moved from your wallet of plenty."); see("What is it?"); tap("A payment")
             until("opens it") { shadowOf(app).nextStartedActivity?.dataString == "expenses:waiting/3" }
             tap("Scan"); see("You already have them all.")
             assertTrue("added by hand", ui.onAllNodesWithText("Left out", substring = true).fetchSemanticsNodes().isEmpty())
@@ -557,8 +606,8 @@ class ScreensTest {
         val first = today.withDayOfMonth(1)
         for (ago in 0L..6L) {
             val month = first.minusMonths(ago)
-            add(18000, month, "Mr Rao", "Rent", upi)
-            add(649, month, "Netflix", "Entertainment")
+            add(18000, month, "Mr Rao", "Bills", upi)
+            add(649, month, "Netflix", "Other")
             add(1200 + 310 * ago.toInt(), month, "Zepto", "Groceries", tags = listOf("home"))
             add(450 * (1 + ago.toInt() % 3), month, "Swiggy", "Food & dining", upi)
             add(82000, month, "Acme Ltd", "Salary", upi, "credit")
@@ -576,7 +625,7 @@ class ScreensTest {
             see("₹82,000.00")
             see("Last six months")
             picture("stats")
-            scrollTo("Spend by category"); see("Rent"); see("79%")
+            scrollTo("Spend by category"); see("Bills"); see("79%")
             picture("stats-categories")
             scrollTo("Every month"); see("Netflix"); see("7 months in a row")
             picture("stats-regular")
@@ -618,7 +667,7 @@ class ScreensTest {
             ui.onNode(hasText("Category") and hasClickAction()).performScrollTo().performClick()
             see("All categories")
             picture("filter-menu")
-            ui.onNodeWithText("Entertainment").performClick()
+            ui.onNodeWithText("Other").performClick()
             see("1 entry"); see("Spent ₹649.00")
             tap("Clear"); see("8 entries")
             ui.onNode(hasText("Payment method") and hasClickAction()).performScrollTo().performClick()
@@ -641,12 +690,12 @@ class ScreensTest {
             see("Off. Entries are only on this phone")
             picture("settings")
             tap("Categories"); see("Transfer category")
-            tap("Entertainment"); see("Edit category")
+            tap("Other"); see("Edit category")
             ui.onNode(hasSetTextAction()).performTextReplacement("groceries"); see("There is one with this name")
             ui.onNode(hasSetTextAction()).performTextReplacement("Fun"); tap("Save"); see("Fun")
             picture("categories-page")
-            tap("Rent"); see("Edit category"); tap("Delete"); see("Delete Rent? 7 entries will have no category."); ui.onAllNodesWithText("Delete").onLast().performClick()
-            until("still there") { !has("Rent") }
+            tap("Bills"); see("Edit category"); tap("Delete"); see("Delete Bills? 7 entries will have no category."); ui.onAllNodesWithText("Delete").onLast().performClick()
+            until("still there") { !has("Bills") }
             back(it); see("Learned rules"); tap("Learned rules"); see("mr rao"); see("Deleted category")
             picture("rules")
             tap("netflix"); see("Fun"); tap("Groceries"); see("Learned rules")
@@ -659,8 +708,81 @@ class ScreensTest {
             ui.onNodeWithText("Name").performTextInput("Wallet"); tap("Save"); see("Wallet")
         }
         val known = runBlocking { app.ledger.known() }
-        assertEquals(listOf(true, false), listOf("Fun", "Rent").map { name -> known.categories.any { it.name == name } })
+        assertEquals(listOf(true, false), listOf("Fun", "Bills").map { name -> known.categories.any { it.name == name } })
         assertEquals(setOf("SBI Credit Card", "Wallet"), known.methods.map { it.name }.toSet())
+    }
+
+    @Test fun refundsAndWhatTheBankSays() {
+        val day = LocalDate.now().format(DateTimeFormatter.ofPattern("dd-MM-yy"))
+        runBlocking {
+            for ((sms, category) in listOf(
+                "Rs.8000.00 debited from HDFC Bank A/c XX4321 on $day to VPA stays@okaxis (UPI 612345670001). Avl bal INR 12,000.00" to "Travel",
+                "Rs.3000.00 refunded to HDFC Bank A/c XX4321 on $day by VPA stays@okaxis (UPI 612345670001)" to "Travel",
+                "Rs.799.00 spent on your SBI Credit Card ending 1046 at MYNTRA on $day." to "Shopping",
+                "Refund of Rs.799.00 from MYNTRA has been credited to your SBI Credit Card ending 1046 on $day." to "Refunds",
+            )) { app.ledger.saveAsShown(waiting(sms).id, app.ledger.category(category, "expense")); Thread.sleep(5) }
+        }
+        main {
+            tab("Entries")
+            see("₹3,000.00 refunded"); see("For ₹8,000.00 on"); see("Fully refunded"); see("For ₹799.00 on")
+            picture("refunds")
+            tab("Accounts"); see("₹15,000.00")
+            tap("HDFC Account ••4321"); see("From the bank's message of ${shortDate(LocalDate.now())}")
+            picture("balance-from-sms")
+        }
+    }
+
+    /** A phone that has been in use since an earlier version: the longer list, and entries as that version read them. */
+    private fun fromBefore() = runBlocking {
+        fun category(name: String) = """{"id":"${stableId("local:cat:$name")}","name":"$name","kind":"expense"}"""
+        app.backup.import("""{"tables":{
+            "payment_methods":[{"id":"hdfc","name":"HDFC Account ••4321","type":"bank_account","bank":"HDFC","last4":"4321"},{"id":"savings","name":"Savings","type":"bank_account"}],
+            "categories":[${listOf("Bills & utilities", "Entertainment", "Fuel", "Rent").joinToString { category(it) }}],
+            "transactions":[
+              {"id":"rent","amount":18000,"direction":"debit","occurred_on":"2026-10-01","merchant":"Mr Rao","merchant_key":"mr rao","category_id":"${stableId("local:cat:Rent")}"},
+              {"id":"person","amount":4000,"direction":"credit","occurred_on":"2026-10-21","merchant":"VPA meera9@okicici (UPI 612345670002)","merchant_key":"vpa meera9","category_id":"${stableId("local:cat:Salary")}",
+               "payment_method_id":"hdfc","source":"sms","raw_sms":"Rs.4000.00 credited to HDFC Bank A/c XX4321 on 21-10-26 from VPA meera9@okicici (UPI 612345670002)"},
+              {"id":"shop","amount":99,"direction":"debit","occurred_on":"2026-10-22","merchant":"ZEPTO MARKETPLACE PVT LTD","merchant_key":"zepto marketplace",
+               "source":"sms","raw_sms":"Rs.99.00 spent on your SBI Credit Card ending 1046 at ZEPTO MARKETPLACE PVT LTD on 22/10/26."},
+              {"id":"named","amount":250,"direction":"debit","occurred_on":"2026-10-20","merchant":"Ravi, tent","merchant_key":"ravi tent","category_id":"${stableId("local:cat:Shopping")}",
+               "source":"sms","raw_sms":"Sent Rs.250.00 from HDFC Bank A/c XX4321 on 20-10-26 to VPA ravi77@okaxis (UPI 612345670001). Not you? Call 18002586161"}]}}""")
+    }
+
+    @Test fun offersTheShorterList() {
+        fromBefore()
+        main {
+            see("8 for spending instead of 10"); see("Bills with Bills & utilities, Rent"); see("Other with Entertainment")
+            picture("shorter-list")
+            tap("Use it"); see("You have the shorter list")
+            until("still offered") { !has("Use it") }
+            assertEquals(listOf("Bills", listOf("rent")), runBlocking { app.ledger.entry("rent")!!.let { listOf(app.ledger.known().category(it.categoryId)?.name, it.tags) } })
+            tap("Undo"); see("Keep mine"); tap("Keep mine")
+            until("still offered") { !has("Use it") }
+            tab("Settings"); tap("Categories"); see("Use it"); tap("Use it"); see("You have the shorter list")
+            until("still there") { !has("Fuel") }
+        }
+    }
+
+    @Test fun improvesSavedEntriesAndMergesAccounts() {
+        fromBefore()
+        main {
+            tab("Settings"); scrollTo("Improve saved entries"); tap("Improve saved entries")
+            see("Change 3 entries"); see("Salary → From people"); see("meera9@okicici"); see("Add the payment number to 1 entry")
+            picture("improve")
+            row("ZEPTO MARKETPLACE").performClick(); tap("Change 2 entries")
+            see("Changed 2 entries")
+            val after = everything().associateBy { it.id }
+            assertEquals(listOf("meera9@okicici", "612345670002"), after.getValue("person").let { listOf(it.merchant, it.refNo) })
+            assertEquals(listOf("Ravi, tent", "612345670001"), after.getValue("named").let { listOf(it.merchant, it.refNo) })
+            assertEquals("unticked", "ZEPTO MARKETPLACE PVT LTD", after.getValue("shop").merchant)
+
+            tab("Accounts"); tap("HDFC Account ••4321"); scrollTo("Merge into…"); tap("Merge into…")
+            see("Merge HDFC Account ••4321 into")
+            picture("merge")
+            tap("Savings"); see("is part of Savings now")
+            until("not merged") { everything().first { it.id == "person" }.paymentMethodId == "savings" }
+            see("4321")
+        }
     }
 
     @Test fun preferencesAndTester() = main {
@@ -732,7 +854,7 @@ class ScreensTest {
             tap("Sign in")
             see("Signed in as me@example.com"); see("Up to date"); see("0 changes to send")
             picture("synced")
-            assertEquals(listOf("ZEPTO"), server.live("transactions").map { it.getString("merchant") })
+            assertEquals(listOf("Zepto"), server.live("transactions").map { it.getString("merchant") })
             val jobs = app.getSystemService(JobScheduler::class.java)
             jobs.cancelAll()
             runBlocking { app.ledger.save(Target.Manual, EntryForm(amount = "20", date = LocalDate.now(), merchant = "Tea")) }

@@ -9,8 +9,10 @@ db.version(1).stores({                       // only indexed fields are listed
   meta:            'key',                    // sync cursors, last sync time, settings
 });
 
+db.version(2).stores({ reminders: 'id, due_on, updated_at, dirty' });
+
 // Push order matters: parents before the transactions that reference them
-export const TABLES = ['payment_methods', 'categories', 'merchant_rules', 'transactions'];
+export const TABLES = ['payment_methods', 'categories', 'merchant_rules', 'transactions', 'reminders'];
 
 // Fields that live only on this device and are never sent to Supabase:
 //   dirty / _v   - sync bookkeeping
@@ -21,8 +23,9 @@ export const TABLES = ['payment_methods', 'categories', 'merchant_rules', 'trans
 //   updated_at / user_id - owned by the server
 export const LOCAL_ONLY = ['dirty', '_v', 'seed', 'stable_key', 'updated_at', 'user_id'];
 
-// Columns that came with supabase/accounts.sql. A project that has not had it yet does not know them.
+// What came with supabase/update.sql: columns, and a table. A project that has not had it yet does not know them.
 export const LATER = { payment_methods: ['balance', 'balance_at', 'credit_limit', 'bill_day', 'pays_from'] };
+export const LATER_TABLES = ['reminders'];
 
 // Every row has every column, so bulk upserts send the same keys
 const TEMPLATES = {
@@ -33,6 +36,8 @@ const TEMPLATES = {
   transactions:    { amount: 0, direction: 'debit', occurred_on: null, merchant: null, merchant_key: null,
                      payment_method_id: null, category_id: null, notes: null, tags: [], source: 'manual',
                      raw_sms: null, ref_no: null, fingerprint: null, created_at: null, deleted_at: null },
+  reminders:       { kind: 'bill', payee: null, payee_key: null, amount: null, min_amount: null, due_on: null, bank: null, last4: null,
+                     raw_sms: null, done_at: null, created_at: null, deleted_at: null },
 };
 
 export async function saveRow(table, row) {
@@ -42,10 +47,25 @@ export async function saveRow(table, row) {
   full.dirty = 1;
   full._v = (prev?._v ?? 0) + 1;             // edit counter, guards the "clear dirty" step
   full.seed = row.seed && !prev ? 1 : 0;     // any edit turns a starter row into a normal one
-  if (table === 'transactions') full.created_at ??= new Date().toISOString();
+  if ('created_at' in TEMPLATES[table]) full.created_at ??= new Date().toISOString();
   await db[table].put(full);
   dispatchEvent(new Event('data-changed'));  // sync.js listens and pushes a moment later
   return full;
+}
+
+// Several rows in one go, all or none. Gives the steps that undo() needs.
+export async function saveMany(changes) {
+  const steps = [];
+  await db.transaction('rw', TABLES.map(t => db[t]), async () => {
+    for (const { table, row } of changes) {
+      const before = await db[table].get(row.id);
+      if (!before) continue;                  // deleted on another device just now
+      steps.unshift({ table, id: row.id, before });
+      await db[table].put({ ...before, ...row, dirty: 1, _v: (before._v ?? 0) + 1, seed: 0 });
+    }
+  });
+  dispatchEvent(new Event('data-changed'));
+  return steps;
 }
 
 export const softDelete = (table, id) => saveRow(table, { id, deleted_at: new Date().toISOString() });
@@ -53,8 +73,13 @@ export const softDelete = (table, id) => saveRow(table, { id, deleted_at: new Da
 // Undo. steps: [{ table, id, before }], where before is the row as it was, or null when there was none.
 // The other devices may have heard of the change already, so this is another edit, not a step back.
 export async function undo(steps) {
-  for (const { table, id, before } of steps)
-    if (await db[table].get(id)) await saveRow(table, before ?? { id, deleted_at: new Date().toISOString() });
+  await db.transaction('rw', TABLES.map(t => db[t]), async () => {
+    for (const { table, id, before } of steps) {
+      const now = await db[table].get(id);
+      if (now) await db[table].put({ ...now, ...(before ?? { deleted_at: new Date().toISOString() }), dirty: 1, _v: (now._v ?? 0) + 1, seed: 0 });
+    }
+  });
+  dispatchEvent(new Event('data-changed'));
 }
 
 // Same text -> same UUID on every device. Use it for seeded categories

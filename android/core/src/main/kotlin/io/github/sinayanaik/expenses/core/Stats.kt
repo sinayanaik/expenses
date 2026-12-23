@@ -19,6 +19,10 @@ data class Money(
     val methodId: String? = null,
     val tags: List<String> = emptyList(),
     val addedAt: Instant? = null,
+    val id: String = "",
+    val refNo: String? = null,
+    /** The SMS it came from. */
+    val sms: String? = null,
 )
 
 /** A month or a year. Compares with the one before it. */
