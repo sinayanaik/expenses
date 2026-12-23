@@ -6,6 +6,8 @@
 
 Screenshots go to build/phone-test. Emulator only: real phones cannot be sent a pretend SMS.
 """
+import csv
+import io
 import json
 import re
 import subprocess
@@ -156,13 +158,25 @@ def tap(text, exact=True, seconds=30):
     shell(f"input tap {at[0]} {at[1]}")
 
 
+def reach(text):
+    """Taps something that may be further down, below the edge of the screen."""
+    for _ in range(5):
+        at = find(text, exact=True)
+        if at and at[1] < 2000:                      # of 2400, and the bar at the bottom starts at about 2130
+            break
+        shell("input swipe 540 1600 540 900 1000")
+        time.sleep(0.7)
+    tap(text)
+
+
 def swipe(text, by):
     """Pushes the row with this text aside, by so many pixels: more than 0 is to the right."""
     wait(f"{text!r} is there", lambda: find(text, exact=True))
     time.sleep(0.7)
     x, y = find(text, exact=True) or fail(f"{text!r} went away")
     x = 200 if by > 0 else 880                       # of 1080
-    shell(f"input swipe {x} {y} {x + by} {y} 250")
+    # Not a quick flick: the emulator sends only a few points of one, and when it is busy the last can be far short of the end
+    shell(f"input swipe {x} {y} {x + by} {y} 600")
 
 
 def see(text):
@@ -532,7 +546,7 @@ def accounts():
     """A balance entered once goes on with every entry"""
     open_app()
     tap("Accounts")
-    tap("Enter balance")
+    tap("SBI Credit Card")
     tap("Enter what you owe")
     tap("What you owe on it now")
     shell("input text 5000")
@@ -548,7 +562,7 @@ def accounts():
     swipe("₹100.00 at ZEPTO", 600)
     see("Saved ₹100.00 at ZEPTO")
     tap("Accounts")
-    see("₹5,100.00")
+    see("₹5,100.00")                                 # for the card, and for "You owe"
     screenshot("18-accounts")
     check_app_is_healthy()
 
@@ -580,7 +594,8 @@ def backup():
     shell(f"am force-stop {APP}")                    # so that it starts at Home
     open_app()
     tap("Settings")
-    tap("Back up")
+    see("Payment methods")
+    reach("Back up")
     save = lambda: next((t for t in ("SAVE", "Save") if find(t, exact=True)), None)
     wait("Android asks where to", save)
     screenshot("20-save-file")
@@ -591,12 +606,25 @@ def backup():
     if not any(t["merchant"] == "SWIGGY" and t["amount"] == 450 for t in tables["transactions"]):
         fail(f"the backup misses an entry: {tables['transactions']}")
 
+    reach("Everything")                              # the same for a spreadsheet
+    reach("Export CSV")
+    wait("Android asks where to", save)
+    tap(save())
+    csv_file = wait("the spreadsheet is there", lambda: shell("find /sdcard/ -name 'expenses-*.csv' -size +0 2>/dev/null").split())
+    see("Your data")
+    data = adb("exec-out", f"cat '{csv_file[0]}'", binary=True)
+    rows = list(csv.DictReader(io.StringIO(data.decode("utf-8-sig"), newline="")))
+    swiggy = next((r for r in rows if r["Merchant"] == "SWIGGY"), None) or fail(f"the spreadsheet misses an entry: {rows}")
+    if not data.startswith(b"\xef\xbb\xbf") or "•" in swiggy["Account"] or "ending 4321 at SWIGGY" not in swiggy["Original message"]:
+        fail(f"the spreadsheet is not as it should be: {data[:3]} {swiggy}")
+
     shell(f"pm clear {APP}")
     allow()
     open_app()
     see("Nothing yet.")
     tap("Settings")
-    tap("Restore")
+    see("Payment methods")
+    reach("Restore")
     tap(Path(files[0]).name)
     see("Your data")
     tap("Entries")
