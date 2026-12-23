@@ -111,18 +111,20 @@ private class Amount(val paise: Long?, val doubt: String?)
 private class Reading(val number: String, val clear: Boolean) { val paise = paiseIn(number) }
 
 private const val NOT_THAT_DIGIT = 0.3f
+private const val TWO_SIGNS = 0.8
 
 /**
  * The reader does not know the ₹. It leaves it out, or takes it for a letter or a digit: ₹27 becomes "727", and that can
  * happen to both amounts on a receipt. What gives it away, measured on receipts:
- *  - left out, the box of the first digit covers both, so it is wider than high. No digit is.
+ *  - left out, the box of the first digit covers both: at least 0.85 times as wide as the line is high, with a comma in it.
+ *    The sign alone is 0.65 at most.
  *  - taken for something else, it is very unsure of that: 0.09 to 0.17. Of real digits it is at least 0.4 sure, but it can be less
  *    of one that covers both. So the box comes first.
  */
 private fun reading(line: TextLine): Reading {
     val signs = line.signs.dropWhile { s -> s.text.none { it.isDigit() } }
     val first = signs.firstOrNull() ?: return line.text.dropWhile { !it.isDigit() }.let { Reading(it, clear = it != line.text) }
-    val coversBoth = first.right - first.left > line.height
+    val coversBoth = first.right - first.left > line.height * TWO_SIGNS
     val isSign = !coversBoth && first.sure < NOT_THAT_DIGIT
     val number = if (isSign) signs.drop(1) else signs
     val found = coversBoth || isSign || signs.size < line.signs.size

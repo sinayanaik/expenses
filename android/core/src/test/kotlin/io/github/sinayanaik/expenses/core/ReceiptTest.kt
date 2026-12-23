@@ -138,6 +138,8 @@ class ReceiptTest {
         val hundred = measured(1024, 1058, "7@1104-1126:0.17 1@1130-1142:0.71 0@1148-1172:0.89 0@1178-1202:0.88")
         assertEquals(100_00L to null, amounts(measured(332, 366, "1@1098-1162:0.34 0@1169-1187:0.77 0@1193-1200:0.77"), hundred))
         assertEquals(100_00L to null, amounts(measured(332, 366, "1@1098-1162:0.24 0@1169-1187:0.77 0@1193-1200:0.77"), hundred), "even less sure of the digit that covers both")
+        assertEquals(149_00L to null, amounts(measured(332, 366, "1@1098-1159:0.38 4@1170-1189:0.93 9@1193-1200:0.80"), measured(1024, 1058, "1@1104-1162:0.29 4@1169-1186:0.79 9@1191-1202:0.84")))
+        assertEquals(1250_00L to null, amounts(measured(332, 379, "1@1066-1106:0.28 ,@1107-1123:0.63 2@1128-1150:0.92 5@1160-1182:0.98 0@1188-1202:0.83")), "a comma makes the line higher")
     }
 
     @Test fun anAmountThatIsNotClearSaysSo() {

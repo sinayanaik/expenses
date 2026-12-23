@@ -40,11 +40,12 @@ private fun Intent.images(): List<Uri> {
     if (type?.startsWith("image/") != true) return emptyList()
     val all = if (action == Intent.ACTION_SEND_MULTIPLE) IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
         else listOfNotNull(IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java))
-    return all.filter { it.scheme == ContentResolver.SCHEME_CONTENT }.take(MAX_IMAGES)
+    return all.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
 }
 
 /** Reads shared receipts and opens what they hold. The images are not kept. */
-private suspend fun ComponentActivity.openReceipts(images: List<Uri>) {
+private suspend fun ComponentActivity.openReceipts(shared: List<Uri>) {
+    val images = shared.take(MAX_IMAGES)
     val found = images.map { image ->
         try { readReceipt(reader.read(image)) }
         catch (e: CancellationException) { throw e }
@@ -53,6 +54,7 @@ private suspend fun ComponentActivity.openReceipts(images: List<Uri>) {
     val added = found.filterIsInstance<ReceiptVerdict.Paid>().map { ledger.addReceipt(it.receipt) }.distinctBy { it.id }
     val not = found.filterIsInstance<ReceiptVerdict.No>()
     if (not.isNotEmpty()) say(if (images.size == 1) not.single().reason else "No payment in ${not.size} of ${images.size} images")
+    if (images.size < shared.size) say("Only the first $MAX_IMAGES images were read. Share the others again")
     if (added.isNotEmpty()) open(added)
 }
 
