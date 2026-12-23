@@ -48,13 +48,33 @@ export async function saveRow(table, row) {
   return full;
 }
 
+// Several rows in one go, all or none. Gives the steps that undo() needs.
+export async function saveMany(changes) {
+  const steps = [];
+  await db.transaction('rw', TABLES.map(t => db[t]), async () => {
+    for (const { table, row } of changes) {
+      const before = await db[table].get(row.id);
+      if (!before) continue;                  // deleted on another device just now
+      steps.unshift({ table, id: row.id, before });
+      await db[table].put({ ...before, ...row, dirty: 1, _v: (before._v ?? 0) + 1, seed: 0 });
+    }
+  });
+  dispatchEvent(new Event('data-changed'));
+  return steps;
+}
+
 export const softDelete = (table, id) => saveRow(table, { id, deleted_at: new Date().toISOString() });
 
 // Undo. steps: [{ table, id, before }], where before is the row as it was, or null when there was none.
 // The other devices may have heard of the change already, so this is another edit, not a step back.
 export async function undo(steps) {
-  for (const { table, id, before } of steps)
-    if (await db[table].get(id)) await saveRow(table, before ?? { id, deleted_at: new Date().toISOString() });
+  await db.transaction('rw', TABLES.map(t => db[t]), async () => {
+    for (const { table, id, before } of steps) {
+      const now = await db[table].get(id);
+      if (now) await db[table].put({ ...now, ...(before ?? { deleted_at: new Date().toISOString() }), dirty: 1, _v: (now._v ?? 0) + 1, seed: 0 });
+    }
+  });
+  dispatchEvent(new Event('data-changed'));
 }
 
 // Same text -> same UUID on every device. Use it for seeded categories

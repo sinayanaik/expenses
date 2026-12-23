@@ -54,6 +54,7 @@ import io.github.sinayanaik.expenses.ui.ExpensesTheme
 import io.github.sinayanaik.expenses.ui.FileAction
 import io.github.sinayanaik.expenses.ui.HomeActions
 import io.github.sinayanaik.expenses.ui.HomeScreen
+import io.github.sinayanaik.expenses.ui.ImproveScreen
 import io.github.sinayanaik.expenses.ui.MethodsScreen
 import io.github.sinayanaik.expenses.ui.RulesScreen
 import io.github.sinayanaik.expenses.ui.ScanScreen
@@ -135,14 +136,15 @@ class MainActivity : ComponentActivity(), HomeActions {
                     Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back, messages)
                     Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
                         onCategory = { row, known -> model.chooseCategory(row, known) }, messages, tabs)
-                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::seeAccount, messages, tabs)
+                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::seeAccount, onMerge = model::merge, messages, tabs)
                     Screen.Stats -> StatsScreen(model.entries.collectAsState().value, model.period, { model.period = it }, onSee = model::see, onBudgets = model::budgets, tabs)
-                    Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, tabs)
+                    Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, messages, tabs)
                     Screen.Sync -> SyncScreen(settings, back)
                     Screen.Methods -> MethodsScreen(settings, back)
-                    Screen.Categories -> CategoriesScreen(settings, back)
+                    Screen.Categories -> CategoriesScreen(settings, model::useShorterList, back, messages)
                     Screen.Rules -> RulesScreen(settings, back)
                     Screen.Budgets -> BudgetsScreen(settings, back)
+                    Screen.Improve -> ImproveScreen(model, home?.known, back)
                     Screen.Tester -> TesterScreen(settings, back)
                 } }
             }
@@ -222,6 +224,9 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (screen == Screen.Accounts) model.openAccount(null)
         model.show(screen)
     }
+
+    override fun useShorterList() = model.useShorterList()
+    override fun keepList() = model.keepList()
 
     override fun showSample() {
         val today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yy"))

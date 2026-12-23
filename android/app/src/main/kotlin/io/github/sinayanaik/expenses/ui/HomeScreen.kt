@@ -49,6 +49,8 @@ interface HomeActions {
     fun edit(target: Target, chooseCategory: Boolean = false)
     fun go(screen: Screen)
     fun showSample()
+    fun useShorterList()
+    fun keepList()
     /** Whether it was saved. If not, what is missing opens. */
     suspend fun save(review: Review): Boolean
     suspend fun skip(review: Review): Boolean
@@ -77,6 +79,7 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
             }
             item { Note(SWIPE_HINT) }
         }
+        if (home.offerShortList) item { ShorterList(home.known.categories, actions::useShorterList, actions::keepList) }
         if (home.month.sums != Flows() || home.month.budgets.isNotEmpty()) item { Month(home.month) { actions.go(Screen.Stats) } }
         if (home.have != null || home.owe != null) item { Balances(home.have, home.owe) { actions.go(Screen.Accounts) } }
         item { ListTitle("Recently saved", if (home.recent.isNotEmpty()) "All entries" else null) { actions.go(Screen.Entries) } }

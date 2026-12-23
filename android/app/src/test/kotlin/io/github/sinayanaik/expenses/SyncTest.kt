@@ -73,7 +73,7 @@ class SyncTest {
         phone.byHand("Tea, \"hot\"", "20.5")
         assertEquals(SyncStatus.Done, phone.signIn())
 
-        assertEquals(STARTER_CATEGORIES.map { it.first }.toSet(), server.live("categories").map { it.getString("name") }.toSet())
+        assertEquals(STARTER_CATEGORIES.map { it.name }.toSet(), server.live("categories").map { it.getString("name") }.toSet())
         assertEquals("the id the web app makes for this account", stableId(server.userId + ":cat:Groceries"), phone.id("Groceries"))
         val zepto = server.live("transactions").first { it.getString("merchant") == "Zepto" }
         assertEquals("the same id as on every device", stableId("${server.userId}:tx:2026-10-26|1002.00|1046|zepto"), zepto.getString("id"))
@@ -107,34 +107,34 @@ class SyncTest {
         val mine = { key: String -> stableId(server.userId + key) }
         server.put("payment_methods", "id" to "web-hdfc", "name" to "HDFC Regalia", "type" to "credit_card", "bank" to "HDFC", "last4" to "4321", "keywords" to org.json.JSONArray(), "is_default" to true)
         server.put("categories", "id" to mine(":cat:Groceries"), "name" to "Kirana", "kind" to "expense", "sort_order" to 0)
-        server.put("categories", "id" to mine(":cat:Fuel"), "name" to "Fuel", "kind" to "expense", "sort_order" to 4, "deleted_at" to "2026-10-01T00:00:00Z")
-        server.put("categories", "id" to mine(":cat:Gifts"), "name" to "Gifts", "kind" to "expense", "sort_order" to 5, "deleted_at" to "2026-10-01T00:00:00Z")
+        server.put("categories", "id" to mine(":cat:Travel"), "name" to "Travel", "kind" to "expense", "sort_order" to 4, "deleted_at" to "2026-10-01T00:00:00Z")
+        server.put("categories", "id" to mine(":cat:Health"), "name" to "Health", "kind" to "expense", "sort_order" to 5, "deleted_at" to "2026-10-01T00:00:00Z")
         server.put("categories", "id" to "web-pets", "name" to "Pets", "kind" to "expense", "sort_order" to 20)
         server.put("transactions", "id" to mine(":tx:2026-10-26|1002.00|1046|zepto"), "amount" to 1002.0, "direction" to "debit", "occurred_on" to "2026-10-26", "merchant" to "ZEPTO", "merchant_key" to "zepto",
             "category_id" to mine(":cat:Groceries"), "payment_method_id" to null, "notes" to "for Diwali", "tags" to org.json.JSONArray(listOf("home")), "source" to "sms", "fingerprint" to "2026-10-26|1002.00|1046|zepto", "created_at" to "2026-10-26T09:00:00.123456+00:00")
 
         val phone = Phone("a")
-        phone.sms(ZEPTO); phone.sms(CHAI, "Food & dining"); phone.byHand("Petrol", category = "Fuel")
+        phone.sms(ZEPTO); phone.sms(CHAI, "Food & dining"); phone.byHand("Petrol", category = "Travel")
         val pets = phone.ledger.category("pets", "expense")
         phone.byHand("Vet", category = "pets")
         phone.ledger.setBudget(pets, 500_00); phone.ledger.setBudget(phone.id("Groceries"), 100_00)
         val banner = phone.ledger.addWaiting(CHAI.replace("60", "99"))
-        val shownThere = phone.id("Entertainment")
+        val shownThere = phone.id("Other")
         assertEquals(SyncStatus.Done, phone.signIn())
 
-        assertEquals(setOf(listOf("ZEPTO", "Kirana", null), listOf("CHAI POINT", "Food & dining", "HDFC Regalia"), listOf("Petrol", "Fuel", null), listOf("Vet", "Pets", null)), phone.shown().toSet())
+        assertEquals(setOf(listOf("ZEPTO", "Kirana", null), listOf("CHAI POINT", "Food & dining", "HDFC Regalia"), listOf("Petrol", "Travel", null), listOf("Vet", "Pets", null)), phone.shown().toSet())
         assertEquals("the note made on the web is still there", listOf("for Diwali", listOf("home")), phone.entries().first { it.merchant == "ZEPTO" }.let { listOf(it.notes, it.tags) })
         val categories = phone.ledger.known().categories.map { it.name }
         assertEquals("one of each", categories.distinctBy { it.lowercase() }, categories)
-        assertFalse("deleted on the web and not used here", "Gifts" in categories)
-        assertTrue("deleted on the web, but an entry here has it", server.live("categories").any { it.getString("name") == "Fuel" })
+        assertFalse("deleted on the web and not used here", "Health" in categories)
+        assertTrue("deleted on the web, but an entry here has it", server.live("categories").any { it.getString("name") == "Travel" })
         assertEquals("one default card", listOf("HDFC Regalia"), phone.ledger.known().methods.filter { it.isDefault }.map { it.name })
         assertEquals("budgets follow", listOf("Kirana" to 1002_00L, "Pets" to 50_00L), phone.ledger.home().month.budgets.map { it.label to it.spentPaise })
         assertEquals("4 here, 4 there", 4, server.live("transactions").size)
 
         // A banner from before knows the category by its old id
         val row = (phone.ledger.saveAsShown(banner.id, shownThere) as SaveResult.Saved).row
-        assertEquals(phone.id("Entertainment"), row.categoryId)
+        assertEquals(phone.id("Other"), row.categoryId)
         phone.sync()
     }
 
@@ -261,7 +261,7 @@ class SyncTest {
         server.during = { if (it == "POST /rest/v1/transactions") { server.during = {}; throw java.io.IOException("gone") } }
         server.offline = false
         val other = Phone("b")
-        other.byHand("Tea", category = "Rent")
+        other.byHand("Tea", category = "Bills")
         assertEquals(SyncStatus.Offline, other.signIn())
         other.sync()
         assertEquals(setOf("Zepto", "Tea"), other.entries().map { it.merchant }.toSet())
@@ -361,9 +361,9 @@ class SyncTest {
         phone.signIn()
         phone.ledger.saveMethod(Method(null, "Axis Debit", "debit_card", "Axis", "3344", listOf("axis")))
         phone.ledger.saveCategory(null, "Pets", "expense")
-        phone.ledger.deleteCategory(phone.id("Rent"))
+        phone.ledger.deleteCategory(phone.id("Bills"))
         phone.sync()
         assertEquals(listOf("3344", "[\"axis\"]"), server.live("payment_methods").first { it.getString("name") == "Axis Debit" }.let { listOf(it.getString("last4"), it.getJSONArray("keywords").toString()) })
-        assertEquals(listOf(true, false), listOf("Pets", "Rent").map { name -> server.live("categories").any { it.getString("name") == name } })
+        assertEquals(listOf(true, false), listOf("Pets", "Bills").map { name -> server.live("categories").any { it.getString("name") == name } })
     }
 }

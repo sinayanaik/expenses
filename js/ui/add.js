@@ -9,6 +9,7 @@ import { installCard } from './install.js';
 import { buildHistory, lastTimeSuggestion } from '../history.js';
 import { pickCategory, categoryField, tagInput, editMethod } from './pickers.js';
 import { swipeable } from './swipe.js';
+import { shorterListCard } from './tidy.js';
 
 let drafts = [];                             // cards waiting on the Add screen
 let ctx = { methods: [], categories: [], rules: [], history: buildHistory([]) };
@@ -32,6 +33,7 @@ export async function showAdd() {
   if (!root.dataset.ready) { build(root); root.dataset.ready = '1'; }
   await loadContext();
   drafts.forEach(d => d.refresh());          // methods or categories may have changed elsewhere
+  mount($('#offer'), await shorterListCard({ onDone: showAdd }));
 }
 
 function build(root) {
@@ -47,6 +49,7 @@ function build(root) {
         h('button', { onclick: readBox }, 'Read text'),
         h('button', { onclick: addManual }, '+ Add manually'))),
     installCard({ compact: true }),
+    h('div', { id: 'offer' }),
     h('p', { id: 'swipe-hint', class: 'muted', hidden: true }, 'Swipe right to save, left to skip. Tap a payment to change it.'),
     h('div', { id: 'drafts' }),
     h('div', { id: 'save-all', class: 'save-all', hidden: true },

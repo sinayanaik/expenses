@@ -8,11 +8,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Known
+import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Entries
 import io.github.sinayanaik.expenses.data.Home
+import io.github.sinayanaik.expenses.data.Improvement
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.SaveResult
 import io.github.sinayanaik.expenses.data.Target
@@ -40,7 +42,7 @@ import java.time.YearMonth
 enum class Screen(val under: Screen?) {
     Home(null), Entries(Home), Accounts(Home), Stats(Home), Settings(Home),              // the bar at the bottom
     Scan(Home), Check(Home),
-    Sync(Settings), Methods(Settings), Categories(Settings), Rules(Settings), Budgets(Settings), Tester(Settings),
+    Sync(Settings), Methods(Settings), Categories(Settings), Rules(Settings), Budgets(Settings), Improve(Settings), Tester(Settings),
 }
 
 /** What the list of entries shows. */
@@ -100,6 +102,7 @@ class MainViewModel(private val app: App) : ViewModel() {
         if (screen == Screen.Scan) scanning?.cancel()
         if (next == Screen.Scan) scan = Scan.NotYet
         if (next == Screen.Check) byHand.clear()
+        if (next == Screen.Improve) readAgain()
         cameFrom = next.under ?: Screen.Home
         screen = next
     }
@@ -218,6 +221,37 @@ class MainViewModel(private val app: App) : ViewModel() {
         val undo = ledger.skipAll(ticked.map { it.id })
         ticked.forEach { ReviewNotifier(app).cancel(it.id) }
         step = Step("Skipped ${counted(ticked.size, "payment")}", undo)
+    }
+
+    // ---- Tidying up ------------------------------------------------------------------------
+
+    fun useShorterList() = once { ledger.useShorterList()?.let { step = Step("You have the shorter list", it) } }
+    fun keepList() = once { ledger.keepList(); message = "You can still do it under Settings, Categories" }
+
+    /** Two accounts that are one. The one that stays opens. */
+    fun merge(from: Method, into: Method) = once {
+        val undo = ledger.mergeMethods(from.id ?: return@once, into.id ?: return@once) ?: return@once
+        step = Step("${from.name} is part of ${into.name} now", undo)
+        account = into.id
+    }
+
+    /** What reading the saved SMS again would change. Null while they are being read. */
+    var improvements by mutableStateOf<List<Improvement>?>(null); private set
+    private val unwanted = mutableStateMapOf<String, Unit>()     // entries you unticked
+
+    private fun readAgain() {
+        improvements = null
+        unwanted.clear()
+        viewModelScope.launch { improvements = ledger.improvements() }
+    }
+    fun wants(i: Improvement) = i.row.id !in unwanted
+    fun want(some: List<Improvement>, on: Boolean) = some.forEach { if (on) unwanted.remove(it.row.id) else unwanted[it.row.id] = Unit }
+
+    fun improve() = once {
+        val (made, left) = improvements.orEmpty().partition(::wants)
+        if (made.isEmpty()) return@once
+        step = Step("Changed ${counted(made.size, "entry", "entries")}", ledger.improve(made.map { it.better }, left.map { it.better }))
+        back()
     }
 
     /** Ignores a second tap while the first one is still being handled. */

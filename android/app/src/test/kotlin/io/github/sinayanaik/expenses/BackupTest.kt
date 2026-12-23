@@ -54,7 +54,7 @@ class BackupTest {
         ledger.saveAsShown(ledger.addWaiting(ZEPTO).id, id("Groceries"))
         val axis = ledger.saveMethod(Method(null, "Axis Debit", "debit_card", "Axis", "3344", listOf("axis"), isDefault = true))
         ledger.saveCategory(null, "Pets", "expense")
-        ledger.saveCategory(id("Rent"), "House", "expense")
+        ledger.saveCategory(id("Bills"), "House", "expense")
         byHand("Vet", "500.50", "Pets", axis, "a \"check-up\",\nyearly", listOf("cat"))
         ledger.setBudget(EVERYTHING, 10_000_00); ledger.setBudget(id("Pets"), 600_00)
     }
@@ -93,7 +93,7 @@ class BackupTest {
         fun mine(key: String) = stableId(user + key)
         val file = """{"app":"expense-pwa","version":1,"exported_at":"2026-10-26T10:00:00.000Z","tables":{
             "payment_methods":[{"id":"${mine(":pm:sbi-cc-1046")}","name":"SBI Credit Card","type":"credit_card","bank":"SBI","last4":"1046","keywords":[],"is_default":true,"archived":false,"deleted_at":null,"updated_at":"2026-10-20T10:00:00.1+00:00"}],
-            "categories":[{"id":"${mine(":cat:Groceries")}","name":"Kirana","kind":"expense","sort_order":0,"deleted_at":null},{"id":"${mine(":cat:Fuel")}","name":"Fuel","kind":"expense","sort_order":4,"deleted_at":"2026-10-20T10:00:00Z"}],
+            "categories":[{"id":"${mine(":cat:Groceries")}","name":"Kirana","kind":"expense","sort_order":0,"deleted_at":null},{"id":"${mine(":cat:Travel")}","name":"Travel","kind":"expense","sort_order":4,"deleted_at":"2026-10-20T10:00:00Z"}],
             "merchant_rules":[{"id":"${mine(":rule:zepto")}","merchant_key":"zepto","category_id":"${mine(":cat:Groceries")}","hits":3}],
             "transactions":[
               {"id":"${mine(":tx:2026-10-26|1002.00|1046|zepto")}","amount":1002,"direction":"debit","occurred_on":"2026-10-26","occurred_time":null,"merchant":"ZEPTO","merchant_key":"zepto","category_id":"${mine(":cat:Groceries")}","payment_method_id":"${mine(":pm:sbi-cc-1046")}","notes":null,"tags":["home"],"source":"sms","raw_sms":null,"ref_no":null,"fingerprint":"2026-10-26|1002.00|1046|zepto","created_at":"2026-10-26T10:00:00.000Z","deleted_at":null},
@@ -105,7 +105,7 @@ class BackupTest {
         assertEquals(listOf(listOf("ZEPTO", 1002_00L, "Kirana", "SBI Credit Card"), listOf("Interest", 10L, null, null)), phone.shown().map { it.take(4) })
         assertEquals("keeps the account's id, so that it is the same one after signing in", mine(":cat:Groceries"), phone.id("Kirana"))
         assertEquals("one starter card", 1, phone.ledger.known().methods.size)
-        assertTrue("nothing here is deleted by a file", phone.ledger.known().categories.any { it.name == "Fuel" })
+        assertTrue("nothing here is deleted by a file", phone.ledger.known().categories.any { it.name == "Travel" })
     }
 
     @Test fun theWebAppCanReadOurs() = test {

@@ -1,4 +1,5 @@
 import { brandOf } from './brands.js';
+import { firstKey } from './first.js';
 
 export function matchPaymentMethod(p, methods) {
   const raw = p.raw.toLowerCase();
@@ -29,7 +30,7 @@ export function matchPaymentMethod(p, methods) {
 // ---- What a category is for ----
 
 export const CASHBACK = 'Cashback', REFUNDS = 'Refunds', CARD_BILL = 'Card bill payment', PEOPLE = 'From people';
-const SALARY = 'Salary';
+export const SALARY = 'Salary';
 
 // Whether a category is one of those four. The starter rows carry it in `icon`, so that you can rename them.
 export const hasRole = (c, role) => !!c && (c.icon === role || c.name.toLowerCase() === role.toLowerCase());
@@ -39,6 +40,8 @@ export const HOME_OF = {
   'Fuel': 'Transport', 'Rent': 'Bills', 'Bills & utilities': 'Bills', 'Subscriptions': 'Bills',
   'Personal care': 'Health', 'Entertainment': 'Other', 'Education': 'Other', 'Gifts': 'Other',
 };
+export const SHORT_LIST = ['Groceries', 'Food & dining', 'Shopping', 'Transport', 'Travel', 'Bills', 'Health', 'Other', 'Transfers',
+  SALARY, PEOPLE, REFUNDS, CASHBACK, CARD_BILL];
 
 // Sentences, so that "Rs.500 received from A. Get cashback on your next order" is not taken for cashback
 const sentences = raw => raw.replace(/\s+/g, ' ').replace(/\bRs\.\s*/gi, 'Rs ').split(/[.!?]\s+/);
@@ -74,7 +77,7 @@ export const ruleKey = (key, direction) => key && (direction === 'credit' ? '+' 
 
 // What you taught the app about this name, or null
 export function ruleFor(p, rules, categories) {
-  const keys = [...new Set([p.merchantKey, p.seen?.merchantKey])].filter(Boolean);       // earlier versions had other names
+  const keys = [...new Set([p.merchantKey, ...(p.seen?.merchants ?? []).map(firstKey)])].filter(Boolean);       // earlier versions had other names
   const find = way => keys.map(k => rules.find(r => !r.deleted_at && r.merchant_key === ruleKey(k, way))).find(Boolean) ?? null;
   const kindOf = rule => categories.find(c => c.id === rule?.category_id);
   const own = p.direction === 'credit' ? find('credit') : null;
@@ -83,7 +86,7 @@ export function ruleFor(p, rules, categories) {
   if (!plain) return null;
   if (p.direction === 'debit') return c?.kind === 'income' ? null : plain;                // from money in, before the two were told apart
   if (REFUND.test(p.raw)) return plain;
-  if (c?.kind === 'expense' || (c?.name === SALARY && isPerson(p))) return null;          // Salary was a guess for everyone
+  if (c?.kind === 'expense' || (c?.name === SALARY && (isPerson(p) || LENDER.test(p.merchant ?? '')))) return null;    // Salary was a guess for everyone
   return plain;
 }
 

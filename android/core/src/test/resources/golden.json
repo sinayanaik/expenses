@@ -5699,6 +5699,1523 @@
   "csv": "﻿Date,Type,Money out,Money in,Merchant,Category,Account,Account type,Tags,Notes,Reference,Added from,Original message\r\n2026-10-31,Spent,0.29,,Last cycle,,SBI Credit Card,Credit card,,,,SMS,\r\n2026-11-01,Spent,100.10,,Before the balance,Food & dining,HDFC Account 4321,Bank account,,,,SMS,\r\n2026-11-01,Spent,200.20,,\"After it, the same day\",Food & dining,HDFC Account 4321,Bank account,,,,SMS,\r\n2026-11-02,Spent,1002.00,,\"Tea, \"\"hot\"\"\",Shopping,SBI Credit Card,Credit card,a; b,two lines,,By hand,\r\n2026-11-03,Cashback,,50.00,\"'=HYPERLINK(\"\"http://x\"\")\",Rewards,SBI Credit Card,Credit card,,,,SMS,Rs.50.00 cashback credited to your card ₹\r\n2026-11-03,Refund,,799.00,MYNTRA,Shopping,SBI Credit Card,Credit card,,,,SMS,आपके खाते में ₹799 😀\r\n2026-11-04,Card bill,4500.00,,CRED Club,Card bill payment,HDFC Account 4321,Bank account,,,Ref 529812345678,SMS,\r\n2026-11-04,Card bill,,4500.00,,Card bill payment,SBI Credit Card,Credit card,,,,SMS,\r\n2026-11-04,Spent,60.05,,CHAI POINT,Food & dining,HDFC Debit Card 3344,Debit card,,,,SMS,'-Rs 60.05 spent\r\n2026-11-05,Income,,82000.00,Acme Ltd,Salary,HDFC Account 4321,Bank account,,,,SMS,\r\n2026-11-05,Transfer,500.00,,,Transfers,HDFC Account 4321,Bank account,,,,Import,\r\n2026-11-05,Transfer,,500.00,,Transfers,Cash,Cash,,,,SMS,\r\n2026-11-05,Refund,,20.00,,Refunds,PhonePe,UPI,,,,SMS,\r\n2026-11-05,Income,,300.00,,,Paid too much,Credit card,,,,SMS,\r\n2026-11-05,Spent,7.00,,,,,,,,,SMS,\r\n2026-11-05,From people,,600.00,ASHA RAO,Friends,HDFC Account 4321,Bank account,,,,SMS,\r\n",
   "csvOctober": "﻿Date,Type,Money out,Money in,Merchant,Category,Account,Account type,Tags,Notes,Reference,Added from\r\n2026-10-31,Spent,0.29,,Last cycle,,SBI Credit Card,Credit card,,,,SMS\r\n"
  },
+ "tidy": {
+  "starters": [
+   {
+    "name": "Groceries",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Groceries"
+   },
+   {
+    "name": "Food & dining",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Food & dining"
+   },
+   {
+    "name": "Shopping",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Shopping"
+   },
+   {
+    "name": "Transport",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Transport"
+   },
+   {
+    "name": "Travel",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Travel"
+   },
+   {
+    "name": "Bills",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Bills & utilities"
+   },
+   {
+    "name": "Health",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Health"
+   },
+   {
+    "name": "Other",
+    "kind": "expense",
+    "icon": null,
+    "key": ":cat:Entertainment"
+   },
+   {
+    "name": "Transfers",
+    "kind": "transfer",
+    "icon": null,
+    "key": ":cat:Transfers"
+   },
+   {
+    "name": "Salary",
+    "kind": "income",
+    "icon": null,
+    "key": ":cat:Salary"
+   },
+   {
+    "name": "From people",
+    "kind": "income",
+    "icon": "From people",
+    "key": ":cat:From people"
+   },
+   {
+    "name": "Refunds",
+    "kind": "income",
+    "icon": null,
+    "key": ":cat:Refunds"
+   },
+   {
+    "name": "Cashback",
+    "kind": "income",
+    "icon": "Cashback",
+    "key": ":cat:Cashback"
+   },
+   {
+    "name": "Card bill payment",
+    "kind": "transfer",
+    "icon": "Card bill payment",
+    "key": ":cat:Card bill payment"
+   }
+  ],
+  "lists": [
+   {
+    "name": "everything as it was",
+    "categories": [
+     {
+      "id": "c-groceries",
+      "name": "Groceries",
+      "kind": "expense",
+      "sort_order": 0,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-food",
+      "name": "Food & dining",
+      "kind": "expense",
+      "sort_order": 1,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-shopping",
+      "name": "Shopping",
+      "kind": "expense",
+      "sort_order": 2,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-transport",
+      "name": "Transport",
+      "kind": "expense",
+      "sort_order": 3,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-fuel",
+      "name": "Fuel",
+      "kind": "expense",
+      "sort_order": 4,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-rent",
+      "name": "Rent",
+      "kind": "expense",
+      "sort_order": 5,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-bills",
+      "name": "Bills & utilities",
+      "kind": "expense",
+      "sort_order": 6,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-subscriptions",
+      "name": "Subscriptions",
+      "kind": "expense",
+      "sort_order": 7,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-entertainment",
+      "name": "Entertainment",
+      "kind": "expense",
+      "sort_order": 8,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-health",
+      "name": "Health",
+      "kind": "expense",
+      "sort_order": 9,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-travel",
+      "name": "Travel",
+      "kind": "expense",
+      "sort_order": 10,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-education",
+      "name": "Education",
+      "kind": "expense",
+      "sort_order": 11,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-personal",
+      "name": "Personal care",
+      "kind": "expense",
+      "sort_order": 12,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-gifts",
+      "name": "Gifts",
+      "kind": "expense",
+      "sort_order": 13,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-transfers",
+      "name": "Transfers",
+      "kind": "transfer",
+      "sort_order": 14,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-salary",
+      "name": "Salary",
+      "kind": "income",
+      "sort_order": 15,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-refunds",
+      "name": "Refunds",
+      "kind": "income",
+      "sort_order": 16,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-cashback",
+      "name": "Cashback",
+      "kind": "income",
+      "sort_order": 17,
+      "icon": "Cashback",
+      "deleted_at": null
+     },
+     {
+      "id": "c-bill",
+      "name": "Card bill payment",
+      "kind": "transfer",
+      "sort_order": 18,
+      "icon": "Card bill payment",
+      "deleted_at": null
+     },
+     {
+      "id": "c-people",
+      "name": "From people",
+      "kind": "income",
+      "sort_order": 16,
+      "icon": "From people",
+      "deleted_at": null
+     },
+     {
+      "id": "c-own",
+      "name": "Living expenses",
+      "kind": "expense",
+      "sort_order": 20,
+      "icon": null,
+      "deleted_at": null
+     }
+    ],
+    "plan": {
+     "keep": [
+      {
+       "id": "c-bills",
+       "name": "Bills",
+       "sort_order": 5
+      },
+      {
+       "id": "c-entertainment",
+       "name": "Other",
+       "sort_order": 7
+      },
+      {
+       "id": "c-health",
+       "name": "Health",
+       "sort_order": 6
+      },
+      {
+       "id": "c-travel",
+       "name": "Travel",
+       "sort_order": 4
+      },
+      {
+       "id": "c-transfers",
+       "name": "Transfers",
+       "sort_order": 8
+      },
+      {
+       "id": "c-salary",
+       "name": "Salary",
+       "sort_order": 9
+      },
+      {
+       "id": "c-refunds",
+       "name": "Refunds",
+       "sort_order": 11
+      },
+      {
+       "id": "c-cashback",
+       "name": "Cashback",
+       "sort_order": 12
+      },
+      {
+       "id": "c-bill",
+       "name": "Card bill payment",
+       "sort_order": 13
+      },
+      {
+       "id": "c-people",
+       "name": "From people",
+       "sort_order": 10
+      }
+     ],
+     "moves": [
+      {
+       "id": "c-fuel",
+       "name": "Fuel",
+       "to": "c-transport",
+       "tag": "fuel"
+      },
+      {
+       "id": "c-rent",
+       "name": "Rent",
+       "to": "c-bills",
+       "tag": "rent"
+      },
+      {
+       "id": "c-subscriptions",
+       "name": "Subscriptions",
+       "to": "c-bills",
+       "tag": "subscriptions"
+      },
+      {
+       "id": "c-personal",
+       "name": "Personal care",
+       "to": "c-health",
+       "tag": "personal care"
+      },
+      {
+       "id": "c-entertainment",
+       "name": "Entertainment",
+       "to": "c-entertainment",
+       "tag": "entertainment"
+      },
+      {
+       "id": "c-education",
+       "name": "Education",
+       "to": "c-entertainment",
+       "tag": "education"
+      },
+      {
+       "id": "c-gifts",
+       "name": "Gifts",
+       "to": "c-entertainment",
+       "tag": "gifts"
+      }
+     ]
+    }
+   },
+   {
+    "name": "some renamed or deleted by you",
+    "categories": [
+     {
+      "id": "c-groceries",
+      "name": "Groceries",
+      "kind": "expense",
+      "sort_order": 0,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-food",
+      "name": "Food & dining",
+      "kind": "expense",
+      "sort_order": 1,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-shopping",
+      "name": "Shopping",
+      "kind": "expense",
+      "sort_order": 2,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-transport",
+      "name": "Transport",
+      "kind": "expense",
+      "sort_order": 3,
+      "icon": null,
+      "deleted_at": "2026-10-01"
+     },
+     {
+      "id": "c-fuel",
+      "name": "Petrol",
+      "kind": "expense",
+      "sort_order": 4,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-rent",
+      "name": "Rent",
+      "kind": "expense",
+      "sort_order": 5,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-bills",
+      "name": "Bills & utilities",
+      "kind": "expense",
+      "sort_order": 6,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-subscriptions",
+      "name": "Subscriptions",
+      "kind": "expense",
+      "sort_order": 7,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-entertainment",
+      "name": "Entertainment",
+      "kind": "expense",
+      "sort_order": 8,
+      "icon": null,
+      "deleted_at": "2026-10-01"
+     },
+     {
+      "id": "c-health",
+      "name": "Health",
+      "kind": "expense",
+      "sort_order": 9,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-travel",
+      "name": "Travel",
+      "kind": "expense",
+      "sort_order": 10,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-education",
+      "name": "Education",
+      "kind": "expense",
+      "sort_order": 11,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-personal",
+      "name": "Personal care",
+      "kind": "expense",
+      "sort_order": 12,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-gifts",
+      "name": "Gifts",
+      "kind": "income",
+      "sort_order": 13,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-transfers",
+      "name": "Transfers",
+      "kind": "transfer",
+      "sort_order": 14,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-salary",
+      "name": "Salary",
+      "kind": "income",
+      "sort_order": 15,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-refunds",
+      "name": "Refunds",
+      "kind": "income",
+      "sort_order": 16,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-cashback",
+      "name": "Cashback",
+      "kind": "income",
+      "sort_order": 17,
+      "icon": "Cashback",
+      "deleted_at": null
+     },
+     {
+      "id": "c-bill",
+      "name": "Card bill payment",
+      "kind": "transfer",
+      "sort_order": 18,
+      "icon": "Card bill payment",
+      "deleted_at": null
+     },
+     {
+      "id": "c-people",
+      "name": "From people",
+      "kind": "income",
+      "sort_order": 16,
+      "icon": "From people",
+      "deleted_at": null
+     },
+     {
+      "id": "c-own",
+      "name": "Living expenses",
+      "kind": "expense",
+      "sort_order": 20,
+      "icon": null,
+      "deleted_at": null
+     }
+    ],
+    "plan": {
+     "keep": [
+      {
+       "id": "c-bills",
+       "name": "Bills",
+       "sort_order": 5
+      },
+      {
+       "id": "c-health",
+       "name": "Health",
+       "sort_order": 6
+      },
+      {
+       "id": "c-travel",
+       "name": "Travel",
+       "sort_order": 4
+      },
+      {
+       "id": "c-education",
+       "name": "Other",
+       "sort_order": 7
+      },
+      {
+       "id": "c-transfers",
+       "name": "Transfers",
+       "sort_order": 8
+      },
+      {
+       "id": "c-salary",
+       "name": "Salary",
+       "sort_order": 9
+      },
+      {
+       "id": "c-refunds",
+       "name": "Refunds",
+       "sort_order": 11
+      },
+      {
+       "id": "c-cashback",
+       "name": "Cashback",
+       "sort_order": 12
+      },
+      {
+       "id": "c-bill",
+       "name": "Card bill payment",
+       "sort_order": 13
+      },
+      {
+       "id": "c-people",
+       "name": "From people",
+       "sort_order": 10
+      }
+     ],
+     "moves": [
+      {
+       "id": "c-rent",
+       "name": "Rent",
+       "to": "c-bills",
+       "tag": "rent"
+      },
+      {
+       "id": "c-subscriptions",
+       "name": "Subscriptions",
+       "to": "c-bills",
+       "tag": "subscriptions"
+      },
+      {
+       "id": "c-personal",
+       "name": "Personal care",
+       "to": "c-health",
+       "tag": "personal care"
+      },
+      {
+       "id": "c-education",
+       "name": "Education",
+       "to": "c-education",
+       "tag": "education"
+      }
+     ]
+    }
+   },
+   {
+    "name": "you have an Other of your own",
+    "categories": [
+     {
+      "id": "c-groceries",
+      "name": "Groceries",
+      "kind": "expense",
+      "sort_order": 0,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-food",
+      "name": "Food & dining",
+      "kind": "expense",
+      "sort_order": 1,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-shopping",
+      "name": "Shopping",
+      "kind": "expense",
+      "sort_order": 2,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-transport",
+      "name": "Transport",
+      "kind": "expense",
+      "sort_order": 3,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-fuel",
+      "name": "Fuel",
+      "kind": "expense",
+      "sort_order": 4,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-rent",
+      "name": "Rent",
+      "kind": "expense",
+      "sort_order": 5,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-bills",
+      "name": "Bills & utilities",
+      "kind": "expense",
+      "sort_order": 6,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-subscriptions",
+      "name": "Subscriptions",
+      "kind": "expense",
+      "sort_order": 7,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-entertainment",
+      "name": "Entertainment",
+      "kind": "expense",
+      "sort_order": 8,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-health",
+      "name": "Health",
+      "kind": "expense",
+      "sort_order": 9,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-travel",
+      "name": "Travel",
+      "kind": "expense",
+      "sort_order": 10,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-education",
+      "name": "Education",
+      "kind": "expense",
+      "sort_order": 11,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-personal",
+      "name": "Personal care",
+      "kind": "expense",
+      "sort_order": 12,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-gifts",
+      "name": "Gifts",
+      "kind": "expense",
+      "sort_order": 13,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-transfers",
+      "name": "Transfers",
+      "kind": "transfer",
+      "sort_order": 14,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-salary",
+      "name": "Salary",
+      "kind": "income",
+      "sort_order": 15,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-refunds",
+      "name": "Refunds",
+      "kind": "income",
+      "sort_order": 16,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-cashback",
+      "name": "Cashback",
+      "kind": "income",
+      "sort_order": 17,
+      "icon": "Cashback",
+      "deleted_at": null
+     },
+     {
+      "id": "c-bill",
+      "name": "Card bill payment",
+      "kind": "transfer",
+      "sort_order": 18,
+      "icon": "Card bill payment",
+      "deleted_at": null
+     },
+     {
+      "id": "c-people",
+      "name": "From people",
+      "kind": "income",
+      "sort_order": 16,
+      "icon": "From people",
+      "deleted_at": null
+     },
+     {
+      "id": "c-own",
+      "name": "Living expenses",
+      "kind": "expense",
+      "sort_order": 20,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-other",
+      "name": "other",
+      "kind": "expense",
+      "sort_order": 21,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c-bills",
+      "name": "Bills",
+      "kind": "expense",
+      "sort_order": 22,
+      "icon": null,
+      "deleted_at": null
+     }
+    ],
+    "plan": {
+     "keep": [
+      {
+       "id": "c-health",
+       "name": "Health",
+       "sort_order": 6
+      },
+      {
+       "id": "c-travel",
+       "name": "Travel",
+       "sort_order": 4
+      },
+      {
+       "id": "c-transfers",
+       "name": "Transfers",
+       "sort_order": 8
+      },
+      {
+       "id": "c-salary",
+       "name": "Salary",
+       "sort_order": 9
+      },
+      {
+       "id": "c-refunds",
+       "name": "Refunds",
+       "sort_order": 11
+      },
+      {
+       "id": "c-cashback",
+       "name": "Cashback",
+       "sort_order": 12
+      },
+      {
+       "id": "c-bill",
+       "name": "Card bill payment",
+       "sort_order": 13
+      },
+      {
+       "id": "c-people",
+       "name": "From people",
+       "sort_order": 10
+      },
+      {
+       "id": "c-bills",
+       "name": "Bills",
+       "sort_order": 5
+      }
+     ],
+     "moves": [
+      {
+       "id": "c-fuel",
+       "name": "Fuel",
+       "to": "c-transport",
+       "tag": "fuel"
+      },
+      {
+       "id": "c-rent",
+       "name": "Rent",
+       "to": "c-bills",
+       "tag": "rent"
+      },
+      {
+       "id": "c-bills",
+       "name": "Bills & utilities",
+       "to": "c-bills",
+       "tag": null
+      },
+      {
+       "id": "c-subscriptions",
+       "name": "Subscriptions",
+       "to": "c-bills",
+       "tag": "subscriptions"
+      },
+      {
+       "id": "c-personal",
+       "name": "Personal care",
+       "to": "c-health",
+       "tag": "personal care"
+      },
+      {
+       "id": "c-entertainment",
+       "name": "Entertainment",
+       "to": "c-other",
+       "tag": "entertainment"
+      },
+      {
+       "id": "c-education",
+       "name": "Education",
+       "to": "c-other",
+       "tag": "education"
+      },
+      {
+       "id": "c-gifts",
+       "name": "Gifts",
+       "to": "c-other",
+       "tag": "gifts"
+      }
+     ]
+    }
+   },
+   {
+    "name": "only one to move",
+    "categories": [
+     {
+      "id": "a",
+      "name": "Fuel",
+      "kind": "expense",
+      "sort_order": 4,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "b",
+      "name": "Groceries",
+      "kind": "expense",
+      "sort_order": 0,
+      "icon": null,
+      "deleted_at": null
+     }
+    ],
+    "plan": {
+     "keep": [
+      {
+       "id": "a",
+       "name": "Transport",
+       "sort_order": 3
+      }
+     ],
+     "moves": [
+      {
+       "id": "a",
+       "name": "Fuel",
+       "to": "a",
+       "tag": "fuel"
+      }
+     ]
+    }
+   },
+   {
+    "name": "already short",
+    "categories": [
+     {
+      "id": "a",
+      "name": "Groceries",
+      "kind": "expense",
+      "sort_order": 0,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "b",
+      "name": "Transport",
+      "kind": "expense",
+      "sort_order": 0,
+      "icon": null,
+      "deleted_at": null
+     },
+     {
+      "id": "c",
+      "name": "Pets",
+      "kind": "expense",
+      "sort_order": 0,
+      "icon": null,
+      "deleted_at": null
+     }
+    ],
+    "plan": null
+   }
+  ],
+  "merged": [
+   {
+    "from": {
+     "id": "new",
+     "name": "new",
+     "type": "bank_account",
+     "bank": "Slice",
+     "last4": "2468",
+     "keywords": [],
+     "is_default": false,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    "into": {
+     "id": "mine",
+     "name": "slice",
+     "type": "bank_account",
+     "bank": null,
+     "last4": null,
+     "keywords": [
+      "mini"
+     ],
+     "is_default": false,
+     "balance": "1500",
+     "balance_at": "2026-10-01T10:00:00Z",
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    "result": {
+     "last4": "2468",
+     "bank": "Slice",
+     "keywords": [
+      "mini"
+     ],
+     "is_default": false,
+     "balance": "1500",
+     "balance_at": "2026-10-01T10:00:00Z",
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    }
+   },
+   {
+    "from": {
+     "id": "new",
+     "name": "new",
+     "type": "bank_account",
+     "bank": "HDFC",
+     "last4": "1111",
+     "keywords": [
+      "mini",
+      "hdfcbk"
+     ],
+     "is_default": true,
+     "balance": "20",
+     "balance_at": "2026-11-01T10:00:00Z",
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    "into": {
+     "id": "mine",
+     "name": "mine",
+     "type": "bank_account",
+     "bank": "HDFC",
+     "last4": "4321",
+     "keywords": [
+      "mini"
+     ],
+     "is_default": false,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    },
+    "result": {
+     "last4": "4321",
+     "bank": "HDFC",
+     "keywords": [
+      "mini",
+      "hdfcbk",
+      "x1111",
+      "*1111",
+      "a/c 1111",
+      "ending 1111",
+      "ending with 1111"
+     ],
+     "is_default": true,
+     "balance": "20",
+     "balance_at": "2026-11-01T10:00:00Z",
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": null
+    }
+   },
+   {
+    "from": {
+     "id": "new",
+     "name": "new",
+     "type": "credit_card",
+     "bank": null,
+     "last4": "7788",
+     "keywords": [],
+     "is_default": false,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": "50000",
+     "bill_day": 5,
+     "pays_from": "mine"
+    },
+    "into": {
+     "id": "mine",
+     "name": "mine",
+     "type": "credit_card",
+     "bank": null,
+     "last4": "7788",
+     "keywords": [],
+     "is_default": false,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": null,
+     "bill_day": null,
+     "pays_from": "savings"
+    },
+    "result": {
+     "last4": "7788",
+     "bank": null,
+     "keywords": [],
+     "is_default": false,
+     "balance": null,
+     "balance_at": null,
+     "credit_limit": "50000",
+     "bill_day": 5,
+     "pays_from": "savings"
+    }
+   }
+  ],
+  "categories": [
+   {
+    "id": "c-groceries",
+    "name": "Groceries",
+    "kind": "expense",
+    "sort_order": 0,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-food",
+    "name": "Food & dining",
+    "kind": "expense",
+    "sort_order": 1,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-shopping",
+    "name": "Shopping",
+    "kind": "expense",
+    "sort_order": 2,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-transport",
+    "name": "Transport",
+    "kind": "expense",
+    "sort_order": 3,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-fuel",
+    "name": "Fuel",
+    "kind": "expense",
+    "sort_order": 4,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-rent",
+    "name": "Rent",
+    "kind": "expense",
+    "sort_order": 5,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-bills",
+    "name": "Bills & utilities",
+    "kind": "expense",
+    "sort_order": 6,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-subscriptions",
+    "name": "Subscriptions",
+    "kind": "expense",
+    "sort_order": 7,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-entertainment",
+    "name": "Entertainment",
+    "kind": "expense",
+    "sort_order": 8,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-health",
+    "name": "Health",
+    "kind": "expense",
+    "sort_order": 9,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-travel",
+    "name": "Travel",
+    "kind": "expense",
+    "sort_order": 10,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-education",
+    "name": "Education",
+    "kind": "expense",
+    "sort_order": 11,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-personal",
+    "name": "Personal care",
+    "kind": "expense",
+    "sort_order": 12,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-gifts",
+    "name": "Gifts",
+    "kind": "expense",
+    "sort_order": 13,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-transfers",
+    "name": "Transfers",
+    "kind": "transfer",
+    "sort_order": 14,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-salary",
+    "name": "Salary",
+    "kind": "income",
+    "sort_order": 15,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-refunds",
+    "name": "Refunds",
+    "kind": "income",
+    "sort_order": 16,
+    "icon": null,
+    "deleted_at": null
+   },
+   {
+    "id": "c-cashback",
+    "name": "Cashback",
+    "kind": "income",
+    "sort_order": 17,
+    "icon": "Cashback",
+    "deleted_at": null
+   },
+   {
+    "id": "c-bill",
+    "name": "Card bill payment",
+    "kind": "transfer",
+    "sort_order": 18,
+    "icon": "Card bill payment",
+    "deleted_at": null
+   },
+   {
+    "id": "c-people",
+    "name": "From people",
+    "kind": "income",
+    "sort_order": 16,
+    "icon": "From people",
+    "deleted_at": null
+   },
+   {
+    "id": "c-own",
+    "name": "Living expenses",
+    "kind": "expense",
+    "sort_order": 20,
+    "icon": null,
+    "deleted_at": null
+   }
+  ],
+  "rules": [
+   {
+    "id": "r-meera",
+    "merchant_key": "vpa meera9",
+    "category_id": "c-salary",
+    "payment_method_id": null,
+    "deleted_at": null
+   },
+   {
+    "id": "r-ravi",
+    "merchant_key": "ravi77",
+    "category_id": "c-salary",
+    "payment_method_id": null,
+    "deleted_at": null
+   },
+   {
+    "id": "r-acme",
+    "merchant_key": "acme steel",
+    "category_id": "c-salary",
+    "payment_method_id": null,
+    "deleted_at": null
+   },
+   {
+    "id": "r-loan",
+    "merchant_key": "goodwill finance",
+    "category_id": "c-salary",
+    "payment_method_id": null,
+    "deleted_at": null
+   },
+   {
+    "id": "r-chai",
+    "merchant_key": "chai point",
+    "category_id": "c-food",
+    "payment_method_id": null,
+    "deleted_at": null
+   }
+  ],
+  "entries": [
+   {
+    "entry": {
+     "id": "person in",
+     "raw_sms": "Rs.4000.00 credited to HDFC Bank A/c XX4321 on 21-10-26 from VPA meera9@okicici (UPI 612345670002)",
+     "merchant": "VPA meera9@okicici (UPI 612345670002)",
+     "merchant_key": "vpa meera9",
+     "category_id": "c-salary",
+     "direction": "credit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "merchant": "meera9@okicici",
+     "merchant_key": "meera9",
+     "ref_no": "612345670002",
+     "category_id": "c-people"
+    }
+   },
+   {
+    "entry": {
+     "id": "person out",
+     "raw_sms": "Sent Rs.250.00 from HDFC Bank A/c XX4321 on 20-10-26 to VPA ravi77@okaxis (UPI 612345670001). Not you? Call 18002586161",
+     "merchant": "ravi77@okaxis",
+     "merchant_key": "ravi77",
+     "category_id": "c-salary",
+     "direction": "debit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "ref_no": "612345670001",
+     "category_id": null
+    }
+   },
+   {
+    "entry": {
+     "id": "named by you",
+     "raw_sms": "Sent Rs.250.00 from HDFC Bank A/c XX4321 on 20-10-26 to VPA ravi77@okaxis (UPI 612345670001). Not you? Call 18002586161",
+     "merchant": "Ravi, for the tent",
+     "merchant_key": "ravi",
+     "category_id": "c-own",
+     "direction": "debit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "ref_no": "612345670001"
+    }
+   },
+   {
+    "entry": {
+     "id": "company",
+     "raw_sms": "INR 30,000.00 credited to HDFC Bank A/c XX4321 on 01-10-26 by NEFT from ACME STEEL LIMITED. Ref CITIN00612345678",
+     "merchant": "ACME STEEL LIMITED",
+     "merchant_key": "acme steel",
+     "category_id": "c-salary",
+     "direction": "credit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "ref_no": "CITIN00612345678"
+    }
+   },
+   {
+    "entry": {
+     "id": "loan",
+     "raw_sms": "INR 20,000.00 credited to HDFC Bank A/c XX4321 on 02-10-26 by NEFT from GOODWILL FINANCE LIMITED. Ref CITIN00612345679",
+     "merchant": "GOODWILL FINANCE LIMITED",
+     "merchant_key": "goodwill finance",
+     "category_id": "c-salary",
+     "direction": "credit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "ref_no": "CITIN00612345679",
+     "category_id": null
+    }
+   },
+   {
+    "entry": {
+     "id": "loan you sorted",
+     "raw_sms": "INR 20,000.00 credited to HDFC Bank A/c XX4321 on 02-10-26 by NEFT from GOODWILL FINANCE LIMITED. Ref CITIN00612345679",
+     "merchant": "GOODWILL FINANCE LIMITED",
+     "merchant_key": "goodwill finance",
+     "category_id": "c-own",
+     "direction": "credit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "ref_no": "CITIN00612345679"
+    }
+   },
+   {
+    "entry": {
+     "id": "card bill",
+     "raw_sms": "Payment of Rs.4,500.00 received towards your SBI Credit Card ending 1046 on 27/10/26.",
+     "merchant": null,
+     "merchant_key": null,
+     "category_id": "c-salary",
+     "direction": "credit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "category_id": "c-bill"
+    }
+   },
+   {
+    "entry": {
+     "id": "no category yet",
+     "raw_sms": "Rs.99.00 spent on your SBI Credit Card ending 1046 at ZEPTO MARKETPLACE PVT LTD on 22/10/26.",
+     "merchant": "ZEPTO MARKETPLACE PVT LTD",
+     "merchant_key": "zepto marketplace",
+     "category_id": null,
+     "direction": "debit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "merchant": "Zepto",
+     "merchant_key": "zepto",
+     "category_id": "c-groceries"
+    }
+   },
+   {
+    "entry": {
+     "id": "category you chose",
+     "raw_sms": "Rs.99.00 spent on your SBI Credit Card ending 1046 at ZEPTO MARKETPLACE PVT LTD on 22/10/26.",
+     "merchant": "ZEPTO MARKETPLACE PVT LTD",
+     "merchant_key": "zepto marketplace",
+     "category_id": "c-shopping",
+     "direction": "debit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": {
+     "merchant": "Zepto",
+     "merchant_key": "zepto"
+    }
+   },
+   {
+    "entry": {
+     "id": "number you typed",
+     "raw_sms": "Sent Rs.250.00 from HDFC Bank A/c XX4321 on 20-10-26 to VPA ravi77@okaxis (UPI 612345670001). Not you? Call 18002586161",
+     "merchant": "Ravi",
+     "merchant_key": "ravi",
+     "category_id": "c-own",
+     "direction": "debit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": "TENT-1",
+     "deleted_at": null
+    },
+    "patch": null
+   },
+   {
+    "entry": {
+     "id": "by hand",
+     "raw_sms": null,
+     "merchant": "ZEPTO MARKETPLACE",
+     "merchant_key": "zepto marketplace",
+     "category_id": "c-salary",
+     "direction": "debit",
+     "amount": "100",
+     "occurred_on": "2026-10-20",
+     "ref_no": null,
+     "deleted_at": null
+    },
+    "patch": null
+   }
+  ],
+  "wrongRules": [
+   "vpa meera9",
+   "ravi77",
+   "goodwill finance"
+  ]
+ },
  "stableIds": [
   {
    "text": "",

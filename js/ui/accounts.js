@@ -1,8 +1,9 @@
 // Accounts screen: what you have, what you owe, and for each account what came in and went out in a month.
 import { liveRows } from '../db.js';
-import { overview } from '../accounts.js';
+import { overview, sideOf } from '../accounts.js';
 import { h, $, mount, fromPaise, today, monthKey, shiftMonth, monthLabel, dayLabel } from './dom.js';
 import { TYPES, editMethod } from './pickers.js';
+import { mergeAccounts } from './tidy.js';
 import { seeAccount } from './list.js';
 
 const state = { account: null, month: monthKey() };   // account: the id of the one that is open
@@ -65,6 +66,7 @@ function limit(a) {
 function one(a, methods) {
   const { account, month: m } = a;
   const card = a.side === 'owe';
+  const others = methods.filter(x => x.id !== account.id && sideOf(x) === a.side && !x.archived);
   const linked = methods.filter(x => x.pays_from === account.id && x.id !== account.id).map(x => x.name);
   const source = methods.find(x => x.id === account.pays_from)?.name;
   const go = by => { state.month = shiftMonth(state.month, by); showAccounts(); };
@@ -95,5 +97,9 @@ function one(a, methods) {
       h('dl', { class: 'sums-list' }, rows.map(([label, sum, came]) => [h('dt', {}, label), h('dd', { class: came ? 'came' : '' }, (came ? '+' : '') + fromPaise(sum))]),
         m.refund + m.cashback > 0 && [h('dt', { class: 'total' }, 'Spent after refunds and cashback'), h('dd', { class: 'total' }, fromPaise(m.spent - m.refund - m.cashback))]),
       h('button', { onclick: () => seeAccount(account, state.month) }, 'See the entries')),
+    others.length > 0 && h('section', { class: 'card' },
+      h('h3', {}, 'The same account twice?'),
+      h('p', { class: 'muted' }, 'Move everything here into another one. It learns the number of this one, so its next SMS finds it.'),
+      h('button', { onclick: async () => { const id = await mergeAccounts(account, others); if (id) enter(id); } }, 'Merge into…')),
   ];
 }

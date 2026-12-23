@@ -10,6 +10,7 @@ import { toCsv } from '../csv.js';
 import { h, $, mount, toast, download, formDialog, today, monthKey, shiftMonth, monthLabel } from './dom.js';
 import { installCard } from './install.js';
 import { TYPES, editMethod } from './pickers.js';
+import { shorterListCard, improveCard } from './tidy.js';
 
 let lastStatus = null;
 addEventListener('sync-status', e => { lastStatus = e.detail; paintSync(); });
@@ -22,13 +23,16 @@ export async function showSettings() {
   const [user, methods, categories, rules, keepRaw] = await Promise.all([
     currentUser(), liveRows('payment_methods'), liveRows('categories'), liveRows('merchant_rules'), getMeta('keepRawSms', true)]);
   categories.sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));
+  const shorter = await shorterListCard({ onDone: showSettings, always: true });
   mount(root,
     connection(user),
     account(user),
     h('section', { class: 'card', id: 'sync-box' }),
     installCard(),
     methodsSection(methods),
+    shorter,
     categoriesSection(categories),
+    improveCard({ onDone: showSettings }),
     rulesSection(rules, categories),
     dataSection(),
     h('section', { class: 'card' },

@@ -53,6 +53,7 @@ fun parityDifferences(goldenJson: String): List<String> {
     for (row in g.rows("merchantKeys")) check("merchantKey(${row.text("name")})", row.text("key"), merchantKey(row.text("name")))
     for (row in g.rows("brands")) check("brandOf(${row.text("name")})", listOf(row.text("brand"), row.text("category")), brandOf(row.text("name")).let { listOf(it?.name, it?.category) })
     money(g.getValue("money").jsonObject, ::check)
+    tidy(g.getValue("tidy").jsonObject, ::check)
     for (row in g.rows("stableIds")) check("stableId(${row.text("text")})", row.text("id"), stableId(row.text("text")!!))
     return out
 }
@@ -92,6 +93,38 @@ private fun money(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
         billCycle(c.text("day")!!.toInt(), LocalDate.parse(c.text("today")!!)).let { listOf(it.from.toString(), it.bill.toString()) })
     check("csv", g.text("csv"), toCsv(entries, known))
     check("csv of October", g.text("csvOctober"), toCsv(entries, known, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), messages = false))
+}
+
+/** js/tidy.js, and the categories a new device starts with. */
+private fun tidy(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
+    fun JsonObject.category() = Category(text("id")!!, text("name")!!, text("kind")!!, text("sort_order")!!.toInt(), text("deleted_at") != null, text("icon"))
+    fun JsonObject.method() = Method(text("id"), text("name")!!, text("type")!!, text("bank"), text("last4"), strings("keywords"), text("is_default") == "true",
+        balancePaise = text("balance")?.let(::parsePaise), balanceAt = text("balance_at")?.let { OffsetDateTime.parse(it).toInstant() }, limitPaise = text("credit_limit")?.let(::parsePaise),
+        billDay = text("bill_day")?.toInt(), paysFrom = text("pays_from"))
+    check("starters", g.rows("starters").map { listOf(it.text("name"), it.text("kind"), it.text("icon"), it.text("key")) }, STARTER_CATEGORIES.map { listOf(it.name, it.kind, it.role, it.key) })
+
+    for (list in g.rows("lists")) {
+        val ours = shorterList(list.rows("categories").map { it.category() })
+        val web = list["plan"] as? JsonObject
+        check("shorter list: ${list.text("name")}", web?.rows("keep")?.map { Kept(it.text("id")!!, it.text("name")!!, it.text("sort_order")!!.toInt()) }, ours?.keep)
+        check("moves: ${list.text("name")}", web?.rows("moves")?.map { CategoryMove(it.text("id")!!, it.text("name")!!, it.text("to")!!, it.text("tag")) }, ours?.moves)
+    }
+    for (pair in g.rows("merged")) {
+        val into = pair.getValue("into").jsonObject
+        check("merged into ${into.text("name")}", JsonObject(into + pair.getValue("result").jsonObject).method(), mergedMethod(pair.getValue("from").jsonObject.method(), into.method()))
+    }
+    val categories = g.rows("categories").map { it.category() }
+    val rules = g.rows("rules").map { Rule(it.text("merchant_key")!!, it.text("category_id"), it.text("payment_method_id")) }
+    val better = g.rows("entries").mapNotNull { t ->
+        val entry = t.getValue("entry").jsonObject.run { FromSms(text("id")!!, text("raw_sms"), text("direction")!!, text("merchant"), text("merchant_key"), text("ref_no"), text("category_id")) }
+        val patch = t["patch"] as? JsonObject
+        fun now(key: String, before: String?) = if (patch != null && key in patch) patch.text(key) else before
+        val web = entry.copy(merchant = now("merchant", entry.merchant), merchantKey = now("merchant_key", entry.merchantKey), refNo = now("ref_no", entry.refNo), categoryId = now("category_id", entry.categoryId))
+        val ours = betterEntry(entry, rules, categories)
+        check("improved: ${entry.id}", web.takeIf { patch != null }, ours?.after)
+        ours
+    }
+    check("wrong rules", g.strings("wrongRules"), wrongRules(better, emptyList(), rules, categories))
 }
 
 private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull

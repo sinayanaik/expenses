@@ -70,13 +70,15 @@ const val CASHBACK = "Cashback"
 const val REFUNDS = "Refunds"
 const val CARD_BILL = "Card bill payment"
 const val PEOPLE = "From people"
-private const val SALARY = "Salary"
+const val SALARY = "Salary"
 
 /** The shorter list: where the detailed starter categories went. */
 val HOME_OF = mapOf(
     "Fuel" to "Transport", "Rent" to "Bills", "Bills & utilities" to "Bills", "Subscriptions" to "Bills",
     "Personal care" to "Health", "Entertainment" to "Other", "Education" to "Other", "Gifts" to "Other",
 )
+val SHORT_LIST = listOf("Groceries", "Food & dining", "Shopping", "Transport", "Travel", "Bills", "Health", "Other", "Transfers",
+    SALARY, PEOPLE, REFUNDS, CASHBACK, CARD_BILL)
 
 /** Whether a category is one of those four. The starter rows carry it in their icon, so that you can rename them. */
 fun Category?.hasRole(role: String) = this != null && (this.role == role || name.lower() == role.lower())
@@ -128,7 +130,7 @@ fun ruleKey(key: String, direction: String) = if (direction == "credit") "+$key"
 
 /** What you taught the app about this name, or null. */
 fun ruleFor(p: ParsedSms, rules: List<Rule>, categories: List<Category>): Rule? {
-    val keys = listOfNotNull(p.merchantKey, p.seen.merchantKey).distinct()                 // earlier versions had other names
+    val keys = (listOf(p.merchantKey) + p.seen.merchants.map(::firstKey)).filterNotNull().distinct()      // earlier versions had other names
     fun find(way: String) = keys.firstNotNullOfOrNull { k -> rules.firstOrNull { !it.deleted && it.merchantKey == ruleKey(k, way) } }
     if (p.direction == "credit") find("credit")?.let { return it }
     val plain = find("debit") ?: return null
@@ -136,7 +138,7 @@ fun ruleFor(p: ParsedSms, rules: List<Rule>, categories: List<Category>): Rule? 
     return when {
         p.direction == "debit" -> plain.takeIf { c?.kind != "income" }                     // from money in, before the two were told apart
         REFUND.containsMatchIn(p.raw) -> plain
-        c?.kind == "expense" || (c?.name == SALARY && isPerson(p)) -> null                 // Salary was a guess for everyone
+        c?.kind == "expense" || (c?.name == SALARY && (isPerson(p) || LENDER.containsMatchIn(p.merchant.orEmpty()))) -> null    // Salary was a guess for everyone
         else -> plain
     }
 }

@@ -49,12 +49,12 @@ export const shortDate = date => new Date(`${date}T00:00:00`).toLocaleDateString
 
 // A short message at the bottom, one at a time. With `undo` it has a button that takes the step back, and stays longer.
 let shown = null;
-export function toast(message, { undo } = {}) {
+export function toast(message, { undo, stay = 7000 } = {}) {
   shown?.remove();
   const el = shown = h('div', { class: 'toast', role: 'status' }, h('span', {}, message),
     undo && h('button', { type: 'button', onclick: async () => { el.remove(); await undo(); } }, 'Undo'));
   document.body.append(el);
-  setTimeout(() => el.remove(), undo ? 7000 : 2500);
+  setTimeout(() => el.remove(), undo ? stay : 2500);
 }
 
 // Save a string as a file the user downloads

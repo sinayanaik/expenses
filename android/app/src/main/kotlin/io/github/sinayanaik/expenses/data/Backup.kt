@@ -2,7 +2,7 @@ package io.github.sinayanaik.expenses.data
 
 import androidx.room.withTransaction
 import io.github.sinayanaik.expenses.core.CsvEntry
-import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
+import io.github.sinayanaik.expenses.core.STARTER_KEYS
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.core.toCsv
 import io.github.sinayanaik.expenses.core.transactionKey
@@ -81,7 +81,7 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
         }
 
         // A starter row keeps its id when it is renamed, so look at the id and not at the name
-        val starters = (STARTER_CATEGORIES.map { ":cat:${it.first}" } + STARTER_CARD).flatMap { key -> listOf(stableId(Ledger.LOCAL + key) to key, stableId(owner + key) to key) }.toMap()
+        val starters = (STARTER_KEYS + STARTER_CARD).flatMap { key -> listOf(stableId(Ledger.LOCAL + key) to key, stableId(owner + key) to key) }.toMap()
         add(METHODS, { starters[it.id] }) { m ->
             dao.methods().firstOrNull { if (it.last4 != null && m.last4 != null) it.last4 == m.last4 && it.bank.equals(m.bank, ignoreCase = true) else it.name.equals(m.name, ignoreCase = true) }
         }

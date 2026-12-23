@@ -105,14 +105,15 @@ fun MethodsScreen(model: SettingsViewModel, onBack: () -> Unit) {
 }
 
 @Composable
-fun CategoriesScreen(model: SettingsViewModel, onBack: () -> Unit) {
+fun CategoriesScreen(model: SettingsViewModel, onShorter: () -> Unit, onBack: () -> Unit, messages: @Composable () -> Unit = {}) {
     val lists by model.lists.collectAsState()
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val at = rememberLazyListState()
     val all = lists?.categories.orEmpty()
     val row = all.firstOrNull { it.id == editing }
     if (row != null || editing == ADD) CategoryForm(model, row, all) { editing = null }
-    else ListPage("Categories", onBack, at) {
+    else ListPage("Categories", onBack, at, messages) {
+        item { ShorterList(lists?.known?.categories.orEmpty(), onShorter) }
         item { Note("Entries in a Transfer category are money moved between your own accounts. Stats and budgets leave them out.") }
         for ((kind, label) in KINDS) {
             val some = all.filter { it.kind == kind }

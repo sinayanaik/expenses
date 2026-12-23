@@ -50,6 +50,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.sms.LastSms
 import io.github.sinayanaik.expenses.ui.shortDate
@@ -557,8 +558,8 @@ class ScreensTest {
         val first = today.withDayOfMonth(1)
         for (ago in 0L..6L) {
             val month = first.minusMonths(ago)
-            add(18000, month, "Mr Rao", "Rent", upi)
-            add(649, month, "Netflix", "Entertainment")
+            add(18000, month, "Mr Rao", "Bills", upi)
+            add(649, month, "Netflix", "Other")
             add(1200 + 310 * ago.toInt(), month, "Zepto", "Groceries", tags = listOf("home"))
             add(450 * (1 + ago.toInt() % 3), month, "Swiggy", "Food & dining", upi)
             add(82000, month, "Acme Ltd", "Salary", upi, "credit")
@@ -576,7 +577,7 @@ class ScreensTest {
             see("₹82,000.00")
             see("Last six months")
             picture("stats")
-            scrollTo("Spend by category"); see("Rent"); see("79%")
+            scrollTo("Spend by category"); see("Bills"); see("79%")
             picture("stats-categories")
             scrollTo("Every month"); see("Netflix"); see("7 months in a row")
             picture("stats-regular")
@@ -618,7 +619,7 @@ class ScreensTest {
             ui.onNode(hasText("Category") and hasClickAction()).performScrollTo().performClick()
             see("All categories")
             picture("filter-menu")
-            ui.onNodeWithText("Entertainment").performClick()
+            ui.onNodeWithText("Other").performClick()
             see("1 entry"); see("Spent ₹649.00")
             tap("Clear"); see("8 entries")
             ui.onNode(hasText("Payment method") and hasClickAction()).performScrollTo().performClick()
@@ -641,12 +642,12 @@ class ScreensTest {
             see("Off. Entries are only on this phone")
             picture("settings")
             tap("Categories"); see("Transfer category")
-            tap("Entertainment"); see("Edit category")
+            tap("Other"); see("Edit category")
             ui.onNode(hasSetTextAction()).performTextReplacement("groceries"); see("There is one with this name")
             ui.onNode(hasSetTextAction()).performTextReplacement("Fun"); tap("Save"); see("Fun")
             picture("categories-page")
-            tap("Rent"); see("Edit category"); tap("Delete"); see("Delete Rent? 7 entries will have no category."); ui.onAllNodesWithText("Delete").onLast().performClick()
-            until("still there") { !has("Rent") }
+            tap("Bills"); see("Edit category"); tap("Delete"); see("Delete Bills? 7 entries will have no category."); ui.onAllNodesWithText("Delete").onLast().performClick()
+            until("still there") { !has("Bills") }
             back(it); see("Learned rules"); tap("Learned rules"); see("mr rao"); see("Deleted category")
             picture("rules")
             tap("netflix"); see("Fun"); tap("Groceries"); see("Learned rules")
@@ -659,8 +660,61 @@ class ScreensTest {
             ui.onNodeWithText("Name").performTextInput("Wallet"); tap("Save"); see("Wallet")
         }
         val known = runBlocking { app.ledger.known() }
-        assertEquals(listOf(true, false), listOf("Fun", "Rent").map { name -> known.categories.any { it.name == name } })
+        assertEquals(listOf(true, false), listOf("Fun", "Bills").map { name -> known.categories.any { it.name == name } })
         assertEquals(setOf("SBI Credit Card", "Wallet"), known.methods.map { it.name }.toSet())
+    }
+
+    /** A phone that has been in use since an earlier version: the longer list, and entries as that version read them. */
+    private fun fromBefore() = runBlocking {
+        fun category(name: String) = """{"id":"${stableId("local:cat:$name")}","name":"$name","kind":"expense"}"""
+        app.backup.import("""{"tables":{
+            "payment_methods":[{"id":"hdfc","name":"HDFC Account ••4321","type":"bank_account","bank":"HDFC","last4":"4321"},{"id":"savings","name":"Savings","type":"bank_account"}],
+            "categories":[${listOf("Bills & utilities", "Entertainment", "Fuel", "Rent").joinToString { category(it) }}],
+            "transactions":[
+              {"id":"rent","amount":18000,"direction":"debit","occurred_on":"2026-10-01","merchant":"Mr Rao","merchant_key":"mr rao","category_id":"${stableId("local:cat:Rent")}"},
+              {"id":"person","amount":4000,"direction":"credit","occurred_on":"2026-10-21","merchant":"VPA meera9@okicici (UPI 612345670002)","merchant_key":"vpa meera9","category_id":"${stableId("local:cat:Salary")}",
+               "payment_method_id":"hdfc","source":"sms","raw_sms":"Rs.4000.00 credited to HDFC Bank A/c XX4321 on 21-10-26 from VPA meera9@okicici (UPI 612345670002)"},
+              {"id":"shop","amount":99,"direction":"debit","occurred_on":"2026-10-22","merchant":"ZEPTO MARKETPLACE PVT LTD","merchant_key":"zepto marketplace",
+               "source":"sms","raw_sms":"Rs.99.00 spent on your SBI Credit Card ending 1046 at ZEPTO MARKETPLACE PVT LTD on 22/10/26."},
+              {"id":"named","amount":250,"direction":"debit","occurred_on":"2026-10-20","merchant":"Ravi, tent","merchant_key":"ravi tent","category_id":"${stableId("local:cat:Shopping")}",
+               "source":"sms","raw_sms":"Sent Rs.250.00 from HDFC Bank A/c XX4321 on 20-10-26 to VPA ravi77@okaxis (UPI 612345670001). Not you? Call 18002586161"}]}}""")
+    }
+
+    @Test fun offersTheShorterList() {
+        fromBefore()
+        main {
+            see("8 for spending instead of 10"); see("Bills with Bills & utilities, Rent"); see("Other with Entertainment")
+            picture("shorter-list")
+            tap("Use it"); see("You have the shorter list")
+            until("still offered") { !has("Use it") }
+            assertEquals(listOf("Bills", listOf("rent")), runBlocking { app.ledger.entry("rent")!!.let { listOf(app.ledger.known().category(it.categoryId)?.name, it.tags) } })
+            tap("Undo"); see("Keep mine"); tap("Keep mine")
+            until("still offered") { !has("Use it") }
+            tab("Settings"); tap("Categories"); see("Use it"); tap("Use it"); see("You have the shorter list")
+            until("still there") { !has("Fuel") }
+        }
+    }
+
+    @Test fun improvesSavedEntriesAndMergesAccounts() {
+        fromBefore()
+        main {
+            tab("Settings"); scrollTo("Improve saved entries"); tap("Improve saved entries")
+            see("Change 3 entries"); see("Salary → From people"); see("meera9@okicici"); see("Add the payment number to 1 entry")
+            picture("improve")
+            row("ZEPTO MARKETPLACE").performClick(); tap("Change 2 entries")
+            see("Changed 2 entries")
+            val after = everything().associateBy { it.id }
+            assertEquals(listOf("meera9@okicici", "612345670002"), after.getValue("person").let { listOf(it.merchant, it.refNo) })
+            assertEquals(listOf("Ravi, tent", "612345670001"), after.getValue("named").let { listOf(it.merchant, it.refNo) })
+            assertEquals("unticked", "ZEPTO MARKETPLACE PVT LTD", after.getValue("shop").merchant)
+
+            tab("Accounts"); tap("HDFC Account ••4321"); scrollTo("Merge into…"); tap("Merge into…")
+            see("Merge HDFC Account ••4321 into")
+            picture("merge")
+            tap("Savings"); see("is part of Savings now")
+            until("not merged") { everything().first { it.id == "person" }.paymentMethodId == "savings" }
+            see("4321")
+        }
     }
 
     @Test fun preferencesAndTester() = main {

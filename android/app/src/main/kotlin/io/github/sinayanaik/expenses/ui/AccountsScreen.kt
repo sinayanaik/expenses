@@ -39,6 +39,7 @@ import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.Side
 import io.github.sinayanaik.expenses.core.overview
 import io.github.sinayanaik.expenses.core.rupees
+import io.github.sinayanaik.expenses.core.sideOf
 import io.github.sinayanaik.expenses.data.Entries
 import java.time.LocalDate
 import java.time.YearMonth
@@ -48,7 +49,7 @@ private const val ADD = "new"                                    // in place of 
 
 /** What you have, what you owe, and for each account what came in and went out. [open]: the id of the one on screen. The web app's js/ui/accounts.js. */
 @Composable
-fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, month: YearMonth, onMonth: (YearMonth) -> Unit, onSave: (Method) -> Unit, onSee: (Look) -> Unit,
+fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, month: YearMonth, onMonth: (YearMonth) -> Unit, onSave: (Method) -> Unit, onSee: (Look) -> Unit, onMerge: (Method, Method) -> Unit,
     messages: @Composable () -> Unit, tabs: @Composable () -> Unit) {
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val today = LocalDate.now()
@@ -72,7 +73,8 @@ fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, 
                 state == null -> All(o, onOpen) { editing = it }
                 else -> {
                     PageTitle(state.account.name) { onOpen(null) }
-                    One(state, entries.known.allMethods, month, onMonth, onEdit = { editing = state.account.id }) { onSee(Look(Period.Month(month), Filter(accountId = state.account.id))) }
+                    val others = entries.known.allMethods.filter { it.id != state.account.id && sideOf(it) == state.side && !it.archived }
+                    One(state, entries.known.allMethods, month, onMonth, onEdit = { editing = state.account.id }, others, onMerge = { onMerge(state.account, it) }) { onSee(Look(Period.Month(month), Filter(accountId = state.account.id))) }
                 }
             }
         }
@@ -136,7 +138,9 @@ private fun Limit(a: AccountState) {
 }
 
 @Composable
-private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMonth: (YearMonth) -> Unit, onEdit: () -> Unit, onSee: () -> Unit) {
+private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMonth: (YearMonth) -> Unit, onEdit: () -> Unit, others: List<Method>, onMerge: (Method) -> Unit, onSee: () -> Unit) {
+    var merging by rememberSaveable { mutableStateOf(false) }
+    if (merging) MergeDialog(a.account, others, onPick = { merging = false; onMerge(it) }, onClose = { merging = false })
     val account = a.account
     val card = a.side == Side.OWE
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -160,6 +164,12 @@ private fun One(a: AccountState, methods: List<Method>, month: YearMonth, onMont
             Section("Money in and out") {
                 Sums(a.month, card)
                 OutlinedButton(onSee) { Text("See the entries", color = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        if (others.isNotEmpty()) item(key = "merge") {
+            Section("The same account twice?") {
+                Note("Move everything here into another one. It learns the number of this one, so its next SMS finds it.")
+                OutlinedButton({ merging = true }) { Text("Merge into…", color = MaterialTheme.colorScheme.primary) }
             }
         }
     }
