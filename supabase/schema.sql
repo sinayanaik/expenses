@@ -19,6 +19,11 @@ create table payment_methods (
   keywords    text[] not null default '{}',           -- extra hints, e.g. {'sbicard'}
   is_default  boolean not null default false,         -- preselected for manual entries
   archived    boolean not null default false,
+  balance      numeric(12,2),                         -- what it had, or what you owed on a credit card, ...
+  balance_at   timestamptz,                           -- ... at this moment. Later entries are added on the device
+  credit_limit numeric(12,2),
+  bill_day     int check (bill_day between 1 and 31),
+  pays_from    uuid references payment_methods(id),   -- a debit card or UPI spends what this account has
   updated_at  timestamptz not null default now(),
   deleted_at  timestamptz
 );

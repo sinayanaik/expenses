@@ -18,6 +18,21 @@ const NOT_A_TXN = /\b(OTP|one time password|is due|due date|statement|min(?:imum
 const CREDIT_WORDS = /\b(credited|received|refund(?:ed)?|reversed|reversal|cashback|deposited)\b/i;
 const DEBIT_WORDS  = /\b(spent|debited|paid|withdrawn|purchase|sent|used|txn of|transaction of|charged)\b/i;
 
+// "Payment of Rs.4,500 received on your card. Your available limit is Rs.55,000": a payment, although it ends like an alert
+const CARD_PAID = /\bpayment\b.*\b(?:received|credited)\b|\breceived\b.*\bpayment\b/i;
+const LIMIT_LEFT = /\bavailable (?:credit )?limit is\b/gi;
+export const looksLikeAlert = s => NOT_A_TXN.test(CARD_PAID.test(s) ? s.replace(LIMIT_LEFT, '') : s);
+
+// "Refund of Rs.799 for your purchase", "Rs.50 cashback": money that comes back, whatever else the SMS mentions
+const MONEY_BACK = /\b(?:refund|cash ?back|reversal)\s+(?:amount\s+)?(?:of\s+)?(?:Rs\.?|INR|₹)\s*[\d,]|(?:Rs\.?|INR|₹)\s*[\d,]+(?:\.\d{1,2})?\s+(?:(?:has|have|is|was|been|as)\s+){0,2}(?:refund|cash ?back|reversed)/i;
+const ANY_SUM = /(?:Rs\.?|INR|₹)\s*[\d,]*\d/i;
+
+// Only when it is the first amount: "Rs.500 paid to X. Cashback of Rs.10 received" is a payment of 500
+function isMoneyBack(s) {
+  const m = s.match(MONEY_BACK);
+  return !!m && s.search(ANY_SUM) >= m.index;
+}
+
 const pad = n => String(n).padStart(2, '0');
 const fullYear = y => (y.length === 2 ? 2000 + Number(y) : Number(y));
 
@@ -46,11 +61,21 @@ function parseInstrument(s) {
   // A/c XX1234, A/C no. *1234, account ending 1234
   m = s.match(/(?:a\/c|acct|account)[^\d]{0,15}?[x*]*\s*(\d{3,6})\b/i);
   if (m) return { type: 'bank_account', last4: m[1].slice(-4) };
+  m = s.match(/\byour\s+(?:[a-z]+\s+){0,3}(credit|debit)\s+card\b/i);           // "credited to your SBI Credit Card", no number
+  if (m) return { type: `${m[1].toLowerCase()}_card`, last4: null };
   if (/\bupi\b|VPA/i.test(s)) return { type: 'upi', last4: null };
   return { type: null, last4: null };
 }
 
-function parseMerchant(s, direction) {
+// A payment that says which account it left: that one is yours, and a card named after it is what was paid
+const FROM_ACCOUNT = /\bfrom\s+(?:your\s+)?([^.;]{0,30}?)\s*(?:a\/c|acct|account)[^\d]{0,15}?[x*]*\s*(\d{3,6})\b/i;
+
+// "MYNTRA has been credited to your ICICI Bank Card" -> "MYNTRA". "your SBI Credit Card" is not a merchant.
+const AFTER_NAME = /\s+(?:has|have|is|was)\s+(?:been\s+)?(?:credited|debited|refunded|reversed|processed|received)\b.*$/i;
+const OWN = /^(?:your|my|a\/c|acct|account)\b/i;
+const cleanName = name => OWN.test(name) ? null : name.replace(AFTER_NAME, '') || null;
+
+function parseMerchant(s, direction, clean = x => x) {
   const END = String.raw`(?=\s+(?:on|via|ref\w*|UPI|Avl|Txn|has|is|was|credited|debited)\b|\.\s|\.?$)`;
   const toP = new RegExp(String.raw`\b(?:trf to|to)\s+(?!VPA\b)(.+?)` + END, 'i');   // paid to SWIGGY on ...
   const fromP = new RegExp(String.raw`\bfrom\s+(?!(?:your|a\/c)\b)(.+?)` + END, 'i'); // from RAHUL KUMAR.
@@ -64,7 +89,8 @@ function parseMerchant(s, direction) {
   ];
   for (const p of patterns) {
     const m = s.match(p);
-    if (m) return m[1].replace(/\s+/g, ' ').trim().replace(/[.,;:]+$/, '');
+    const name = m && clean(m[1].replace(/\s+/g, ' ').trim().replace(/[.,;:]+$/, ''));
+    if (name || (m && clean !== cleanName)) return name;
   }
   return null;
 }
@@ -85,12 +111,16 @@ export function parseSms(raw) {
   const amount = parseAmount(s);
   const warnings = [];
   if (amount == null) warnings.push('No amount found');
-  if (NOT_A_TXN.test(s)) warnings.push('Looks like an alert, not a transaction');
+  if (looksLikeAlert(s)) warnings.push('Looks like an alert, not a transaction');
 
-  const direction = CREDIT_WORDS.test(s) && !DEBIT_WORDS.test(s) ? 'credit' : 'debit';
-  const bank = (BANKS.find(([, re]) => re.test(s)) || [null])[0];
-  const instrument = parseInstrument(s);
-  const merchant = parseMerchant(s, direction);
+  const words = CREDIT_WORDS.test(s) && !DEBIT_WORDS.test(s) ? 'credit' : 'debit';
+  const direction = isMoneyBack(s) ? 'credit' : words;
+  const named = parseInstrument(s);
+  const from = direction === 'debit' && named.type !== 'debit_card' ? s.match(FROM_ACCOUNT) : null;
+  const instrument = from ? { type: 'bank_account', last4: from[2].slice(-4) } : named;
+  const bankIn = text => BANKS.find(([, re]) => re.test(text))?.[0] ?? null;
+  const bank = (from && bankIn(from[1])) ?? bankIn(s);
+  const merchant = parseMerchant(s, direction, cleanName);
   const ref = (s.match(/\b(?:UPI\s*)?(?:Ref(?:erence)?|Txn(?:\s*ID)?)\s*(?:no|num(?:ber)?|id)?\.?[:\s#]*(\d{6,}|[A-Z0-9]{8,})/i) || [])[1] || null;
 
   return {
@@ -100,6 +130,8 @@ export function parseSms(raw) {
     viaUpi: /\bupi\b|VPA/i.test(s),
     merchant, merchantKey: merchantKey(merchant), ref,
     warnings, raw: raw.trim(),
+    // For fingerprint() only, which decides the row id: read exactly as the first version of this parser did
+    seen: { last4: named.last4, merchantKey: merchantKey(parseMerchant(s, words)) },
   };
 }
 

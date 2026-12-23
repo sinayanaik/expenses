@@ -26,11 +26,13 @@ import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.Access
 import io.github.sinayanaik.expenses.Screen
 import io.github.sinayanaik.expenses.core.EVERYTHING
+import io.github.sinayanaik.expenses.core.Flows
 import io.github.sinayanaik.expenses.core.Level
 import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Home
+import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.data.ThisMonth
 import io.github.sinayanaik.expenses.doubt
@@ -47,10 +49,13 @@ interface HomeActions {
     fun edit(target: Target, chooseCategory: Boolean = false)
     fun go(screen: Screen)
     fun showSample()
+    /** Whether it was saved. If not, what is missing opens. */
+    suspend fun save(review: Review): Boolean
+    suspend fun skip(review: Review): Boolean
 }
 
 @Composable
-fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions, tabs: @Composable () -> Unit = {}) = Scaffold(bottomBar = tabs) { inner ->
+fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions, messages: @Composable () -> Unit = {}, tabs: @Composable () -> Unit = {}) = Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
     LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Expenses", style = MaterialTheme.typography.headlineMedium) }
         if (!access.sms || !access.notifications) item { Setup(access, actions) }
@@ -66,11 +71,14 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
         if (home.waiting.isNotEmpty()) {
             item { ListTitle("To review (${home.waiting.size})", if (home.waiting.size > 1) "Check all" else null) { actions.go(Screen.Check) } }
             items(home.waiting.take(FIRST), key = { "waiting ${it.id}" }) {
-                Entry(it.title, "${details(it)} · ${shortDate(it.draft.date)}",
-                    note = it.doubt) { actions.edit(Target.Waiting(it.id)) }
+                ReviewSwipe(it, actions::save, actions::skip, Modifier.animateItem()) { modifier ->
+                    Entry(it.title, "${details(it)} · ${shortDate(it.draft.date)}", modifier, note = it.doubt) { actions.edit(Target.Waiting(it.id)) }
+                }
             }
+            item { Note(SWIPE_HINT) }
         }
-        if (home.month.spentPaise > 0 || home.month.budgets.isNotEmpty()) item { Month(home.month) { actions.go(Screen.Stats) } }
+        if (home.month.sums != Flows() || home.month.budgets.isNotEmpty()) item { Month(home.month) { actions.go(Screen.Stats) } }
+        if (home.have != null || home.owe != null) item { Balances(home.have, home.owe) { actions.go(Screen.Accounts) } }
         item { ListTitle("Recently saved", if (home.recent.isNotEmpty()) "All entries" else null) { actions.go(Screen.Entries) } }
         if (home.recent.isEmpty()) item { Note("Nothing yet. A payment you save shows up here, and you can tap it to change it.") }
         items(home.recent, key = { "saved ${it.id}" }) {
@@ -81,7 +89,7 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
 }
 
 @Composable
-private fun Entry(title: String, details: String, note: String? = null, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
+private fun Entry(title: String, details: String, modifier: Modifier = Modifier, note: String? = null, onClick: () -> Unit) = Card(onClick, modifier.fillMaxWidth()) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Text(title, style = MaterialTheme.typography.bodyLarge)
         Note(details)
@@ -97,7 +105,20 @@ private fun Month(month: ThisMonth, onClick: () -> Unit) = Card(onClick, Modifie
             Text("Spent in ${shortTitleOf(Period.Month(month.month))}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text(rupees(month.spentPaise), style = MaterialTheme.typography.titleMedium)
         }
+        val s = month.sums
+        val came = listOfNotNull(s.income.takeIf { it > 0 }?.let { "${rupees(it)} income" }, s.refund.takeIf { it > 0 }?.let { "${rupees(it)} refunds" }, s.cashback.takeIf { it > 0 }?.let { "${rupees(it)} cashback" })
+        if (came.isNotEmpty()) Note("Received: ${came.joinToString(" · ")}")
+        if (s.refund + s.cashback > 0) Note("Spent after refunds and cashback: ${rupees(s.net)}")
         for (b in month.budgets.filter { it.key == EVERYTHING || it.level != Level.FINE }) BudgetBar(b)
+    }
+}
+
+/** What the accounts add up to, as far as you entered their balances. */
+@Composable
+private fun Balances(have: Long?, owe: Long?, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (have != null) Fact("Money you have", rupees(have))
+        if (owe != null) Fact("You owe on cards", rupees(owe))
     }
 }
 

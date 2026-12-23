@@ -1,0 +1,66 @@
+package io.github.sinayanaik.expenses
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.sinayanaik.expenses.data.Db
+import io.github.sinayanaik.expenses.data.Ledger
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+
+/** A new version of the app opens the database of an older one, with everything still in it. */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35])
+class UpgradeTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val name = "expenses.db"
+
+    @After fun clean() { context.deleteDatabase(name) }
+
+    private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
+
+    /** As version [n] of the database was made: schemas/ has its tables. */
+    private fun make(n: Int, fill: SQLiteDatabase.() -> Unit) {
+        val schema = JSONObject(File("schemas/io.github.sinayanaik.expenses.data.Db/$n.json").readText()).getJSONObject("database")
+        val file = context.getDatabasePath(name).apply { parentFile!!.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            for (table in schema.getJSONArray("entities").objects()) {
+                fun sql(o: JSONObject) = o.getString("createSql").replace("\${TABLE_NAME}", table.getString("tableName"))
+                db.execSQL(sql(table))
+                table.optJSONArray("indices")?.objects()?.forEach { db.execSQL(sql(it)) }
+            }
+            schema.getJSONArray("setupQueries").let { all -> repeat(all.length()) { db.execSQL(all.getString(it)) } }
+            db.fill()
+            db.version = n
+        }
+    }
+
+    @Test fun fromTheFirstVersion() = runBlocking {
+        make(1) {
+            execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 0, 3, 0)")
+            execSQL("INSERT INTO categories (id, name, kind, sort_order, dirty, _v, seed) VALUES ('food', 'Food', 'expense', 0, 0, 1, 0)")
+            execSQL("INSERT INTO transactions (id, amount_paise, direction, occurred_on, merchant, merchant_key, payment_method_id, category_id, tags, source, raw_sms, created_at, dirty, _v, seed) " +
+                "VALUES ('tea', 2050, 'debit', '2026-10-25', 'Tea', 'tea', 'card', 'food', '[\"a\"]', 'sms', 'Rs.20.50 spent', '2026-10-25T10:00:00.000Z', 1, 1, 0)")
+        }
+        val db = Db.open(context)
+        val entries = Ledger(db).entries()
+        val tea = entries.rows.single()
+        assertEquals(listOf("tea", 2050L, "Tea", listOf("a"), "Rs.20.50 spent", true), listOf(tea.id, tea.amountPaise, tea.merchant, tea.tags, tea.rawSms, tea.sync.dirty))
+        assertEquals(listOf("Food", "SBI Credit Card"), listOf(entries.known.category("food")?.name, entries.known.methodName("card")))
+        assertNull(entries.known.method("card")!!.balancePaise)
+        assertEquals("the categories that are new in this version", listOf("Card bill payment", "Cashback", "Food"), entries.known.categories.map { it.name }.sorted())
+        val card = entries.known.method("card")!!
+        Ledger(db).saveMethod(card.copy(balancePaise = 5_00, billDay = 5))
+        assertEquals(5_00L, Ledger(db).known().method("card")!!.balancePaise)
+        db.close()
+    }
+}

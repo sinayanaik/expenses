@@ -49,7 +49,7 @@ data class EntryForm(
     fun suggestCategoryAgain(known: Known): EntryForm {
         if (categoryTouched) return this
         val key = merchantKey(merchantName)
-        val asSms = ParsedSms(null, direction, "", null, null, null, false, merchantName, key, null, emptyList(), raw.orEmpty())
+        val asSms = ParsedSms(null, direction, "", null, raw?.let { parseSms(it) }?.instrumentType, null, false, merchantName, key, null, emptyList(), raw.orEmpty())
         val found = suggestCategory(asSms, known.rules, known.categories)
         val id = found.category?.id ?: return this
         return copy(categoryId = id, suggestedCategoryId = id, filledBy = filledBy + (Field.CATEGORY to label(found.source)))

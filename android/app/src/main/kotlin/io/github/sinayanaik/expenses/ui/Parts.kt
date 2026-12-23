@@ -1,8 +1,12 @@
 package io.github.sinayanaik.expenses.ui
 
+import androidx.compose.animation.core.animate
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -28,7 +34,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -36,18 +46,86 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.core.BudgetUse
 import io.github.sinayanaik.expenses.core.Level
 import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.rupees
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/** What happens when you push a row aside. [run] says whether the row is done. If not, it comes back. */
+class Swipe(val label: String, val color: Color, val run: suspend () -> Boolean)
+
+private const val FAR = 0.35f                                    // of the width of the row: let go beyond this and it happens
+private val FLICK = 900.dp                                       // per second: a quick flick is enough too ...
+private val FLICKED = 40.dp                                      // ... once the row has come this far
+
+/**
+ * A row you can push aside: [right] is what a push to the right does. Give [row] the modifier it gets: it has the same
+ * two steps as actions for screen readers.
+ */
+@Composable
+fun SwipeRow(right: Swipe, left: Swipe, modifier: Modifier = Modifier, row: @Composable (Modifier) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var x by remember { mutableFloatStateOf(0f) }                // moves with the finger at once, so that letting go sees where it is
+    var width by remember { mutableIntStateOf(0) }
+    var sliding by remember { mutableStateOf<Job?>(null) }
+    val density = LocalDensity.current
+    suspend fun slide(to: Float) = animate(x, to) { value, _ -> x = value }
+    // What was pushed aside is saved or gone, so the row leaves the list. If it is still here after a moment, it is not.
+    suspend fun finish(swipe: Swipe) { if (swipe.run()) delay(1500); slide(0f) }
+    fun letGo(speed: Float) {
+        val from = x
+        val flicked = with(density) { abs(from) > FLICKED.toPx() && abs(speed) > FLICK.toPx() } && from * speed > 0
+        sliding = scope.launch {
+            if (width == 0 || !flicked && abs(from) < width * FAR) return@launch slide(0f)
+            slide(if (from > 0) width.toFloat() else -width.toFloat())
+            finish(if (from > 0) right else left)
+        }
+    }
+
+    Box(modifier.fillMaxWidth().clip(CardDefaults.shape).onSizeChanged { width = it.width }) {
+        val side = if (x > 0) right else if (x < 0) left else null
+        if (side != null) Box(Modifier.matchParentSize().background(if (abs(x) >= width * FAR) side.color else Color.Gray).padding(horizontal = 20.dp).clearAndSetSemantics { },
+            contentAlignment = if (side === right) Alignment.CenterStart else Alignment.CenterEnd) { Text(side.label, color = Color.White, style = MaterialTheme.typography.labelLarge) }
+        Box(Modifier.offset { IntOffset(x.roundToInt(), 0) }.draggable(rememberDraggableState { x += it }, Orientation.Horizontal,
+            onDragStarted = { sliding?.cancel() }, onDragStopped = { letGo(it) })) {
+            row(Modifier.semantics { customActions = listOf(right, left).map { CustomAccessibilityAction(it.label) { scope.launch { finish(it) }; true } } })
+        }
+    }
+}
+
+/** Colours behind a row that is pushed aside, with white words on them. */
+val SAVE_COLOR = Color(0xFF1A7F37)
+val CHANGE_COLOR = Color(0xFF1F6FEB)
+val DELETE_COLOR = Color(0xFFCF222E)
+val SKIP_COLOR = Color(0xFF57606A)
+
+/** Two words that belong together, at both ends of a line: "Cashback   +₹25.00" */
+@Composable
+fun Fact(label: String, value: String, strong: Boolean = false, color: Color = Color.Unspecified) = Row(Modifier.fillMaxWidth()) {
+    val weight = if (strong) FontWeight.SemiBold else null
+    Text(label, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+    Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = weight, color = color)
+}
 
 /** A field you tap to choose its value. */
 @Composable

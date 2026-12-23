@@ -74,11 +74,73 @@ export const FIXTURES = [
     sms: 'Your SBI Card statement is generated. Total amt due Rs.12,345.00, min amt due Rs.620.00. Payment due date 05/11/26.',
     expect: { notTxn: true },
   },
+  {
+    name: 'Cashback on a card is not salary',
+    sms: 'Rs.50.00 cashback credited to your SBI Credit Card ending 1046 on 27/10/26.',
+    expect: { amount: 50, direction: 'credit', merchant: null, merchantKey: null, category: 'Cashback', method: 'SBI Credit Card', notTxn: false },
+  },
+  {
+    name: 'Cashback from a shop you know is not shopping',
+    sms: 'Cashback of Rs.25.00 from AMAZON PAY credited to your HDFC Bank A/c XX4321 on 27-10-26.',
+    rules: [{ merchant_key: 'amazon pay', category: 'Shopping' }],
+    expect: { amount: 25, direction: 'credit', merchant: 'AMAZON PAY', category: 'Cashback', bank: 'HDFC', last4: '4321' },
+  },
+  {
+    name: 'A payment that also earned cashback is a payment',
+    sms: 'Paid Rs.500.00 to ZOMATO from HDFC Bank A/c XX4321 on 27-10-26. Cashback of Rs.10.00 received. UPI Ref 529812345679',
+    expect: { amount: 500, direction: 'debit', category: 'Food & dining' },
+  },
+  {
+    name: 'Money received with an offer for cashback is not cashback',
+    sms: 'Rs.500.00 received in your Kotak Bank A/c XX4455 from priya.k@okaxis on 28-10-26. Get Rs.50 cashback on your next recharge.',
+    expect: { amount: 500, direction: 'credit', category: 'Salary', categorySource: 'guess' },
+  },
+  {
+    name: 'Refund for a purchase is money in',
+    sms: 'Refund of Rs.799.00 for your purchase at MYNTRA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.',
+    expect: { amount: 799, direction: 'credit', merchant: 'MYNTRA', merchantKey: 'myntra', last4: '9012', category: 'Shopping' },
+  },
+  {
+    name: 'Card bill, as the card tells it',
+    sms: 'Payment of Rs.4,500.00 received towards your SBI Credit Card ending 1046 on 27/10/26.',
+    expect: { amount: 4500, direction: 'credit', merchant: null, method: 'SBI Credit Card', category: 'Card bill payment', notTxn: false },
+  },
+  {
+    name: 'Card bill without a card number, and with the limit that is left',
+    sms: 'We have received payment of Rs.4,500.00 via UPI & the same has been credited to your SBI Credit Card. Your available limit is Rs.55,000.00.',
+    expect: { amount: 4500, direction: 'credit', last4: null, method: 'SBI Credit Card', methodIsNew: false, category: 'Card bill payment', notTxn: false },
+  },
+  {
+    name: 'Card bill, as the account that paid tells it',
+    sms: 'Rs.4,500.00 debited from HDFC Bank A/c XX4321 on 27-10-26 towards SBI Card XX1046. Ref 529812345678',
+    expect: { amount: 4500, direction: 'debit', bank: 'HDFC', instrumentType: 'bank_account', last4: '4321', method: 'HDFC Account ••4321', category: 'Card bill payment' },
+  },
+  {
+    name: 'Card bill through CRED',
+    sms: 'Sent Rs.4500.00 From HDFC Bank A/C *4321 To CRED Club On 25/10/26 Ref 529812345678',
+    expect: { amount: 4500, direction: 'debit', merchant: 'CRED Club', category: 'Card bill payment', categorySource: 'built-in' },
+  },
+  {
+    name: 'What you taught it about CRED counts more',
+    sms: 'Sent Rs.900.00 From HDFC Bank A/C *4321 To CRED Club On 25/10/26 Ref 529812345670',
+    rules: [{ merchant_key: 'cred club', category: 'Transport' }],
+    expect: { amount: 900, category: 'Transport', categorySource: 'learned' },
+  },
+  {
+    name: 'A purchase on a credit card is never a card bill',
+    sms: 'Rs.250.00 spent on your SBI Credit Card ending 1046 at CREDENCE CAFE on 26/10/26 by credit card payment.',
+    expect: { amount: 250, direction: 'debit', category: null, method: 'SBI Credit Card' },
+  },
+  {
+    name: 'An alert about the limit is still an alert',
+    sms: 'Dear Customer, your available limit is Rs.55,000.00 on SBI Credit Card ending 1046.',
+    expect: { notTxn: true },
+  },
 ];
 
 // Categories and payment methods the resolve step is tested against
-export const TEST_CATEGORIES = ['Groceries', 'Food & dining', 'Shopping', 'Transport', 'Salary', 'Refunds']
-  .map((name, i) => ({ id: `cat-${i}`, name, kind: ['Salary', 'Refunds'].includes(name) ? 'income' : 'expense' }));
+export const TEST_CATEGORIES = ['Groceries', 'Food & dining', 'Shopping', 'Transport', 'Salary', 'Refunds', 'Cashback', 'Card bill payment']
+  .map((name, i) => ({ id: `cat-${i}`, name, kind: { Salary: 'income', Refunds: 'income', Cashback: 'income', 'Card bill payment': 'transfer' }[name] ?? 'expense' }));
 
 export const TEST_METHODS = [
   { id: 'pm-sbi', name: 'SBI Credit Card', type: 'credit_card', bank: 'SBI', last4: '1046', keywords: [] },

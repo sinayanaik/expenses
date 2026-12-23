@@ -156,6 +156,15 @@ def tap(text, exact=True, seconds=30):
     shell(f"input tap {at[0]} {at[1]}")
 
 
+def swipe(text, by):
+    """Pushes the row with this text aside, by so many pixels: more than 0 is to the right."""
+    wait(f"{text!r} is there", lambda: find(text, exact=True))
+    time.sleep(0.7)
+    x, y = find(text, exact=True) or fail(f"{text!r} went away")
+    x = 200 if by > 0 else 880                       # of 1080
+    shell(f"input swipe {x} {y} {x + by} {y} 250")
+
+
 def see(text):
     wait(f"shows {text!r}", lambda: find(text))
 
@@ -367,9 +376,13 @@ def missed():
     see("Check this payment")
     tap("Save")
     see("To review (1)")
-    tap("₹5,000.00 from RAHUL KUMAR")
-    tap("Skip")
-    wait("a skipped one is not offered again", lambda: find("Recently saved") and not find("To review") and not find("RAHUL"))
+    swipe("₹5,000.00 from RAHUL KUMAR", -600)
+    see("Skipped ₹5,000.00 from RAHUL KUMAR")
+    screenshot("09-undo")
+    tap("Undo")
+    see("To review (1)")
+    swipe("₹5,000.00 from RAHUL KUMAR", -600)
+    wait("a skipped one is not offered again", lambda: find("Recently saved") and not find("To review"))
 
 
 @scenario
@@ -464,10 +477,9 @@ def scan():
     screenshot("15-check")
     tap("Save 2")
     see("0 of 3 ticked")
-    tap("₹799.00 at KHADI BHANDAR")
+    swipe("₹799.00 at KHADI BHANDAR", 600)           # it has no category, so it asks for one and then saves
     tap("Shopping")
-    see("Check this payment")
-    tap("Save")
+    see("Saved ₹799.00 at KHADI BHANDAR")
     see("0 of 2 ticked")                             # the two equal fares, which need a look
     shell("input keyevent KEYCODE_BACK")
     tap("Scan old SMS")
@@ -512,6 +524,32 @@ def budget_and_stats():
     tap("Home")
     see("Spent in ")
     screenshot("18-home")
+    check_app_is_healthy()
+
+
+@scenario
+def accounts():
+    """A balance entered once goes on with every entry"""
+    open_app()
+    tap("Accounts")
+    tap("Enter balance")
+    tap("Enter what you owe")
+    tap("What you owe on it now")
+    shell("input text 5000")
+    shell("input keyevent KEYCODE_BACK")             # the keyboard
+    tap("Save")
+    see("₹5,000.00")
+    go_home()
+    sms(f"Rs.100.00 spent on your SBI Credit Card ending 1046 at ZEPTO on {time.strftime('%d/%m/%y')}.")
+    wait("the banner asks", lambda: notified("₹100.00 at ZEPTO: SBI Credit Card · Groceries?"))
+    open_app()
+    see("₹5,000.00")                                 # still at the card
+    tap("Home")
+    swipe("₹100.00 at ZEPTO", 600)
+    see("Saved ₹100.00 at ZEPTO")
+    tap("Accounts")
+    see("₹5,100.00")
+    screenshot("18-accounts")
     check_app_is_healthy()
 
 

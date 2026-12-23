@@ -3,12 +3,13 @@ import { owner } from './supabase.js';
 import { ensureSeed } from './seed.js';
 import { showAdd, parseIntoDrafts } from './ui/add.js';
 import { showList } from './ui/list.js';
+import { showAccounts } from './ui/accounts.js';
 import { showStats } from './ui/stats.js';
 import { showSettings } from './ui/settings.js';
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js');
 
-const VIEWS = { add: showAdd, list: showList, stats: showStats, settings: showSettings };
+const VIEWS = { add: showAdd, list: showList, accounts: showAccounts, stats: showStats, settings: showSettings };
 let current = null;
 
 function go(view) {
@@ -22,6 +23,7 @@ function go(view) {
 }
 document.querySelectorAll('nav [data-view]').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
 document.getElementById('sync-pill').addEventListener('click', () => go('settings'));
+addEventListener('go', e => go(e.detail));   // from one screen to another
 
 await ensureSeed(await owner());             // starter categories + your first card, once per device
 
@@ -57,7 +59,7 @@ document.addEventListener('paste', e => {
 });
 
 // Your edits from a dialog, or rows pulled from your other device: redraw the open screen
-addEventListener('data-changed', () => ['list', 'stats'].includes(current) && VIEWS[current]());
+addEventListener('data-changed', () => ['list', 'accounts', 'stats'].includes(current) && VIEWS[current]());
 addEventListener('data-pulled', () => current !== 'settings' && VIEWS[current]());
 
 const pill = document.getElementById('sync-pill');

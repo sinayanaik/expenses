@@ -2,6 +2,9 @@ package io.github.sinayanaik.expenses.core
 
 import kotlinx.serialization.json.*
 import java.time.LocalDate
+import java.time.OffsetDateTime
+import java.time.YearMonth
+import java.time.ZoneId
 
 /**
  * Compares this port with golden.json, which tests/export-golden.mjs writes from the web app's own code.
@@ -47,8 +50,46 @@ fun parityDifferences(goldenJson: String): List<String> {
     }
     for (row in g.rows("split")) check("splitMessages", row.strings("parts"), splitMessages(row.text("text")!!))
     for (row in g.rows("merchantKeys")) check("merchantKey(${row.text("name")})", row.text("key"), merchantKey(row.text("name")))
+    money(g.getValue("money").jsonObject, ::check)
     for (row in g.rows("stableIds")) check("stableId(${row.text("text")})", row.text("id"), stableId(row.text("text")!!))
     return out
+}
+
+/** Sums, balances and the spreadsheet: js/accounts.js and js/csv.js. */
+private fun money(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
+    val zone = ZoneId.of(g.text("zone")!!)
+    val today = LocalDate.parse(g.text("today")!!)
+    fun instant(text: String?) = text?.let { OffsetDateTime.parse(it).toInstant() }
+    fun JsonObject.paise(key: String) = text(key)?.let(::parsePaise)
+    val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!, role = it.text("icon")) }
+    val methods = g.rows("methods").map { Method(it.text("id"), it.text("name")!!, it.text("type")!!, archived = it.text("archived") == "true", deleted = it.text("deleted_at") != null,
+        balancePaise = it.paise("balance"), balanceAt = instant(it.text("balance_at")), limitPaise = it.paise("credit_limit"), billDay = it.text("bill_day")?.toInt(), paysFrom = it.text("pays_from")) }
+    val entries = g.rows("rows").map { r ->
+        CsvEntry(Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), r.text("merchant"), r.text("merchant_key"), r.text("category_id"), r.text("payment_method_id"),
+            r.strings("tags"), instant(r.text("created_at"))), r.text("notes"), r.text("source")!!, r.text("ref_no"), r.text("raw_sms"))
+    }
+    val known = Known(methods, categories)
+    val ids = entries.map { it.money }.zip(g.rows("rows").map { it.text("id") }).toMap()
+    check("flows", g.strings("flows"), entries.map { flowOf(it.money, known).name.lowercase() })
+
+    val web = g.getValue("overview").jsonObject
+    val ours = overview(methods, known, entries.map { it.money }, YearMonth.parse(g.text("month")!!), today, zone)
+    check("have and owe", listOf(web.text("have"), web.text("owe")), listOf(ours.have, ours.owe).map { it?.toString() })
+    check("accounts", web.rows("accounts").map { it.text("id") }, ours.accounts.map { it.account.id })
+    for ((w, a) in web.rows("accounts").zip(ours.accounts)) {
+        val m = a.month
+        check("account ${a.account.id}", listOf(w.text("side"), w.text("balance"), w.text("left"), w.strings("entries")),
+            listOf(a.side?.name?.lowercase(), a.balance?.toString(), a.left?.toString(), a.entries.map { ids[it] }))
+        check("month of ${a.account.id}", w.getValue("month").jsonObject.mapValues { it.value.jsonPrimitive.content.toLong() },
+            mapOf("spent" to m.spent, "income" to m.income, "refund" to m.refund, "cashback" to m.cashback, "billIn" to m.billIn, "billOut" to m.billOut,
+                "movedIn" to m.movedIn, "movedOut" to m.movedOut, "in" to m.into, "out" to m.out))
+        check("bill of ${a.account.id}", (w["cycle"] as? JsonObject)?.let { listOf(it.text("from"), it.text("bill"), it.text("spent")) },
+            a.cycle?.let { listOf(it.from.toString(), it.bill.toString(), it.spentPaise.toString()) })
+    }
+    for (c in g.rows("cycles")) check("bill on ${c.text("day")} seen from ${c.text("today")}", listOf(c.text("from"), c.text("bill")),
+        billCycle(c.text("day")!!.toInt(), LocalDate.parse(c.text("today")!!)).let { listOf(it.from.toString(), it.bill.toString()) })
+    check("csv", g.text("csv"), toCsv(entries, known))
+    check("csv of October", g.text("csvOctober"), toCsv(entries, known, LocalDate.of(2026, 10, 1), LocalDate.of(2026, 10, 31), messages = false))
 }
 
 private fun JsonObject.text(key: String): String? = getValue(key).jsonPrimitive.contentOrNull

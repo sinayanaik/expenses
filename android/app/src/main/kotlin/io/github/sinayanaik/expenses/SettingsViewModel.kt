@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import io.github.sinayanaik.expenses.core.BadConnection
 import io.github.sinayanaik.expenses.core.Connection
 import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.checkConnection
 import io.github.sinayanaik.expenses.data.Lists
 import io.github.sinayanaik.expenses.data.NotABackup
@@ -25,6 +26,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+
+enum class CsvPeriod(val label: String) { MONTH("This month"), LAST_MONTH("Last month"), YEAR("This year"), EVERYTHING("Everything") }
+
+/** Which entries go into the spreadsheet, and whether their SMS do. */
+data class CsvChoice(val period: CsvPeriod = CsvPeriod.MONTH, val messages: Boolean = true) {
+    fun days(today: LocalDate = LocalDate.now()): Period? = when (period) {
+        CsvPeriod.MONTH -> Period.Month(YearMonth.from(today))
+        CsvPeriod.LAST_MONTH -> Period.Month(YearMonth.from(today).minusMonths(1))
+        CsvPeriod.YEAR -> Period.Year(today.year)
+        CsvPeriod.EVERYTHING -> null
+    }
+    /** "expenses-2026-10.csv", "expenses-2026.csv", "expenses-all.csv" */
+    val fileName get() = "expenses-" + when (val p = days()) { is Period.Month -> p.month; is Period.Year -> p.year; null -> "all" } + ".csv"
+}
 
 /** Everything under Settings. */
 class SettingsViewModel(private val app: App) : ViewModel() {
@@ -51,9 +68,11 @@ class SettingsViewModel(private val app: App) : ViewModel() {
 
     // ---- Files -------------------------------------------------------------------------------
 
+    var csv by mutableStateOf(CsvChoice())
+
     fun export(to: Uri, csv: Boolean) = once {
         message = try {
-            val text = if (csv) app.backup.csv() else app.backup.export()
+            val text = if (csv) this.csv.days().let { app.backup.csv(it?.first, it?.last, this.csv.messages) } else app.backup.export()
             withContext(Dispatchers.IO) { checkNotNull(app.contentResolver.openOutputStream(to, "wt")).use { it.write(text.toByteArray()) } }
             if (csv) "CSV saved" else "Backup saved"
         } catch (e: Exception) { "The file could not be written: ${e.message}" }

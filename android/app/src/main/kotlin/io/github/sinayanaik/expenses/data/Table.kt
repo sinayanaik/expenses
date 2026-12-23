@@ -14,7 +14,10 @@ import java.time.format.DateTimeFormatter
 
 internal val ISO_MILLIS: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC)   // as JavaScript writes it
 
-/** [fromJson] throws when the row cannot be used. [moved] gives the row and what it refers to other ids. */
+/**
+ * [fromJson] throws when the row cannot be used. [moved] gives the row and what it refers to other ids.
+ * [later]: columns that came with supabase/accounts.sql, which a project may not have had yet.
+ */
 class Table<T : Row>(
     val name: String,
     val every: suspend (LedgerDao) -> List<T>,
@@ -26,14 +29,26 @@ class Table<T : Row>(
     val fromJson: (JSONObject, Sync) -> T,
     val moved: (T, (String) -> String) -> T,
     val withSync: (T, Sync) -> T,
-)
+    val later: Set<String> = emptySet(),
+) {
+    /** The row as [json] has it. What it does not mention, because it is from before the later columns, stays as it is [here]. */
+    fun read(json: JSONObject, sync: Sync, here: T?): T {
+        val missing = if (here == null) emptyList() else later.filterNot(json::has)
+        if (missing.isEmpty()) return fromJson(json, sync)
+        val known = toJson(here!!)
+        return fromJson(JSONObject(json.toString()).apply { for (column in missing) put(column, known.get(column)) }, sync)
+    }
+}
 
 val METHODS = Table<MethodRow>("payment_methods", { it.everyMethod() }, { it.methodsToSend() }, { dao, id -> dao.method(id) }, { dao, r -> dao.put(r) }, { dao, id -> dao.dropMethod(id) },
     toJson = { json("id" to it.id, "name" to it.name, "type" to it.type, "bank" to it.bank, "last4" to it.last4, "keywords" to it.keywords,
-        "is_default" to it.isDefault, "archived" to it.archived, "deleted_at" to it.deletedAt) },
+        "is_default" to it.isDefault, "archived" to it.archived, "deleted_at" to it.deletedAt,
+        "balance" to it.balancePaise?.let(::rupeesOf), "balance_at" to it.balanceAt, "credit_limit" to it.limitPaise?.let(::rupeesOf), "bill_day" to it.billDay, "pays_from" to it.paysFrom) },
     fromJson = { o, sync -> MethodRow(o.getString("id"), o.getString("name"), o.text("type") ?: "bank_account", o.text("bank"), o.text("last4"), o.list("keywords"),
-        o.optBoolean("is_default"), o.optBoolean("archived"), o.text("deleted_at"), sync) },
-    moved = { r, to -> r.copy(id = to(r.id)) }, withSync = { r, sync -> r.copy(sync = sync) })
+        o.optBoolean("is_default"), o.optBoolean("archived"), o.text("deleted_at"), sync,
+        o.paise("balance"), o.text("balance_at")?.let { ISO_MILLIS.format(OffsetDateTime.parse(it).toInstant()) }, o.paise("credit_limit"), if (o.isNull("bill_day")) null else o.getInt("bill_day"), o.text("pays_from")) },
+    moved = { r, to -> r.copy(id = to(r.id), paysFrom = r.paysFrom?.let(to)) }, withSync = { r, sync -> r.copy(sync = sync) },
+    later = setOf("balance", "balance_at", "credit_limit", "bill_day", "pays_from"))
 
 val CATEGORIES = Table<CategoryRow>("categories", { it.everyCategory() }, { it.categoriesToSend() }, { dao, id -> dao.category(id) }, { dao, r -> dao.put(r) }, { dao, id -> dao.dropCategory(id) },
     toJson = { json("id" to it.id, "name" to it.name, "kind" to it.kind, "icon" to it.icon, "color" to it.color, "parent_id" to it.parentId,
@@ -49,7 +64,7 @@ val RULES = Table<RuleRow>("merchant_rules", { it.everyRule() }, { it.rulesToSen
     moved = { r, to -> r.copy(id = to(r.id), categoryId = r.categoryId?.let(to), paymentMethodId = r.paymentMethodId?.let(to)) }, withSync = { r, sync -> r.copy(sync = sync) })
 
 val TRANSACTIONS = Table<TransactionRow>("transactions", { it.everyTransaction() }, { it.transactionsToSend() }, { dao, id -> dao.transaction(id) }, { dao, r -> dao.put(r) }, { dao, id -> dao.dropTransaction(id) },
-    toJson = { json("id" to it.id, "amount" to BigDecimal.valueOf(it.amountPaise, 2), "direction" to it.direction, "occurred_on" to it.occurredOn, "merchant" to it.merchant,
+    toJson = { json("id" to it.id, "amount" to rupeesOf(it.amountPaise), "direction" to it.direction, "occurred_on" to it.occurredOn, "merchant" to it.merchant,
         "merchant_key" to it.merchantKey, "payment_method_id" to it.paymentMethodId, "category_id" to it.categoryId, "notes" to it.notes, "tags" to it.tags,
         "source" to it.source, "raw_sms" to it.rawSms, "ref_no" to it.refNo, "fingerprint" to it.fingerprint, "created_at" to it.createdAt, "deleted_at" to it.deletedAt) },
     fromJson = { o, sync -> TransactionRow(o.getString("id"), requireNotNull(parsePaise(o.get("amount").toString())) { "The amount ${o.get("amount")} is not a number" },
@@ -64,6 +79,10 @@ val TABLES = listOf(METHODS, CATEGORIES, RULES, TRANSACTIONS)
 private fun json(vararg columns: Pair<String, Any?>) = JSONObject().apply {
     for ((name, value) in columns) put(name, when (value) { null -> JSONObject.NULL; is List<*> -> JSONArray(value); else -> value })
 }
+private fun rupeesOf(paise: Long): BigDecimal = BigDecimal.valueOf(paise, 2)
+/** A balance can be below zero, which an amount never is. */
+private fun JSONObject.paise(name: String): Long? = if (isNull(name)) null else try { BigDecimal(get(name).toString()).movePointRight(2).longValueExact() }
+    catch (_: ArithmeticException) { throw IllegalArgumentException("$name ${get(name)} has parts of a paisa") }
 /** optString() would give the text "null". */
 internal fun JSONObject.text(name: String): String? = if (isNull(name)) null else getString(name)
 private fun JSONObject.list(name: String): List<String> = optJSONArray(name)?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()

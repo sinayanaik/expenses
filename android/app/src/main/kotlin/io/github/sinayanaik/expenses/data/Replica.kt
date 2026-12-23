@@ -15,8 +15,8 @@ class ServerCopy(val rows: Map<Table<*>, List<JSONObject>>) {
 }
 
 /** A row as the server has it: nothing to send. */
-private fun <T : Row> Table<T>.read(json: JSONObject, local: Sync? = null): T =
-    fromJson(json, Sync(updatedAt = json.getString("updated_at"), version = local?.version ?: 0, stableKey = local?.stableKey))
+private fun <T : Row> Table<T>.read(json: JSONObject, local: T? = null): T =
+    read(json, Sync(updatedAt = json.getString("updated_at"), version = local?.sync?.version ?: 0, stableKey = local?.sync?.stableKey), local)
 
 /** The database's side of sync: js/sync.js and adoptLocalRows() in js/seed.js, without the network. */
 class Replica(private val db: Db) {
@@ -44,7 +44,7 @@ class Replica(private val db: Db) {
     suspend fun <T : Row> pulled(table: Table<T>, rows: List<JSONObject>) = db.withTransaction {
         for (json in rows) {
             val local = table.find(dao, json.getString("id"))
-            if (local?.sync?.dirty != true) table.put(dao, table.read(json, local?.sync))
+            if (local?.sync?.dirty != true) table.put(dao, table.read(json, local))
         }
         rows.lastOrNull()?.let { dao.put(MetaRow(PULLED + table.name, it.getString("updated_at"))) }
     }
@@ -89,21 +89,25 @@ class Replica(private val db: Db) {
         pair(rules, theirRules) { a, b -> a.merchantKey == b.merchantKey }
         pair(entries, theirEntries) { a, b -> a.fingerprint != null && a.fingerprint == b.fingerprint }
 
-        suspend fun <T : Row> merge(table: Table<T>, ours: List<T>, theirs: List<T>, fit: (T) -> T = { it }) {
+        /** [add]: the server's row with what only ours has, or null when that is nothing. */
+        suspend fun <T : Row> merge(table: Table<T>, ours: List<T>, theirs: List<T>, add: (T, T) -> T? = { _, _ -> null }, fit: (T) -> T = { it }) {
             val byId = theirs.associateBy { it.id }
             for (row in ours) table.drop(dao, row.id)
             for (row in ours) {
                 val theirsNow = byId[to(row.id)]
                 // Deleted there, but in use here: keep it, rather than lose an entry or its category
                 val wanted = theirsNow?.deletedAt != null && row.deletedAt == null && (!row.sync.seed || row.id in used)
-                if (theirsNow != null && !wanted) continue
+                if (theirsNow != null && !wanted) {
+                    if (theirsNow.deletedAt == null) add(theirsNow, table.moved(row, ::to))?.let { table.put(dao, table.withSync(it, Sync.edited(theirsNow.sync, row.sync.stableKey))) }
+                    continue
+                }
                 val moved = fit(table.moved(row, ::to))
                 table.put(dao, table.withSync(moved, row.sync.copy(updatedAt = theirsNow?.sync?.updatedAt, dirty = true, seed = row.sync.seed && !wanted, version = row.sync.version + 1)))
             }
             for (row in theirs) if (table.find(dao, row.id) == null) table.put(dao, row)
         }
         val theyHaveADefault = theirMethods.any { it.isDefault && it.deletedAt == null }
-        merge(METHODS, methods, theirMethods) { if (theyHaveADefault) it.copy(isDefault = false) else it }
+        merge(METHODS, methods, theirMethods, add = { their, our -> their.withDetailsOf(our).takeIf { our.hasDetails && !their.hasDetails } }) { if (theyHaveADefault) it.copy(isDefault = false) else it }
         merge(CATEGORIES, categories, theirCategories)
         merge(RULES, rules, theirRules)
         // The server allows a fingerprint once, also when the entry that has it was deleted

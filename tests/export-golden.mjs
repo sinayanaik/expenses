@@ -4,6 +4,7 @@
 //   node tests/export-golden.mjs --check  fail when the file is out of date (CI runs this)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { FIXTURES, TEST_CATEGORIES, TEST_METHODS } from './fixtures.js';
+import { TODAY, MONTH, CATEGORIES, METHODS, ROWS, CYCLES, dayInIndia } from './money-cases.js';
 
 const FILE = new URL('../android/core/src/test/resources/golden.json', import.meta.url);
 const RECEIVED_ON = '2026-11-05';            // stands in for "today" when an SMS carries no date or no year
@@ -15,6 +16,8 @@ globalThis.Date = class extends RealDate {
 };
 const { parseSms, splitMessages, merchantKey } = await import('../js/parser/parse.js');
 const { matchPaymentMethod, suggestCategory, fingerprint } = await import('../js/parser/resolve.js');
+const { flowOf, overview, billCycle } = await import('../js/accounts.js');
+const { toCsv } = await import('../js/csv.js');
 
 // Shapes the fixtures do not cover, mostly where two regex engines could disagree
 const EXTRA_SMS = [
@@ -38,6 +41,13 @@ const EXTRA_SMS = [
   'Rs.15 paid on 9Nov25,14:20 to INDIAN OIL PETROL PUMP, ref AB12CD34EF',
   'You have done a UPI txn. Rs.500 sent to VPA 9876543210@ybl on 31Dec',
   'Rs.899.00 charged on Yes Bank card no. 4321 at www.1mg.com. Txn ID: 77889900112',
+  'Refund of Rs.120.00 for your purchase from CROMA has been credited to your ICICI Bank Card XX9012 on 18-Oct-26.',
+  'Rs 300 reversed to your HDFC Bank A/c XX4321 on 01-11-26 for failed txn. Ref 612345678902',
+  'You have earned Rs.12 cashback on PAYTM. It has been added to your wallet.',
+  'DEAR CARDMEMBER, PAYMENT OF Rs. 5000.00 RECEIVED TOWARDS YOUR CREDIT CARD ENDING WITH 1234 ON 12-10-2026. YOUR AVAILABLE LIMIT IS RS. 100000.00',
+  'Rs 4500.00 debited from a/c **4321 on 12-10-26 to VPA cred.club@axisb (UPI Ref No 629812345678). -HDFC Bank',
+  'INR 7,250.00 debited from your ICICI Bank Acct XX900 on 12-Oct-26 for HDFC credit card bill. UPI:612345678990',
+  'Rs.99 debited from HDFC Bank Debit Card XX3344 at SBI CARDS on 12-10-26.',
 ];
 
 // A bare UPI alert names no card, so the draft takes the method you used for that merchant before
@@ -101,6 +111,15 @@ const golden = {
   })),
   split: joined.map(text => ({ text, parts: splitMessages(text) })),
   merchantKeys: NAMES.map(name => ({ name, key: merchantKey(name) })),
+  money: {
+    today: TODAY, month: MONTH, zone: 'Asia/Kolkata', categories: CATEGORIES, methods: METHODS, rows: ROWS,
+    flows: ROWS.map(t => flowOf(t, CATEGORIES.find(c => c.id === t.category_id))),
+    overview: (({ have, owe, accounts }) => ({ have, owe, accounts: accounts.map(({ account, entries, ...a }) => ({ id: account.id, entries: entries.map(t => t.id), ...a })) }))(
+      overview({ methods: METHODS, categories: CATEGORIES, rows: ROWS, month: MONTH, today: TODAY, dayOf: dayInIndia })),
+    cycles: CYCLES.map(([day, today]) => ({ day, today, ...billCycle(day, today) })),
+    csv: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS }),
+    csvOctober: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS, from: '2026-10-01', to: '2026-10-31', messages: false }),
+  },
   stableIds: await Promise.all(IDS.map(async text => ({ text, id: await stableId(text) }))),
 };
 

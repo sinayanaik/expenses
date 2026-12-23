@@ -63,8 +63,8 @@ fun EntrySheet(entry: EntryViewModel, onClose: () -> Unit) {
             Page.Card -> EntryCard(entry, form, onClose)
             Page.Categories -> CategoryPage(entry.known, form.categoryId, onPick = entry::pickCategory, onAdd = entry::addCategory, onBack = { entry.page = Page.Card })
             Page.Methods -> MethodPage(entry.known, form.methodId, onPick = entry::pickMethod, onAdd = entry::addMethod,
-                onEdit = { entry.page = Page.EditMethod(it) }, onBack = { entry.page = Page.Card })
-            is Page.EditMethod -> MethodForm(page.method, onSave = entry::saveMethod, onBack = { entry.page = Page.Methods })
+                onEdit = entry::editMethod, onBack = { entry.page = Page.Card })
+            is Page.EditMethod -> MethodForm(page.method, entry.known, page.balance, onSave = entry::saveMethod, onBack = { entry.page = Page.Methods })
         }
     }
 }

@@ -36,10 +36,24 @@ class StatsTest {
         assertEquals(840_00L, s.spentBefore)
         assertEquals(25, s.changePercent)
         assertEquals(7, s.entries, "every entry of the month, as on the web")
-        assertEquals(listOf(Share("food", "Food & dining", 600_00, 1), Share("veg", "Groceries", 400_00, 2), Share(null, "Uncategorised", 50_00, 1)), s.byCategory)
+        assertEquals(listOf(Share("food", "Food & dining", 600_00, 1), Share("veg", "Groceries", 400_00, 2), Share(null, "No category", 50_00, 1)), s.byCategory)
         assertEquals(listOf(Share("sbi", "SBI Credit Card", 900_00, 2), Share("old", "Old card", 100_00, 1), Share(null, "No method", 50_00, 1)), s.byMethod)
         assertEquals(listOf(Share("swiggy", "SWIGGY", 600_00, 1), Share("zepto", "ZEPTO", 400_00, 2), Share(null, "No merchant", 50_00, 1)), s.byMerchant)
         assertEquals(listOf(Share("veg", "#Veg", 400_00, 2), Share("home", "#home", 300_00, 1)), s.byTag, "a tag counts once, whatever its case")
+    }
+
+    @Test fun `tells what came in apart`() {
+        val known = Known(KNOWN.allMethods, KNOWN.categories + Category("back", "Money back", "income", 4, role = CASHBACK) + Category("bill", "Card", "transfer", 5, role = CARD_BILL))
+        val s = stats(all + listOf(
+            paid(120, "2026-10-09", "ZEPTO", "veg", "sbi", direction = "credit"),
+            paid(25, "2026-10-10", null, "back", "sbi", direction = "credit"),
+            paid(10, "2026-10-11", "Shop", "back", direction = "credit"),
+            paid(3000, "2026-10-12", null, "bill", "sbi", direction = "credit"),
+        ), known, OCTOBER, TODAY)
+        assertEquals(listOf(9_000_00L, 120_00L, 35_00L, 3_000_00L), s.flows.run { listOf(income, refund, cashback, billIn) })
+        assertEquals(listOf(1_050_00L, 895_00L), listOf(s.spent, s.flows.net))
+        assertEquals(9_155_00L, s.received, "without the card bill")
+        assertEquals(listOf(Share("sbi", "SBI Credit Card", 25_00, 1), Share(null, "No card", 10_00, 1)), s.cashbackByMethod)
     }
 
     @Test fun `the average counts the days that have passed`() {
@@ -94,6 +108,14 @@ class FilterTest {
         assertEquals(listOf(true, false), listOf(Filter("debit", methodId = "sbi"), Filter("debit", methodId = "sbi", withoutTransfers = true)).map { it.finds(moved) })
     }
 
+    @Test fun `an account has what is paid from it`() {
+        val known = Known(listOf(Method("bank", "Savings", "bank_account"), Method("upi", "GPay", "upi", paysFrom = "bank"), Method("sbi", "SBI Credit Card", "credit_card")))
+        fun finds(f: Filter) = listOf("bank", "upi", "sbi", null).map { f.accepts(paid(5, "2026-10-01", method = it), null, known) }
+        assertEquals(listOf(true, true, false, false), finds(Filter(accountId = "bank")))
+        assertEquals(listOf(true, false, false, false), finds(Filter(methodId = "bank")))
+        assertEquals(true, Filter(accountId = "bank").isOn)
+    }
+
     @Test fun `without a category, also when it was deleted since`() {
         assertEquals(true, Filter(categoryId = NONE, methodId = NONE).finds(paid(5, "2026-10-01")))
         assertEquals(true, Filter(categoryId = NONE, methodId = NONE).finds(paid(5, "2026-10-01", null, "deleted", "gone")))
@@ -138,17 +160,17 @@ class RegularTest {
 }
 
 class CsvTest {
-    @Test fun `the same as the web app's`() {
+    @Test fun `one line for each entry, oldest first`() {
         val csv = toCsv(listOf(
             CsvEntry(paid(20, "2026-10-26", "Tea, \"hot\"", "food", "sbi", tags = listOf("a", "b")), "two\nlines", "manual", null),
-            CsvEntry(Money(100250, "credit", LocalDate.of(2026, 10, 1)), null, "sms", "123456789012"),
+            CsvEntry(Money(100250, "credit", LocalDate.of(2026, 10, 1)), null, "sms", "123456789012", "Rs.1,002.50 credited\r\nto you"),
         ), KNOWN)
-        assertEquals("""
-            date,direction,amount,merchant,category,payment_method,notes,tags,source,ref_no
-            2026-10-01,credit,1002.50,,,,,,sms,123456789012
-            2026-10-26,debit,20.00,"Tea, ""hot""${'"'},Food & dining,SBI Credit Card,"two
-            lines",a; b,manual,
-        """.trimIndent(), csv)
+        assertEquals("\uFEFF" + """
+            Date,Type,Money out,Money in,Merchant,Category,Account,Account type,Tags,Notes,Reference,Added from,Original message
+            2026-10-01,Income,,1002.50,,,,,,,Ref 123456789012,SMS,"Rs.1,002.50 credited to you"
+            2026-10-26,Spent,20.00,,"Tea, ""hot""${'"'},Food & dining,SBI Credit Card,Credit card,a; b,two lines,,By hand,
+
+        """.trimIndent().replace("\n", "\r\n"), csv)
     }
 }
 

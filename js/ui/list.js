@@ -1,10 +1,20 @@
 // List screen: one month at a time, grouped by day, with search and filters.
-// Tap a row to edit it, long-press (or right-click) to delete it.
-import { db, live, liveRows, softDelete } from '../db.js';
-import { openEditor } from './add.js';
-import { h, $, mount, money, monthKey, shiftMonth, monthLabel, dayLabel, toast } from './dom.js';
+// Tap a row to edit it, push it right to choose its category, left (or long-press, or right-click) to delete it.
+import { db, live, liveRows } from '../db.js';
+import { entriesOf, flows } from '../accounts.js';
+import { openEditor, changeCategory, deleteEntry } from './add.js';
+import { swipeable } from './swipe.js';
+import { h, $, mount, money, fromPaise, monthKey, shiftMonth, monthLabel, dayLabel } from './dom.js';
 
-const state = { month: monthKey(), q: '', category: '', method: '', direction: '' };
+const NONE = 'none';                         // in place of a category id: entries that have none
+const ALL = { q: '', category: '', method: '', direction: '', account: '' };
+const state = { month: monthKey(), ...ALL };
+
+// From the Accounts screen: its entries in that month, also those of the cards that take money from it
+export function seeAccount(account, month) {
+  Object.assign(state, ALL, { month, account: account.id });
+  dispatchEvent(new CustomEvent('go', { detail: 'list' }));
+}
 
 export async function monthRows(month) {
   return live(await db.transactions.where('occurred_on').between(`${month}-01`, `${month}-31`, true, true).toArray());
@@ -18,22 +28,27 @@ export async function showList() {
   const pm = new Map(methods.map(m => [m.id, m]));
 
   const q = state.q.toLowerCase();
-  const shown = rows
-    .filter(t => !state.category || t.category_id === state.category)
+  const account = pm.get(state.account);
+  // A category that was deleted since counts as none
+  const without = rows.filter(t => !cat.has(t.category_id));
+  const shown = (account ? entriesOf(account, methods, rows) : rows)
+    .filter(t => !state.category || (state.category === NONE ? !cat.has(t.category_id) : t.category_id === state.category))
     .filter(t => !state.method || t.payment_method_id === state.method)
     .filter(t => !state.direction || t.direction === state.direction)
     .filter(t => !q || [t.merchant, t.notes, cat.get(t.category_id)?.name, pm.get(t.payment_method_id)?.name, ...(t.tags || [])]
       .some(s => s && s.toLowerCase().includes(q)))
     .sort((a, b) => b.occurred_on.localeCompare(a.occurred_on) || (b.created_at || '').localeCompare(a.created_at || ''));
 
-  const spent = sum(shown.filter(t => t.direction === 'debit'));
-  const received = sum(shown.filter(t => t.direction === 'credit'));
+  const total = rows => flows(rows, id => cat.get(id));
+  const sums = total(shown);
+  const moved = [['out', sums.billOut + sums.movedOut], ['in', sums.billIn + sums.movedIn]].filter(([, p]) => p).map(([way, p]) => `${fromPaise(p)} ${way}`);
   const days = Object.groupBy(shown, t => t.occurred_on);
 
   const set = (k, v) => { state[k] = v; showList(); };
   const select = (key, items, blank) => h('select', { class: 'chip-select', onchange: e => set(key, e.target.value) },
     h('option', { value: '' }, blank),
     items.map(i => h('option', { value: i.id, selected: state[key] === i.id }, i.name)));
+  const chip = (label, on, run) => h('button', { class: `chip ${on ? 'on' : ''}`, 'aria-pressed': String(!!on), onclick: run }, label);
 
   const search = h('input', { type: 'search', placeholder: 'Search merchant, notes, tags', value: state.q,
                               oninput: e => { state.q = e.target.value; clearTimeout(search.t); search.t = setTimeout(showList, 250); } });
@@ -45,15 +60,19 @@ export async function showList() {
       h('button', { 'aria-label': 'Next month', onclick: () => set('month', shiftMonth(state.month, 1)) }, '›')),
     search,
     h('div', { class: 'chips' },
-      select('category', categories.sort((a, b) => a.name.localeCompare(b.name)), 'All categories'),
+      account && chip(`${account.name} ×`, true, () => set('account', '')),
+      (without.length > 0 || state.category === NONE) &&
+        chip(`No category (${without.length})`, state.category === NONE, () => set('category', state.category === NONE ? '' : NONE)),
+      select('category', [{ id: NONE, name: 'No category' }, ...categories.sort((a, b) => a.name.localeCompare(b.name))], 'All categories'),
       select('method', methods.filter(m => !m.archived), 'All methods'),
-      ['', 'debit', 'credit'].map(v => h('button', { class: `chip ${state.direction === v ? 'on' : ''}`, onclick: () => set('direction', v) },
-        { '': 'All', debit: 'Debit', credit: 'Credit' }[v]))),
-    h('p', { class: 'summary' }, `Spent ${money(spent)} · Received ${money(received)} · ${shown.length} entries`),
+      ['', 'debit', 'credit'].map(v => chip({ '': 'All', debit: 'Debit', credit: 'Credit' }[v], state.direction === v, () => set('direction', v)))),
+    h('p', { class: 'summary' }, `Spent ${fromPaise(sums.spent)} · Received ${fromPaise(sums.income + sums.refund + sums.cashback)} · ${shown.length} ${shown.length === 1 ? 'entry' : 'entries'}`,
+      moved.length > 0 && h('br'), moved.length > 0 && `Not counted: card bills and transfers, ${moved.join(', ')}`),
+    shown.length ? h('p', { class: 'muted hint' }, 'Swipe right to change the category, left to delete.') : null,
     shown.length ? null : h('p', { class: 'empty' }, rows.length ? 'Nothing matches these filters.' : 'No entries this month yet.'),
     Object.entries(days).map(([day, txs]) => h('section', { class: 'day' },
       h('div', { class: 'day-head' }, h('span', {}, dayLabel(day)),
-        h('span', {}, money(sum(txs.filter(t => t.direction === 'debit'))))),
+        h('span', {}, fromPaise(total(txs).spent))),
       txs.map(t => row(t, cat.get(t.category_id), pm.get(t.payment_method_id))))));
 
   if (state.q) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
@@ -61,13 +80,10 @@ export async function showList() {
 
 function row(t, c, m) {
   let timer = null, longPressed = false;
-  const del = async () => {
-    if (!confirm(`Delete ${money(t.amount)}${t.merchant ? ' at ' + t.merchant : ''}?`)) return;
-    await softDelete('transactions', t.id);
-    toast('Deleted');
-  };
-  return h('button', {
+  const del = () => deleteEntry(t);          // no question first: the message that follows has Undo
+  const el = h('button', {
     class: `tx ${t.direction}`,
+    onswiping: () => clearTimeout(timer),
     onpointerdown: () => { longPressed = false; timer = setTimeout(() => { longPressed = true; del(); }, 550); },
     onpointerup: () => clearTimeout(timer),
     onpointerleave: () => clearTimeout(timer),
@@ -77,8 +93,7 @@ function row(t, c, m) {
   },
     h('span', { class: 'tx-main' },
       h('span', { class: 'tx-title' }, t.merchant || c?.name || 'Entry'),
-      h('span', { class: 'tx-sub' }, [c?.name || 'Uncategorised', m?.name].filter(Boolean).join(' · '))),
+      h('span', { class: 'tx-sub' }, [c?.name || 'No category', m?.name].filter(Boolean).join(' · '))),
     h('span', { class: 'tx-amt' }, (t.direction === 'credit' ? '+' : '') + money(t.amount)));
+  return swipeable(el, { right: { label: 'Category', run: () => changeCategory(t) }, left: { label: 'Delete', className: 'bad', run: del } });
 }
-
-const sum = rows => rows.reduce((s, t) => s + Number(t.amount || 0), 0);

@@ -31,6 +31,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -46,16 +48,21 @@ import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.NONE
 import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.accepts
+import io.github.sinayanaik.expenses.core.flows
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Entries
 import io.github.sinayanaik.expenses.data.TransactionRow
+import io.github.sinayanaik.expenses.data.toMoney
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /** One month (or, coming from Stats, one year) at a time, by day. A search looks through everything. The web app's js/ui/list.js. */
 @Composable
-fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen: (TransactionRow) -> Unit, onDelete: (TransactionRow) -> Unit, tabs: @Composable () -> Unit) = Scaffold(bottomBar = tabs) { inner ->
+fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen: (TransactionRow) -> Unit, onDelete: suspend (TransactionRow) -> Boolean, onCategory: (TransactionRow, Known) -> Unit,
+    messages: @Composable () -> Unit, tabs: @Composable () -> Unit) = Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
+    val scope = rememberCoroutineScope()
     var deleting by rememberSaveable { mutableStateOf<String?>(null) }
     val searching = look.filter.query.isNotBlank()
     Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
@@ -64,12 +71,14 @@ fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen:
         OutlinedTextField(look.filter.query, { onLook(look.copy(filter = look.filter.copy(query = it))) }, Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             placeholder = { Text("Search all months") }, singleLine = true)
         if (entries == null) return@Column
-        Filters(look.filter, entries) { onLook(look.copy(filter = it)) }
+        val without = remember(entries, look) { entries.matching(Look(look.period, Filter(categoryId = NONE, query = look.filter.query))).size }
+        Filters(look.filter, entries, without) { onLook(look.copy(filter = it)) }
 
         val shown = remember(entries, look) { entries.matching(look) }
+        val sums = remember(shown) { shown.flows(entries.known) }
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                Text("Spent ${rupees(shown.sum("debit"))} · Received ${rupees(shown.sum("credit"))}", style = MaterialTheme.typography.titleSmall)
+                Text("Spent ${rupees(sums.spent)} · Received ${rupees(sums.income + sums.refund + sums.cashback)}", style = MaterialTheme.typography.titleSmall)
                 Note(when {
                     shown.isNotEmpty() -> counted(shown.size, "entry", "entries")
                     searching -> "Nothing found."
@@ -77,14 +86,22 @@ fun EntriesScreen(entries: Entries?, look: Look, onLook: (Look) -> Unit, onOpen:
                     look.period is Period.Year -> "No entries in this year."
                     else -> "No entries in this month."
                 })
+                val moved = listOfNotNull((sums.billOut + sums.movedOut).takeIf { it > 0 }?.let { "${rupees(it)} out" }, (sums.billIn + sums.movedIn).takeIf { it > 0 }?.let { "${rupees(it)} in" })
+                if (moved.isNotEmpty()) Note("Not counted: card bills and transfers, ${moved.joinToString(", ")}")
+                if (shown.isNotEmpty()) Note("Swipe right to change the category, left to delete.")
             }
             for ((day, rows) in shown.groupBy { it.occurredOn }) {
-                item(key = day) { Day(LocalDate.parse(day), rows) }
-                items(rows, key = { it.id }) { Entry(it, entries.known, onDelete = { deleting = it.id }) { onOpen(it) } }
+                item(key = day) { Day(LocalDate.parse(day), rows, entries.known) }
+                items(rows, key = { it.id }) {
+                    val now by rememberUpdatedState(it)
+                    SwipeRow(Swipe("Category", CHANGE_COLOR) { onCategory(now, entries.known); false }, Swipe("Delete", DELETE_COLOR) { onDelete(now) }, Modifier.animateItem()) { modifier ->
+                        Entry(it, entries.known, modifier, onDelete = { deleting = it.id }) { onOpen(it) }
+                    }
+                }
             }
         }
         entries.rows.firstOrNull { it.id == deleting }?.let {
-            Confirm("Delete ${headline(it.amountPaise, it.direction, it.merchant)}?", "Delete", onYes = { deleting = null; onDelete(it) }, onNo = { deleting = null })
+            Confirm("Delete ${headline(it.amountPaise, it.direction, it.merchant)}?", "Delete", onYes = { deleting = null; scope.launch { onDelete(it) } }, onNo = { deleting = null })
         }
     }
 }
@@ -93,18 +110,20 @@ internal fun Entries.matching(look: Look): List<TransactionRow> = rows.zip(money
     (look.filter.query.isNotBlank() || money.date in look.period) && look.filter.accepts(money, row.notes, known)
 }.map { it.first }
 
-private fun List<TransactionRow>.sum(direction: String) = filter { it.direction == direction }.sumOf { it.amountPaise }
+private fun List<TransactionRow>.flows(known: Known) = flows(map { it.toMoney() }, known)
 
 @Composable
-private fun Filters(f: Filter, entries: Entries, onChange: (Filter) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun Filters(f: Filter, entries: Entries, without: Int, onChange: (Filter) -> Unit) = Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
     val known = entries.known
     if (f.isOn) TextButton({ onChange(Filter(query = f.query)) }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("Clear") }
+    f.accountId?.let { InputChip(true, { onChange(f.copy(accountId = null)) }, { Text("${known.methodName(it) ?: "Account"}  ×") }) }
+    if (without > 0 || f.categoryId == NONE) FilterChip(f.categoryId == NONE, { onChange(f.copy(categoryId = if (f.categoryId == NONE) null else NONE)) }, { Text("No category ($without)") })
     // These come from a tap on the Stats screen
     f.merchantKey?.let { key -> InputChip(true, { onChange(f.copy(merchantKey = null)) }, { Text("${remember(entries, key) { entries.money.firstOrNull { it.merchantKey == key }?.merchant } ?: key}  ×") }) }
     f.tag?.let { InputChip(true, { onChange(f.copy(tag = null)) }, { Text("#$it  ×") }) }
     for ((direction, label) in listOf("debit" to "Debit", "credit" to "Credit"))
         FilterChip(f.direction == direction, { onChange(f.copy(direction = if (f.direction == direction) null else direction)) }, { Text(label) })
-    Choice("Category", known.category(f.categoryId)?.name ?: if (f.categoryId == NONE) "No category" else null,
+    Choice("Category", known.category(f.categoryId)?.name,
         listOf(null to "All categories", NONE to "No category") + known.categories.sortedBy { it.name.lowercase() }.map { it.id to it.name }) { onChange(f.copy(categoryId = it)) }
     Choice("Payment method", known.methodName(f.methodId) ?: if (f.methodId == NONE) "No payment method" else null,
         listOf(null to "All payment methods", NONE to "No payment method") + known.methods.map { it.id to it.name }) { onChange(f.copy(methodId = it)) }
@@ -122,16 +141,16 @@ private fun Choice(label: String, chosen: String?, options: List<Pair<String?, S
 }
 
 @Composable
-private fun Day(date: LocalDate, rows: List<TransactionRow>) = Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+private fun Day(date: LocalDate, rows: List<TransactionRow>, known: Known) = Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
     Text("${date.format(DateTimeFormatter.ofPattern("EEE"))}, ${shortDate(date)}", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
-    val spent = rows.sum("debit")
+    val spent = rows.flows(known).spent
     if (spent > 0) Text(rupees(spent), style = MaterialTheme.typography.labelLarge)
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Entry(t: TransactionRow, known: Known, onDelete: () -> Unit, onClick: () -> Unit) =
-    Card(Modifier.fillMaxWidth().clip(CardDefaults.shape).combinedClickable(onLongClickLabel = "Delete", onLongClick = onDelete, onClick = onClick)) {
+private fun Entry(t: TransactionRow, known: Known, modifier: Modifier, onDelete: () -> Unit, onClick: () -> Unit) =
+    Card(modifier.fillMaxWidth().clip(CardDefaults.shape).combinedClickable(onLongClickLabel = "Delete", onLongClick = onDelete, onClick = onClick)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(t.merchant ?: known.category(t.categoryId)?.name ?: "Entry", style = MaterialTheme.typography.bodyLarge)

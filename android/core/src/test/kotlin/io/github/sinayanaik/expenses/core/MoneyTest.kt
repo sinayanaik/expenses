@@ -25,4 +25,9 @@ class MoneyTest {
         assertEquals("₹99.00", rupees(9_900))
         assertEquals("₹5,00,00,000.00", rupees(5_000_000_000))
     }
+
+    @Test fun belowZero() {
+        assertEquals(listOf("−₹1,002.50", "-1002.50", "-0.05"), listOf(rupees(-100_250), plainAmount(-100_250), plainAmount(-5)))
+        assertEquals(listOf(-100_250L, -500L, 4_500L, null, null), listOf("-1,002.5", " −5", "45", "", "-").map(::parseBalance))
+    }
 }

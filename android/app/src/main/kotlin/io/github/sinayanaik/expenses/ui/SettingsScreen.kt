@@ -16,7 +16,9 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -34,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import io.github.sinayanaik.expenses.CsvPeriod
 import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.Screen
 import io.github.sinayanaik.expenses.SettingsViewModel
@@ -67,12 +70,22 @@ fun SettingsScreen(model: SettingsViewModel, onGo: (Screen) -> Unit, onFile: (Fi
             }
         }
         item {
+            Section("Spreadsheet (CSV)") {
+                Note("One line for each entry, for Excel, Google Sheets or any other spreadsheet.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (period in CsvPeriod.entries) FilterChip(model.csv.period == period, { model.csv = model.csv.copy(period = period) }, { Text(period.label) })
+                }
+                Toggle("With the original messages", model.csv.messages) { model.csv = model.csv.copy(messages = it) }
+                Button({ onFile(FileAction.Csv) }, enabled = !model.busy) { Text("Export CSV") }
+            }
+        }
+        item {
             Section("Your data") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((action, label) in listOf(FileAction.Csv to "Export CSV", FileAction.Backup to "Back up", FileAction.Import to "Restore"))
+                    for ((action, label) in listOf(FileAction.Backup to "Back up", FileAction.Import to "Restore"))
                         OutlinedButton({ onFile(action) }, enabled = !model.busy) { Text(label, color = MaterialTheme.colorScheme.primary) }
                 }
-                Note("CSV opens in a spreadsheet. A backup holds everything, and the web app can import it. Restore takes a backup from this app or the web app, and adds nothing twice.")
+                Note("A backup holds everything, and the web app can import it. Restore takes a backup from this app or the web app, and adds nothing twice.")
             }
         }
         item {
@@ -119,13 +132,13 @@ fun TesterScreen(model: SettingsViewModel, onBack: () -> Unit) = Scaffold { inne
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), label = { Text("Text of the SMS") }, minLines = 4)
             Note("Nothing is saved.")
-            if (text.isNotBlank()) Section("What the app reads") { for ((name, value) in read(text, lists?.known ?: Known())) Fact(name, value) }
+            if (text.isNotBlank()) Section("What the app reads") { for ((name, value) in read(text, lists?.known ?: Known())) Reading(name, value) }
         }
     }
 }
 
 @Composable
-private fun Fact(name: String, value: String?) = Row {
+private fun Reading(name: String, value: String?) = Row {
     Text(name, Modifier.weight(0.4f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(value ?: "—", Modifier.weight(0.6f), style = MaterialTheme.typography.bodyMedium)
 }

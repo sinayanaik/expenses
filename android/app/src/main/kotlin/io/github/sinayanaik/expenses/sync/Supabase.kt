@@ -38,8 +38,11 @@ object RealHttp : Http {
     }
 }
 
-/** The server said no. [code] is the database's own code when one row was the problem, null when it was anything else. */
-class ServerError(val status: Int, val code: String?, message: String) : Exception(message)
+/**
+ * The server said no. [code] is the database's own code when one row was the problem, null when it was anything else.
+ * [oldTables]: its tables miss a column that this version of the app has.
+ */
+class ServerError(val status: Int, val code: String?, message: String, val oldTables: Boolean = false) : Exception(message)
 
 data class Session(val userId: String, val email: String, val accessToken: String, val refreshToken: String, val expiresAt: Long)
 
@@ -58,7 +61,8 @@ class Supabase(private val connection: Connection, private val http: Http, priva
         val said = try { JSONObject(answer.body) } catch (_: JSONException) { JSONObject() }
         val why = listOf("message", "msg", "error_description", "error").firstNotNullOfOrNull { k -> said.optString(k).takeIf { it.isNotEmpty() && it != "null" } }
         // The database names every problem with five characters. PGRST… is about the request, not a row.
-        throw ServerError(answer.status, said.optString("code").takeIf { path.startsWith("/rest/") && it.length == 5 }, why ?: "The project answered ${answer.status}")
+        val code = said.optString("code").takeIf { path.startsWith("/rest/") }
+        throw ServerError(answer.status, code?.takeIf { it.length == 5 }, why ?: "The project answered ${answer.status}", oldTables = code in NO_SUCH_COLUMN)
     }
 
     /** Whether the project knows this address and key. */
@@ -100,5 +104,8 @@ class Supabase(private val connection: Connection, private val http: Http, priva
     suspend fun changed(session: Session, table: String, since: String): List<JSONObject> =
         JSONArray(call("GET", "/rest/v1/$table?select=*&updated_at=gt.${URLEncoder.encode(since, "UTF-8")}&order=updated_at&limit=$PAGE", session.accessToken)).objects()
 
-    private companion object { const val PAGE = 1000 }
+    private companion object {
+        const val PAGE = 1000
+        val NO_SUCH_COLUMN = setOf("PGRST204", "42703")          // from the API, and from the database itself
+    }
 }

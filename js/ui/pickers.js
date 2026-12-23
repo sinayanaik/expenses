@@ -2,6 +2,7 @@
 // and the payment-method form.
 import { saveRow, liveRows } from '../db.js';
 import { rankCategories, normTag, addTag, topTags } from '../history.js';
+import { sideOf, canPayFrom, canBePaidFrom, entriesOf, balanceOf } from '../accounts.js';
 import { h, mount, formDialog } from './dom.js';
 
 export const TYPES = [['credit_card', 'Credit card'], ['debit_card', 'Debit card'], ['bank_account', 'Bank account'],
@@ -136,19 +137,44 @@ export function tagInput({ initial = [], tagUse, onChange }) {
 
 // ---- Payment method form ---------------------------------------------------------
 
+// "20,000.50" -> 20000.5, or null when it is empty
+const number = text => text ? Number(text.replace(/[,₹\s−]/g, c => c === '−' ? '-' : '')) : null;
+const AMOUNT = '[\\-−]?₹?[\\d,]+(\\.\\d{1,2})?';
+
 // Add (no argument) or edit a payment method. Resolves to the saved row, or null when cancelled.
 export async function editMethod(m = {}) {
+  const [methods, rows] = await Promise.all([liveRows('payment_methods'), liveRows('transactions')]);
+  const accounts = methods.filter(a => a.id !== m.id && !a.archived && canBePaidFrom(a));
+  // Shows what it has now, not what it had when you entered it
+  const has = m.id ? balanceOf(m, entriesOf(m, methods, rows)) : null;
+  const balance = has == null ? '' : (has / 100).toFixed(2).replace(/\.00$/, '');
+  const isCard = v => v.type === 'credit_card';
   const v = await formDialog(m.id ? 'Edit payment method' : 'New payment method', [
     { name: 'name', label: 'Name', required: true, placeholder: 'SBI Credit Card' },
     { name: 'type', label: 'Type', type: 'select', options: TYPES },
     { name: 'bank', label: 'Bank (as the parser names it)', placeholder: 'SBI, HDFC, ICICI, Axis…' },
     { name: 'last4', label: 'Last 4 digits', inputmode: 'numeric', maxlength: 4, pattern: '\\d{4}' },
+    { name: 'balance', label: v => isCard(v) ? 'What you owe on it now (₹)' : 'What is in it now (₹)', inputmode: 'decimal', pattern: AMOUNT, placeholder: 'Optional',
+      note: 'Enter it once. The app then keeps count with every entry, and you can correct it here at any time.', show: v => sideOf(v) },
+    { name: 'credit_limit', label: 'Credit limit (₹)', inputmode: 'decimal', pattern: '₹?[\\d,]+(\\.\\d{1,2})?', placeholder: 'Optional', show: isCard },
+    { name: 'bill_day', label: 'Day the bill is made', type: 'select', options: [['', 'Not set'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1)])], show: isCard },
+    { name: 'pays_from', label: 'Takes money from', type: 'select', options: [['', 'Not set'], ...accounts.map(a => [a.id, a.name])],
+      note: 'What you pay with it then comes off that account.', show: canPayFrom },
     { name: 'keywords', label: 'Extra keywords in its SMS (comma separated)', placeholder: 'sbicard' },
     { name: 'is_default', label: 'Default for manual entries', type: 'checkbox' },
     { name: 'archived', label: 'Archived (hidden from pickers)', type: 'checkbox' },
-  ], { type: 'credit_card', ...m, keywords: (m.keywords || []).join(', ') });
+  ], { type: 'credit_card', ...m, balance, keywords: (m.keywords || []).join(', ') });
   if (!v) return null;
-  const row = await saveRow('payment_methods', { ...m, ...v, bank: v.bank || null, last4: v.last4 || null,
+  const details = {
+    // Untouched, it goes on from what you entered before. Changed, it is what the account has from now on.
+    ...(!sideOf(v) || !v.balance ? { balance: null, balance_at: null }
+      : v.balance === balance && sideOf(v) === sideOf(m) ? { balance: m.balance, balance_at: m.balance_at }
+      : { balance: number(v.balance), balance_at: new Date().toISOString() }),
+    credit_limit: isCard(v) ? number(v.credit_limit) : null,
+    bill_day: isCard(v) && v.bill_day ? Number(v.bill_day) : null,
+    pays_from: canPayFrom(v) && v.pays_from ? v.pays_from : null,
+  };
+  const row = await saveRow('payment_methods', { ...m, ...v, ...details, bank: v.bank || null, last4: v.last4 || null,
     keywords: v.keywords.split(',').map(k => k.trim()).filter(Boolean) });
   if (row.is_default) {                       // only one default
     for (const o of await liveRows('payment_methods'))

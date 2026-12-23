@@ -76,7 +76,7 @@ class ScanSpeedTest {
             assertEquals("again", Added(0, result.added.new, result.added.repeats), timed("scan again", 15) { scanInbox(context, since, ledger = ledger) }.added)
             val home = timed("list", 5) { ledger.home() }
             val shopping = home.known.categories.first { it.name == "Shopping" }.id
-            assertEquals(home.waiting.size, timed("save all", 20) { ledger.saveAll(home.waiting.map { Ticked(it.id, shopping, it.duplicate != null) }) })
+            assertEquals(home.waiting.size, timed("save all", 20) { ledger.saveAll(home.waiting.map { Ticked(it.id, shopping, it.duplicate != null) }).count })
             assertEquals(home.waiting.size, timed("all entries", 5) { ledger.entries() }.rows.size)
         } finally {
             inbox.delete(Sms.CONTENT_URI, "${Sms.ADDRESS} LIKE 'VM-SPEED%'", null)

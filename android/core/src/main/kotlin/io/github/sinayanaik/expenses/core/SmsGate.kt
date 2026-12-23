@@ -37,7 +37,7 @@ fun checkSms(sender: String?, body: String, receivedOn: LocalDate = LocalDate.no
     if (sms.amountPaise == null || sms.amountPaise == 0L) return SmsVerdict.Ignored("No amount", couldBePayment = false)
 
     val s = body.collapseSpaces()
-    if (NOT_A_TXN.containsMatchIn(s.replace(SAFETY_ADVICE, ""))) return ignored("An OTP, reminder or statement")
+    if (looksLikeAlert(s.replace(SAFETY_ADVICE, ""))) return ignored("An OTP, reminder or statement")
     if (NOT_COMPLETED.containsMatchIn(s) && !MONEY_BACK.containsMatchIn(s)) return ignored("The payment did not happen, or not yet")
     if (!DEBIT_WORDS.containsMatchIn(s) && !CREDIT_WORDS.containsMatchIn(s)) return ignored("Says nothing about money moving")
     if (PROMOTION.containsMatchIn(sentenceWithAmount(s))) return ignored("Looks like an offer")

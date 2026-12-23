@@ -15,6 +15,20 @@ python3 -m http.server 8000      # any static server works
 # open http://localhost:8000
 ```
 
+## What it does
+
+- **Swipe to review.** Paste several SMS and each shows as one line: swipe right to save, left to skip. Without a category,
+  a swipe to the right asks for one first. A possible duplicate opens its card and is never saved by a swipe. In the list,
+  right changes the category and left deletes. Every step has **Undo**, and **No category** shows what still needs one.
+- **Accounts.** Enter once what each account has and what you owe on each credit card. Every entry then moves the balance,
+  and you can correct it at any time. A card also shows what is left of its limit and what you spent since the last bill. A
+  debit card or UPI can *take money from* an account, so that its balance stays right.
+- **Cashback, refunds and card bills** are told apart from income. Paying a card bill is not spending: the purchases on the
+  card are. Stats shows what you spent after refunds and cashback, and the cashback of each card.
+- **CSV export** for Excel and Google Sheets: a month, a year or everything, with or without the original messages. Columns:
+  `Date, Type, Money out, Money in, Merchant, Category, Account, Account type, Tags, Notes, Reference, Added from, Original message`.
+  Text that a spreadsheet would run as a formula gets a `'` in front, since anyone can send you an SMS.
+
 The app runs **local-only** until you connect it to Supabase in **Settings → Connect sync**.
 Parsing, saving, the List and Stats screens and export all work without an account.
 
@@ -35,6 +49,10 @@ Parser tests: open `http://localhost:8000/tests/parser.html`, or run
 5. Sign in with your email on each device.
 6. After you have created your account, turn off **Allow new users to sign up**
    in Supabase Auth settings.
+
+**Already have a project from before the Accounts screen?** Run [`supabase/accounts.sql`](supabase/accounts.sql) once in the
+SQL Editor. It adds five columns and changes nothing else. Until then everything except balances, limits and bill days syncs,
+and both apps say so.
 
 You can check Row Level Security by signing in with a second email: its list should be empty.
 
@@ -81,10 +99,11 @@ It does everything the web app does, and more. Use it alone, or let both share o
   is known, tap **Save**. If the shop is new, tap one of your two most-used categories, or **Choose…**. It remembers your
   choice for next time, and saves a new card too.
 - **Tap the banner** to check or change everything first: amount, date, merchant, category, payment method, tags, notes.
-- **Missed one?** It waits under **To review** in the app. A payment that looks like one you already have is never saved
-  in one tap.
+- **Missed one?** It waits under **To review** in the app. Swipe right to save it, left to skip it, and tap **Undo** if that
+  was a mistake. Without a category, a swipe to the right asks for one first. A payment that looks like one you already have is never saved
+  in one move.
 - **Scan old SMS** finds payments in the SMS already on your phone: the last 7, 30 or 90 days, or from a date. **Check
-  payments** then lists them with ticks, to save or skip many at once. Ticked already are those it is sure about: a known
+  payments** then lists them, to swipe one by one, or with ticks to save or skip many at once. Ticked already are those it is sure about: a known
   category, and nothing that looks like another payment. **Left out** shows the messages that name an amount but did not
   look like a payment. Tap one to add it.
 - **The same payment is not added twice:**
@@ -94,9 +113,11 @@ It does everything the web app does, and more. Use it alone, or let both share o
   - Without a number it cannot be sure, for example with two equal metro fares, or an entry you made by hand. It then
     says what the payment looks like and leaves it unticked: you decide.
 - **Entries** shows every month by day, with what you spent and received. Filter by debit or credit, category and payment
-  method, or search all months for a shop, note, tag or amount. Tap an entry to change it, long-press to delete it.
+  method, or search all months for a shop, note, tag or amount. Tap an entry to change it, swipe right to choose another
+  category, left to delete it. **No category** shows what still needs one.
+- **Accounts** shows what you have, what you owe and what came in and went out of each account, as in the web app.
 - **Stats** shows a month or a year: spent and received against the time before, a chart of the months, and spend by
-  category, payment method, merchant and tag. Tap a bar to see its entries. **Every month** lists payments that keep coming
+  category, payment method, merchant and tag. Tap a bar to see its entries. It also tells income, refunds and cashback apart. **Every month** lists payments that keep coming
   back, such as rent and subscriptions, and when the next one is due.
 - **Budgets** for a month, in all or per category. Home and Stats show what is left. When a payment you save brings you to
   80% or over, the banner says so.
@@ -120,7 +141,8 @@ same project URL and public key as in the web app, and sign in with the same ema
 
 Without sync, entries are only on the phone, and uninstalling the app deletes them. **Settings → Back up** writes them to a
 file, and **Restore** reads it again. It never deletes anything and adds nothing twice. The web app's **Export JSON** makes
-the same kind of file, so each app can read the other's. **Export CSV** makes a file for a spreadsheet.
+the same kind of file, so each app can read the other's. **Export CSV** makes a file for a spreadsheet: a month, a year or
+everything, with or without the original messages.
 
 ### Download
 
@@ -205,8 +227,8 @@ cd android
 ./gradlew :core:test :app:testTrialUnitTest :app:assembleTrial     # needs Java 21 and the Android SDK
 ```
 
-`android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them.
-After changing either parser, run `node tests/export-golden.mjs`, which writes the web app's answers for the
+`android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them. The
+rules for accounts and the CSV are ported from `js/accounts.js` and `js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
 Android tests to compare against. `android/app` holds the screens and the database, with the same tables as the web app.
 The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which refuses what `supabase/schema.sql` refuses.
 `android/phone_test.py` sends real SMS to an emulator and taps through the app.
@@ -214,7 +236,7 @@ The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which ref
 ## How it works
 
 ```
-index.html, css/app.css      app shell + bottom tabs (Add, List, Stats, Settings)
+index.html, css/app.css      app shell + bottom tabs (Add, List, Accounts, Stats, Settings)
 manifest.webmanifest         install + Android share target (opens ./?text=…)
 sw.js                        offline cache
 js/app.js                    boot, tab routing, share / Ctrl+V paste handling
@@ -224,14 +246,17 @@ js/seed.js                   starter categories + first card; re-keys signed-out
 js/sync.js                   push dirty rows, then pull rows newer than the last pull
 js/parser/parse.js           SMS text -> fields
 js/parser/resolve.js         fields -> payment method, category, fingerprint
+js/accounts.js               spent, income, refund, cashback or card bill; balances and bill days (pure functions)
+js/csv.js                    the spreadsheet export (pure function)
 js/history.js                most-used categories and tags, last entry per merchant (pure functions)
-js/ui/                       add.js, list.js, stats.js, settings.js, dom.js, pickers.js, install.js
+js/ui/                       add.js, list.js, accounts.js, stats.js, settings.js, dom.js, pickers.js, swipe.js, install.js
 tests/fixtures.js            SMS samples + expected fields
 tests/history-check.js       checks for js/history.js
 tests/parser.html, run.mjs   test runners (browser / Node)
 tests/export-golden.mjs      writes the web parser's answers for the Android tests
 android/                     the native Android app
 supabase/schema.sql          tables, triggers, RLS, report view
+supabase/accounts.sql        only for a project from before the Accounts screen
 ```
 
 - **Parsing:** `parseSms()` reads the amount, debit or credit, date, bank, the card or
@@ -241,7 +266,8 @@ supabase/schema.sql          tables, triggers, RLS, report view
   (last 4 = 4, keyword = 3, bank = 2, type = 1). A score of 4 or more is a match.
   An unknown card shows a one-tap *New: … · Save* chip.
 - **Categories:** your learned rule for that merchant comes first, then the built-in
-  keyword map (ZEPTO → Groceries), then an income guess for credits. When you save
+  keyword map (ZEPTO → Groceries), then an income guess for credits. Cashback, refunds and
+  card bill payments are recognised before all of these. When you save
   an entry, its merchant's category is remembered for the next SMS.
 - **Picking a category:** tap the Category field to open a search sheet. Your most-used
   categories come first, typing filters the list, and *+ Add "name"* creates a new

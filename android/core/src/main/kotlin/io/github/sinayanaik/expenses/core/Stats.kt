@@ -1,5 +1,6 @@
 package io.github.sinayanaik.expenses.core
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import kotlin.math.roundToInt
@@ -17,6 +18,7 @@ data class Money(
     val categoryId: String? = null,
     val methodId: String? = null,
     val tags: List<String> = emptyList(),
+    val addedAt: Instant? = null,
 )
 
 /** A month or a year. Compares with the one before it. */
@@ -56,6 +58,9 @@ data class Stats(
     val byTag: List<Share>,
     /** The months of the year, or the six up to this one. */
     val months: List<MonthSum>,
+    /** The same time, with what came in told apart. */
+    val flows: Flows = Flows(),
+    val cashbackByMethod: List<Share> = emptyList(),
 ) {
     /** +25: a quarter more than in the period before. Null when nothing was spent then. */
     val changePercent: Int? get() = if (spentBefore == 0L) null else ((spent - spentBefore) * 100.0 / spentBefore).roundToInt()
@@ -89,14 +94,18 @@ fun stats(all: List<Money>, known: Known, period: Period, today: LocalDate): Sta
         spentBefore = spending.filter { it.date in before }.sumOf { it.amountPaise },
         entries = now.size,
         perDay = if (passed == 0) null else total / passed,
-        byCategory = shares(spent, { known.category(it.categoryId)?.id }, { known.category(it.categoryId)?.name ?: "Uncategorised" }),
-        byMethod = shares(spent, { t -> t.methodId.takeIf { known.methodName(it) != null } }, { known.methodName(it.methodId) ?: "No method" }),
+        byCategory = shares(spent, { known.category(it.categoryId)?.id }, { known.category(it.categoryId)?.name ?: "No category" }),
+        byMethod = byMethod(spent, known, "No method"),
         byMerchant = shares(spent, { it.merchantKey ?: it.merchant }, { it.merchant ?: "No merchant" }),
         byTag = spent.flatMap { t -> t.tags.distinctBy { it.lowercase() }.map { it to t } }.groupBy { it.first.lowercase() }
             .map { (key, rows) -> Share(key, "#${rows.first().first}", rows.sumOf { it.second.amountPaise }, rows.size) }.sortedWith(LARGEST),
         months = months.map { m -> MonthSum(m, perMonth[m].orEmpty().sumOf { it.amountPaise }) },
+        flows = flows(now, known),
+        cashbackByMethod = byMethod(now.filter { flowOf(it, known) == Flow.CASHBACK }, known, "No card"),
     )
 }
+
+private fun byMethod(rows: List<Money>, known: Known, none: String) = shares(rows, { t -> t.methodId.takeIf { known.methodName(it) != null } }, { known.methodName(it.methodId) ?: none })
 
 private val LARGEST = compareByDescending<Share> { it.amountPaise }.thenBy { it.label.lowercase() }
 
