@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
@@ -27,6 +28,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
 
 /** Image -> the text in it. The real one only works on a phone, so the desktop tests put another one in [App.reader]. */
 fun interface ImageReader {
@@ -40,10 +42,13 @@ class PhoneReader(private val context: Context) : ImageReader {
 
     override suspend fun read(image: Uri): ImageText {
         val bitmap = withContext(Dispatchers.IO) { context.contentResolver.bitmap(image) }
-        val lines = read(bitmap).textBlocks.flatMap { it.lines }.flatMap(::pieces)
+        val lines = read(bitmap).upright().flatMap(::pieces)
         val text = withContext(Dispatchers.Default) { ImageText(bitmap.width, lines.map { if (COULD_BE_AMOUNT.containsMatchIn(it.text)) it.copy(shapes = bitmap.shapesOf(it)) else it }) }
         return lookCloser(bitmap, text)
     }
+
+    /** The reader also reads text that is turned, and a 6 that stands alone can then be a 9. */
+    private fun Text.upright() = textBlocks.flatMap { it.lines }.filter { abs(it.angle) < 45 }
 
     /** Shows the reader the digits of an amount it missed: without the ₹, small, and three times, so that it has to read them alike. */
     private suspend fun lookCloser(bitmap: Bitmap, text: ImageText): ImageText {
@@ -53,7 +58,7 @@ class PhoneReader(private val context: Context) : ImageReader {
             val shapes = amountIn(bitmap.colours(0, top, bitmap.width, rows.last + 1), bitmap.width, 0, top)
             if (shapes.isEmpty()) null else shapes to bitmap.threeTimes(shapes.drop(1))
         } ?: return text
-        val read = read(digits).textBlocks.flatMap { it.lines }.flatMap { it.elements }.sortedBy { it.boundingBox?.left ?: 0 }.joinToString("") { it.text }
+        val read = read(digits).upright().flatMap { it.elements }.sortedBy { it.boundingBox?.left ?: 0 }.joinToString("") { it.text }
         val amount = amountLine(read, shapes) ?: return text
         return text.copy(lines = text.lines.filterNot { (it.top + it.bottom) / 2 in amount.top..amount.bottom } + amount)
     }
@@ -95,22 +100,29 @@ private fun Bitmap.colours(left: Int, top: Int, right: Int, bottom: Int): IntArr
     return IntArray(wide * high).also { if (it.isNotEmpty()) getPixels(it, 0, wide, left, top, wide, high) }
 }
 
-private const val SMALL = 42f
+private const val UPRIGHT = "Pay"
 
-/** What is at these [shapes], three times beside each other, as high as the text the reader sees best. */
-private fun Bitmap.threeTimes(shapes: List<Shape>): Bitmap {
+/** What is at these [shapes], three times beside each other, [small] pixels high. The word before each tells which way is up: 666 turned around is 999. */
+internal fun Bitmap.threeTimes(shapes: List<Shape>, small: Float = 42f): Bitmap {
     val from = Rect(shapes.first().left, shapes.minOf { it.top }, shapes.last().right, shapes.maxOf { it.bottom })
-    val scale = minOf(1f, SMALL / from.height())
+    val scale = minOf(1f, small / from.height())
     val high = from.height() * scale
     val wide = from.width() * scale
-    val step = wide + high / 2
+    val background = getPixel(maxOf(0, from.left - 1), from.top)
+    val letters = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = high * 1.4f; color = if (Color.luminance(background) < 0.5f) Color.WHITE else Color.BLACK }
+    val word = letters.measureText(UPRIGHT) + high / 2
+    val step = word + wide + high / 2
     val copy = Bitmap.createBitmap((step * 3 + high * 2).toInt(), (high * 3).toInt(), Bitmap.Config.ARGB_8888)
-    copy.eraseColor(getPixel(maxOf(0, from.left - 1), from.top))
+    copy.eraseColor(background)
     // Halved first, or thin lines would get lost
     var cut = Bitmap.createBitmap(this, from.left, from.top, from.width(), from.height())
     while (cut.height > high * 2) cut = Bitmap.createScaledBitmap(cut, maxOf(1, cut.width / 2), cut.height / 2, true)
     val canvas = Canvas(copy)
-    for (n in 0 until 3) (high + n * step).let { x -> canvas.drawBitmap(cut, null, RectF(x, high, x + wide, high * 2), Paint(Paint.FILTER_BITMAP_FLAG)) }
+    for (n in 0 until 3) {
+        val x = high + n * step
+        canvas.drawText(UPRIGHT, x, high * 2, letters)
+        canvas.drawBitmap(cut, null, RectF(x + word, high, x + word + wide, high * 2), Paint(Paint.FILTER_BITMAP_FLAG))
+    }
     return copy
 }
 
