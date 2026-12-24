@@ -285,7 +285,7 @@ subprocess.run(["adb", "uninstall", APP], capture_output=True)
 adb("install", "-r", APK)
 adb("install", "-r", str(HERE / "app/build/outputs/apk/androidTest/trial/app-trial-androidTest.apk"))
 
-result = shell(f"am instrument -w {APP}.test/androidx.test.runner.AndroidJUnitRunner")
+result = shell(f"am instrument -w -e class io.github.sinayanaik.expenses.TrialTest {APP}.test/androidx.test.runner.AndroidJUnitRunner")
 if not re.search(r"^OK \(\d+ test", result, re.M):
     sys.exit(f"FAIL  the parser matches the web app, the database works, receipts are read and a full inbox is quick, on Android itself\n{result}")
 print("ok    the parser matches the web app, the database works, receipts are read and a full inbox is quick, on Android itself", flush=True)

@@ -34,9 +34,12 @@ class TrialTest {
     @Test fun trial() {
         val out = mutableListOf<String>()
         val sums = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "20", "45", "1.50", "500")
-        for ((theme, base) in listOf("dark" to "googlepay/from-dark-120.jpg", "light" to "googlepay/from-light-100000.jpg")) {
+        val end = System.currentTimeMillis() + 60_000
+        for (wanted in listOf(listOf("7", "1", "5"), listOf("9", "20", "2", "3"), listOf("4", "6", "8", "1.50", "10", "45"))) for ((theme, base) in listOf("dark" to "googlepay/from-dark-120.jpg", "light" to "googlepay/from-light-100000.jpg")) {
             val rows = open("trial/$theme.png")
-            sums.forEachIndexed { i, sum ->
+            for (sum in wanted) {
+                if (System.currentTimeMillis() > end) break
+                val i = sums.indexOf(sum)
                 val page = open(base)
                 Canvas(page).drawBitmap(rows, Rect(0, i * 160, 1272, i * 160 + 160), Rect(0, 624, 1272, 784), null)
                 val zone = Bitmap.createBitmap(page, 0, 590, 1272, 215)
@@ -49,9 +52,10 @@ class TrialTest {
                     repeat(times) { n -> val x = high + n * (wide + high / 2); c.drawBitmap(page, Rect(left, top, left + wide, top + high), Rect(x, high, x + wide, high * 2), null) }
                     return b
                 }
-                val got = listOf(1f, 0.5f, 0.35f, 0.25f).map { "P$it" to read(page, it, 600, 800) } + listOf(1f, 0.5f, 0.35f).map { "Z$it" to read(zone, it, 0, 215) } +
-                    listOf(1f, 0.35f).flatMap { by -> listOf("S1", "S3", "D1", "D3").map { "$it-$by" to read(part(if (it[0] == 'S') 0 else 1, it.drop(1).toInt()), by, 0, 999) } }
-                out += "TRIAL $theme $sum [${shapes.size}] " + got.joinToString(" ") { (n, t) -> "$n=$t" }
+                fun timed(name: String, read: () -> String): String { val start = System.currentTimeMillis(); val t = read(); return "$name=$t ${System.currentTimeMillis() - start}ms" }
+                val got = listOf(timed("P0.35") { read(page, 0.35f, 600, 800) }) + listOf(1f, 0.5f, 0.35f).map { timed("Z$it") { read(zone, it, 0, 215) } } +
+                    listOf(1f, 0.35f).flatMap { by -> listOf("S1", "S3", "D1", "D3").map { timed("$it-$by") { read(part(if (it[0] == 'S') 0 else 1, it.drop(1).toInt()), by, 0, 999) } } }
+                out += "TRIAL $theme $sum [${shapes.size}] " + got.joinToString(" ; ")
             }
         }
         assertEquals("", out.joinToString("\n"))
