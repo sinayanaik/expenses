@@ -14,23 +14,37 @@ import java.io.File
 import java.time.LocalDate
 
 /**
- * The real reader, on images laid out like PhonePe's receipts, with made-up names and numbers. This repository is public:
- * never add a real one. The file names say the amount.
+ * The real reader, on images laid out like PhonePe's and Google Pay's receipts, with made-up names and numbers. This
+ * repository is public: never add a real one. The file names say the amount.
  */
 @RunWith(AndroidJUnit4::class)
 class ReceiptTest {
     private val images = InstrumentationRegistry.getInstrumentation().context.assets
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
-    @Test fun readsEveryReceipt() = runBlocking {
+    private val phonePe = Receipt(null, "debit", "Test Kirana Store", LocalDate.of(2026, 11, 14), "612345678901", "46", "Green tea", null)
+    private val googlePay = phonePe.copy(account = "4321")
+
+    @Test fun readsEveryPhonePeReceipt() = readsEvery("receipts") { phonePe }
+
+    @Test fun readsEveryGooglePayReceipt() = readsEvery("googlepay") { name ->
+        when (name.substringBefore('-')) {
+            "from" -> googlePay.copy(direction = "credit", payee = "asha rao", note = null)
+            "long" -> googlePay.copy(payee = "Shri Balaji Super Market And General Stores", note = null)
+            else -> googlePay
+        }
+    }
+
+    private fun readsEvery(folder: String, right: (name: String) -> Receipt) = runBlocking {
         val reader = PhoneReader(context)
         val file = File(context.cacheDir, "receipt")
-        val wrong = images.list("receipts")!!.sorted().mapNotNull { name ->
-            images.open("receipts/$name").use { from -> file.outputStream().use { from.copyTo(it) } }
+        val wrong = images.list(folder)!!.sorted().mapNotNull { name ->
+            images.open("$folder/$name").use { from -> file.outputStream().use { from.copyTo(it) } }
             val text = reader.read(Uri.fromFile(file))
-            val paise = name.substringBeforeLast('.').substringAfter('-').toBigDecimal().movePointRight(2).toLong()
-            val right = ReceiptVerdict.Paid(Receipt(paise, "debit", "Test Kirana Store", LocalDate.of(2026, 11, 14), "612345678901", "46", "Green tea", null))
-            readReceipt(text).takeIf { it != right }?.let { "$name gave $it\n  from ${text.lines.joinToString(" | ") { l -> l.text }}" }
+            val paise = Regex("""\d+(\.\d+)?""").find(name)!!.value.toBigDecimal().movePointRight(2).toLong()
+            readReceipt(text).takeIf { it != ReceiptVerdict.Paid(right(name).copy(amountPaise = paise)) }?.let {
+                "$name gave $it\n  from ${text.lines.joinToString(" | ") { l -> l.text }}\n  with ${text.lines.filter { l -> l.shapes.isNotEmpty() }.joinToString("\n       ")}"
+            }
         }
         file.delete()
         assertEquals("", wrong.joinToString("\n"))

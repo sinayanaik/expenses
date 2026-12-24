@@ -26,7 +26,7 @@ class ShareActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState != null) return                    // already being handled
-        val images = intent.images()
+        val images = intent.images(contentResolver)
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         // UPI apps can send an advertisement along with the image, so the image counts
         lifecycleScope.launch { withContext(NonCancellable) { if (images.isNotEmpty()) openReceipts(images) else openText(text); finish() } }
@@ -35,12 +35,12 @@ class ShareActivity : ComponentActivity() {
 
 private const val MAX_IMAGES = 30
 
-/** Only what another app hands over. A path could point at this app's own files. */
-private fun Intent.images(): List<Uri> {
-    if (type?.startsWith("image/") != true) return emptyList()
+/** Only what another app hands over. A path could point at this app's own files. Some apps do not say that it is an image. */
+private fun Intent.images(files: ContentResolver): List<Uri> {
+    fun isImage(type: String?) = type?.startsWith("image/") == true
     val all = if (action == Intent.ACTION_SEND_MULTIPLE) IntentCompat.getParcelableArrayListExtra(this, Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
         else listOfNotNull(IntentCompat.getParcelableExtra(this, Intent.EXTRA_STREAM, Uri::class.java))
-    return all.filter { it.scheme == ContentResolver.SCHEME_CONTENT }
+    return all.filter { it.scheme == ContentResolver.SCHEME_CONTENT && (isImage(type) || isImage(runCatching { files.getType(it) }.getOrNull())) }
 }
 
 /** Reads shared receipts and opens what they hold. The images are not kept. */

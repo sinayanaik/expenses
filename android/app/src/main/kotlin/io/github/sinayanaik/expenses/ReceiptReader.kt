@@ -10,8 +10,10 @@ import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import io.github.sinayanaik.expenses.core.ImageText
+import io.github.sinayanaik.expenses.core.Shape
 import io.github.sinayanaik.expenses.core.Sign
 import io.github.sinayanaik.expenses.core.TextLine
+import io.github.sinayanaik.expenses.core.shapesIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -31,7 +33,8 @@ class PhoneReader(private val context: Context) : ImageReader {
 
     override suspend fun read(image: Uri): ImageText {
         val bitmap = withContext(Dispatchers.IO) { context.contentResolver.bitmap(image) }
-        return ImageText(bitmap.width, read(bitmap).textBlocks.flatMap { it.lines }.flatMap(::pieces))
+        val lines = read(bitmap).textBlocks.flatMap { it.lines }.flatMap(::pieces)
+        return withContext(Dispatchers.Default) { ImageText(bitmap.width, lines.map { if (COULD_BE_AMOUNT.containsMatchIn(it.text)) it.copy(shapes = bitmap.shapesOf(it)) else it }) }
     }
 
     private suspend fun read(bitmap: Bitmap): Text = suspendCancellableCoroutine { next ->
@@ -51,6 +54,19 @@ class PhoneReader(private val context: Context) : ImageReader {
         }
         return pieces
     }
+}
+
+private val COULD_BE_AMOUNT = Regex("""^\D{0,3}[0-9][0-9.,\s]{0,15}$""")
+
+/** Looks further to the left than the line: when the reader leaves out the ₹, the line can start after it. */
+private fun Bitmap.shapesOf(line: TextLine): List<Shape> {
+    val height = line.bottom - line.top
+    val left = (line.left - height).coerceIn(0, width)
+    val top = (line.top - height / 10).coerceIn(0, this.height)
+    val wide = (line.right + height / 10).coerceIn(left, width) - left
+    val high = (line.bottom + height / 10).coerceIn(top, this.height) - top
+    if (wide == 0 || high == 0) return emptyList()
+    return shapesIn(IntArray(wide * high).also { getPixels(it, 0, wide, left, top, wide, high) }, wide, left, top)
 }
 
 private const val MAX_SIDE = 4000

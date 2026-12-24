@@ -85,6 +85,16 @@ import kotlin.time.Duration.Companion.milliseconds
 private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
 private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
 
+/** Another app's images. */
+class Gallery : ContentProvider() {
+    override fun onCreate() = true
+    override fun getType(uri: Uri) = "image/png"
+    override fun query(uri: Uri, columns: Array<String>?, where: String?, args: Array<String>?, order: String?) = null
+    override fun insert(uri: Uri, values: ContentValues?) = null
+    override fun delete(uri: Uri, where: String?, args: Array<String>?) = 0
+    override fun update(uri: Uri, values: ContentValues?, where: String?, args: Array<String>?) = 0
+}
+
 /** Stands in for Android's store of SMS. Knows one question: those since a time, newest first. */
 class Inbox : ContentProvider() {
     companion object { var rows = emptyList<Array<Any>>() }
@@ -982,10 +992,10 @@ class ScreensTest {
     private fun image(name: String) = Uri.parse("content://upi.app/$name")
 
     /** Shares images from another app, and gives the address of what opened, if anything did. */
-    private fun shareImages(vararg images: Pair<Uri, List<TextLine>?>): String? {
+    private fun shareImages(vararg images: Pair<Uri, List<TextLine>?>, type: String = "image/jpeg"): String? {
         app.reader = ImageReader { uri -> ImageText(1272, images.first { it.first == uri }.second ?: throw IOException("gone")) }
         val uris = images.map { it.first }
-        val share = Intent(app, ShareActivity::class.java).setType("image/jpeg").putExtra(Intent.EXTRA_TEXT, "Paid with my UPI app. Get it too!")
+        val share = Intent(app, ShareActivity::class.java).setType(type).putExtra(Intent.EXTRA_TEXT, "Paid with my UPI app. Get it too!")
         if (uris.size == 1) share.setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
         else share.setAction(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
         ActivityScenario.launch<ShareActivity>(share).use { shared ->
@@ -1008,6 +1018,29 @@ class ScreensTest {
             until("no change") { entries().isNotEmpty() }
         }
         assertEquals(listOf("Mr. Sharma", 130_00L, "Green tea"), entries().single().let { listOf(it.merchant, it.amountPaise, it.notes) })
+    }
+
+    private val googlePay = listOf(
+        TextLine("From asha rao", 440, 460, 830, 505), TextLine("+91 ••••• •3456", 500, 530, 770, 565), TextLine("₹120", 487, 644, 783, 764), TextLine("Completed", 565, 850, 772, 895),
+        TextLine("14 Nov 2026, 7:12 pm", 455, 980, 818, 1015), TextLine("HDFC Bank 4321", 294, 1185, 630, 1225), TextLine("UPI reference number", 114, 1355, 520, 1395), TextLine("612345678901", 114, 1420, 366, 1455))
+
+    @Test fun aSharedGooglePayReceiptOpensItsCard() {
+        assertEquals("expenses:waiting/1", shareImages(image("1") to googlePay))
+        card(Target.Waiting(1)).use {
+            see("asha rao")
+            see("Show what the receipt says")
+            picture("receipt-google-pay")
+            tap("Save")
+            until("no change") { entries().isNotEmpty() }
+        }
+        assertEquals(listOf("asha rao", 120_00L, "credit"), entries().single().let { listOf(it.merchant, it.amountPaise, it.direction) })
+    }
+
+    @Test fun anImageThatIsSharedAsAnyFile() {
+        val image = Uri.parse("content://media/external/images/media/7")
+        Robolectric.buildContentProvider(Gallery::class.java).create("media")
+        assertEquals("expenses:waiting/1", shareImages(image to googlePay, type = "*/*"))
+        assertEquals("asha rao", stillWaiting().single().draft.sms.merchant)
     }
 
     @Test fun severalReceiptsWaitTogether() {
