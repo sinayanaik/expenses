@@ -429,22 +429,33 @@ def share():
     tap("Skip")
 
 
-@scenario
-def share_receipt():
-    """A receipt shared as an image opens its card, filled in"""
-    adb("push", str(HERE / "app/src/androidTest/assets/receipts/dark-27.jpg"), "/sdcard/Pictures/receipt.jpg")
-    shell("content call --uri content://media --method scan_file --arg /sdcard/Pictures/receipt.jpg")
-    found = wait("the image is in the gallery", lambda: re.search(r"_id=(\d+), _display_name=receipt\.jpg",
+def share_image(asset, name):
+    """Shares an image of the tests from the gallery"""
+    adb("push", str(HERE / "app/src/androidTest/assets" / asset), f"/sdcard/Pictures/{name}.jpg")
+    shell(f"content call --uri content://media --method scan_file --arg /sdcard/Pictures/{name}.jpg")
+    found = wait("the image is in the gallery", lambda: re.search(rf"_id=(\d+), _display_name={name}\.jpg",
                  shell("content query --uri content://media/external/images/media --projection _id:_display_name")))
     image = f"content://media/external/images/media/{found.group(1)}"
     go_home()
     # Another app hands over the right to read the image. The shell can only do that for the address of the intent, so it is there too.
     shell(f"am start -a android.intent.action.SEND -d {image} -t image/jpeg --grant-read-uri-permission "
           f"--eu android.intent.extra.STREAM {image} -n {APP}/io.github.sinayanaik.expenses.ShareActivity")
+
+
+@scenario
+def share_receipt():
+    """A receipt shared as an image opens its card, filled in: PhonePe's and Google Pay's"""
+    share_image("receipts/dark-27.jpg", "receipt")
     see("Test Kirana Store")
     for text in ("27.00", "SBI Credit Card", "14 Nov", "Green tea"):
         see(text)
     screenshot("receipt")
+    tap("Skip")
+    share_image("googlepay/from-dark-120.jpg", "googlepay")
+    see("asha rao")
+    for text in ("120.00", "14 Nov"):
+        see(text)
+    screenshot("receipt-google-pay")
     tap("Skip")
 
 
