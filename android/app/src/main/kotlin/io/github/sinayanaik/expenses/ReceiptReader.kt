@@ -52,15 +52,19 @@ class PhoneReader(private val context: Context) : ImageReader {
 
     /** Shows the reader the digits of an amount it missed: without the ₹, small, and three times, so that it has to read them alike. */
     private suspend fun lookCloser(bitmap: Bitmap, text: ImageText): ImageText {
-        val (shapes, digits) = withContext(Dispatchers.Default) {
-            val rows = missedAmount(text) ?: return@withContext null
+        val shapes = withContext(Dispatchers.Default) {
+            val rows = missedAmount(text) ?: return@withContext emptyList()
             val top = rows.first.coerceIn(0, bitmap.height)
-            val shapes = amountIn(bitmap.colours(0, top, bitmap.width, rows.last + 1), bitmap.width, 0, top)
-            if (shapes.isEmpty()) null else shapes to bitmap.threeTimes(shapes.drop(1))
-        } ?: return text
-        val read = read(digits).upright().flatMap { it.elements }.sortedBy { it.boundingBox?.left ?: 0 }.joinToString("") { it.text }
-        val amount = amountLine(read, shapes) ?: return text
-        return text.copy(lines = text.lines.filterNot { (it.top + it.bottom) / 2 in amount.top..amount.bottom } + amount)
+            amountIn(bitmap.colours(0, top, bitmap.width, rows.last + 1), bitmap.width, 0, top)
+        }
+        if (shapes.isEmpty()) return text
+        for (high in HEIGHTS) {
+            val digits = withContext(Dispatchers.Default) { bitmap.threeTimes(shapes.drop(1), high) }
+            val read = read(digits).upright().flatMap { it.elements }.sortedBy { it.boundingBox?.left ?: 0 }.joinToString("") { it.text }
+            val amount = amountLine(read, shapes) ?: continue
+            return text.copy(lines = text.lines.filterNot { (it.top + it.bottom) / 2 in amount.top..amount.bottom } + amount)
+        }
+        return text
     }
 
     private suspend fun read(bitmap: Bitmap): Text = suspendCancellableCoroutine { next ->
@@ -100,10 +104,12 @@ private fun Bitmap.colours(left: Int, top: Int, right: Int, bottom: Int): IntArr
     return IntArray(wide * high).also { if (it.isNotEmpty()) getPixels(it, 0, wide, left, top, wide, high) }
 }
 
+/** Of the digits that are shown again, in pixels. At the first, every digit was read right; the second is for what it still misses. */
+private val HEIGHTS = listOf(56f, 42f)
 private const val UPRIGHT = "Pay"
 
-/** What is at these [shapes], three times beside each other, [small] pixels high. The word before each tells which way is up: 666 turned around is 999. */
-internal fun Bitmap.threeTimes(shapes: List<Shape>, small: Float = 42f): Bitmap {
+/** What is at these [shapes], three times beside each other, at most [small] pixels high. The word before each tells which way is up: 666 turned around is 999. */
+private fun Bitmap.threeTimes(shapes: List<Shape>, small: Float): Bitmap {
     val from = Rect(shapes.first().left, shapes.minOf { it.top }, shapes.last().right, shapes.maxOf { it.bottom })
     val scale = minOf(1f, small / from.height())
     val high = from.height() * scale
