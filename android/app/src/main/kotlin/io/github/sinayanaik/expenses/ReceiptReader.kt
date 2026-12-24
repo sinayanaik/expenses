@@ -4,6 +4,10 @@ import android.content.ContentResolver
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.net.Uri
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
@@ -13,6 +17,9 @@ import io.github.sinayanaik.expenses.core.ImageText
 import io.github.sinayanaik.expenses.core.Shape
 import io.github.sinayanaik.expenses.core.Sign
 import io.github.sinayanaik.expenses.core.TextLine
+import io.github.sinayanaik.expenses.core.amountIn
+import io.github.sinayanaik.expenses.core.amountLine
+import io.github.sinayanaik.expenses.core.missedAmount
 import io.github.sinayanaik.expenses.core.shapesIn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -34,7 +41,21 @@ class PhoneReader(private val context: Context) : ImageReader {
     override suspend fun read(image: Uri): ImageText {
         val bitmap = withContext(Dispatchers.IO) { context.contentResolver.bitmap(image) }
         val lines = read(bitmap).textBlocks.flatMap { it.lines }.flatMap(::pieces)
-        return withContext(Dispatchers.Default) { ImageText(bitmap.width, lines.map { if (COULD_BE_AMOUNT.containsMatchIn(it.text)) it.copy(shapes = bitmap.shapesOf(it)) else it }) }
+        val text = withContext(Dispatchers.Default) { ImageText(bitmap.width, lines.map { if (COULD_BE_AMOUNT.containsMatchIn(it.text)) it.copy(shapes = bitmap.shapesOf(it)) else it }) }
+        return lookCloser(bitmap, text)
+    }
+
+    /** Shows the reader the digits of an amount it missed: without the ₹, small, and three times, so that it has to read them alike. */
+    private suspend fun lookCloser(bitmap: Bitmap, text: ImageText): ImageText {
+        val (shapes, digits) = withContext(Dispatchers.Default) {
+            val rows = missedAmount(text) ?: return@withContext null
+            val top = rows.first.coerceIn(0, bitmap.height)
+            val shapes = amountIn(bitmap.colours(0, top, bitmap.width, rows.last + 1), bitmap.width, 0, top)
+            if (shapes.isEmpty()) null else shapes to bitmap.threeTimes(shapes.drop(1))
+        } ?: return text
+        val read = read(digits).textBlocks.flatMap { it.lines }.flatMap { it.elements }.sortedBy { it.boundingBox?.left ?: 0 }.joinToString("") { it.text }
+        val amount = amountLine(read, shapes) ?: return text
+        return text.copy(lines = text.lines.filterNot { (it.top + it.bottom) / 2 in amount.top..amount.bottom } + amount)
     }
 
     private suspend fun read(bitmap: Bitmap): Text = suspendCancellableCoroutine { next ->
@@ -60,13 +81,37 @@ private val COULD_BE_AMOUNT = Regex("""^\D{0,3}[0-9][0-9.,\s]{0,15}$""")
 
 /** Looks further to the left than the line: when the reader leaves out the ₹, the line can start after it. */
 private fun Bitmap.shapesOf(line: TextLine): List<Shape> {
-    val height = line.bottom - line.top
-    val left = (line.left - height).coerceIn(0, width)
-    val top = (line.top - height / 10).coerceIn(0, this.height)
-    val wide = (line.right + height / 10).coerceIn(left, width) - left
-    val high = (line.bottom + height / 10).coerceIn(top, this.height) - top
-    if (wide == 0 || high == 0) return emptyList()
-    return shapesIn(IntArray(wide * high).also { getPixels(it, 0, wide, left, top, wide, high) }, wide, left, top)
+    val high = line.bottom - line.top
+    val left = (line.left - high).coerceIn(0, width)
+    val top = (line.top - high / 10).coerceIn(0, height)
+    val right = (line.right + high / 10).coerceIn(left, width)
+    return shapesIn(colours(left, top, right, line.bottom + high / 10), right - left, left, top)
+}
+
+/** Row by row. */
+private fun Bitmap.colours(left: Int, top: Int, right: Int, bottom: Int): IntArray {
+    val wide = right - left
+    val high = bottom.coerceIn(top, height) - top
+    return IntArray(wide * high).also { if (it.isNotEmpty()) getPixels(it, 0, wide, left, top, wide, high) }
+}
+
+private const val SMALL = 42f
+
+/** What is at these [shapes], three times beside each other, as high as the text the reader sees best. */
+private fun Bitmap.threeTimes(shapes: List<Shape>): Bitmap {
+    val from = Rect(shapes.first().left, shapes.minOf { it.top }, shapes.last().right, shapes.maxOf { it.bottom })
+    val scale = minOf(1f, SMALL / from.height())
+    val high = from.height() * scale
+    val wide = from.width() * scale
+    val step = wide + high / 2
+    val copy = Bitmap.createBitmap((step * 3 + high * 2).toInt(), (high * 3).toInt(), Bitmap.Config.ARGB_8888)
+    copy.eraseColor(getPixel(maxOf(0, from.left - 1), from.top))
+    // Halved first, or thin lines would get lost
+    var cut = Bitmap.createBitmap(this, from.left, from.top, from.width(), from.height())
+    while (cut.height > high * 2) cut = Bitmap.createScaledBitmap(cut, maxOf(1, cut.width / 2), cut.height / 2, true)
+    val canvas = Canvas(copy)
+    for (n in 0 until 3) (high + n * step).let { x -> canvas.drawBitmap(cut, null, RectF(x, high, x + wide, high * 2), Paint(Paint.FILTER_BITMAP_FLAG)) }
+    return copy
 }
 
 private const val MAX_SIDE = 4000

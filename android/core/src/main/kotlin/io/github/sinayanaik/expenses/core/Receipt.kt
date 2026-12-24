@@ -56,14 +56,17 @@ private const val NO_RECEIPT = "There is no payment receipt in this image"
 /** Why a payment with this [status] is not added, or null when nothing speaks against it. */
 private fun notDone(status: String) = NOT_DONE.find(status)?.let { if (STILL_OPEN.containsMatchIn(it.value)) "Not added: this payment is not done yet" else "Not added: this payment did not go through" }
 
+private fun cleaned(image: ImageText) = image.lines.map { it.copy(text = it.text.collapseSpaces()) }.filter { it.text.isNotEmpty() }.sortedWith(compareBy({ it.top }, { it.left }))
+private fun isWho(l: TextLine) = TO.containsMatchIn(l.text) || FROM.containsMatchIn(l.text)
+
 fun readReceipt(image: ImageText): ReceiptVerdict {
-    val all = image.lines.map { it.copy(text = it.text.collapseSpaces()) }.filter { it.text.isNotEmpty() }.sortedWith(compareBy({ it.top }, { it.left }))
+    val all = cleaned(image)
     return phonePe(all, image.width) ?: googlePay(rowsOf(all))
 }
 
 /** What belongs to a receipt is found by its words and by what stands above and below it: the images differ in size and in what is around them. */
 private fun phonePe(all: List<TextLine>, width: Int): ReceiptVerdict? {
-    val who = all.firstOrNull { TO.containsMatchIn(it.text) || FROM.containsMatchIn(it.text) } ?: return null
+    val who = all.firstOrNull(::isWho) ?: return null
     all.filter { it.top < who.top }.firstNotNullOfOrNull { notDone(it.text) }?.let { return ReceiptVerdict.No(it) }
 
     fun isHeading(l: TextLine) = listOf(TO, FROM, ACCOUNT, MESSAGE, HEADING).any { it.containsMatchIn(l.text) }
@@ -152,41 +155,61 @@ private fun rowsOf(lines: List<TextLine>): List<TextLine> {
     }
 }
 
+private fun isId(l: TextLine) = UPI_ID.containsMatchIn(l.text) || GOOGLE_ID.containsMatchIn(l.text)
+/** Why it is not added, when this line says that the payment is not done. */
+private fun reason(l: TextLine) = notDone(l.text.replace(ICON, "")) ?: notDone(l.text)
+private fun isContact(text: String) = PHONE.containsMatchIn(text) || ADDRESS.containsMatchIn(text) || !TWO_LETTERS.containsMatchIn(text)
+
 /**
  * From the top: "To Asha Rao", a phone number or UPI address, the amount in large digits, your note, "Completed", the date.
- * Then a box with your bank, the UPI number, both names and Google's own number.
+ * Then a box with your bank, the UPI number, both names and Google's own number. What is not there is at -1.
  */
-private fun googlePay(rows: List<TextLine>): ReceiptVerdict {
-    fun isId(l: TextLine) = UPI_ID.containsMatchIn(l.text) || GOOGLE_ID.containsMatchIn(l.text)
-    val ids = rows.indexOfFirst(::isId).let { if (it < 0) rows.size else it }
-    val isGoogles = rows.any { GOOGLE_ID.containsMatchIn(it.text) }
+private class GooglePay(val rows: List<TextLine>) {
+    private val ids = rows.indexOfFirst(::isId).let { if (it < 0) rows.size else it }
     val start = rows.take(ids).indexOfFirst { HEADER.containsMatchIn(it.text) }
-    if (start < 0) return ReceiptVerdict.No(if (isGoogles) "The top of this receipt is missing. Share the whole image" else NO_RECEIPT)
-    val (way, header) = HEADER.find(rows[start].text)!!.destructured
-
-    // Your note can say "Pending rent" or name a date, but the last of each before the box is the real one
-    val upper = rows.subList(start + 1, ids)
+    /** Between the name and the box. Your note can say "Pending rent" or name a date, but the last of each is the real one. */
+    val upper = if (start < 0) emptyList() else rows.subList(start + 1, ids)
     val dateAt = upper.indexOfLast { dateIn(it.text) != null }
-    val beforeDate = if (dateAt < 0) upper else upper.take(dateAt)
-    fun reason(l: TextLine) = notDone(l.text.replace(ICON, "")) ?: notDone(l.text)
-    val statusAt = beforeDate.indexOfLast { WENT_THROUGH.containsMatchIn(it.text) || reason(it) != null }
-    beforeDate.getOrNull(statusAt)?.let(::reason)?.let { return ReceiptVerdict.No(it) }
-
-    val top = if (statusAt < 0) beforeDate else beforeDate.take(statusAt)
-    fun isContact(text: String) = PHONE.containsMatchIn(text) || ADDRESS.containsMatchIn(text) || !TWO_LETTERS.containsMatchIn(text)
+    val statusAt = (if (dateAt < 0) upper else upper.take(dateAt)).indexOfLast { WENT_THROUGH.containsMatchIn(it.text) || reason(it) != null }
+    /** Between the name and the status. */
+    val top = if (statusAt >= 0) upper.take(statusAt) else if (dateAt >= 0) upper.take(dateAt) else upper
     val sumAt = top.indices.filter { NUMBER.containsMatchIn(top[it].text) && !PHONE.containsMatchIn(top[it].text) && top[it].height > rows[start].height * LARGE }.maxByOrNull { top[it].height } ?: -1
-    val amount = amountOf(listOfNotNull(top.getOrNull(sumAt)).map { l -> reading(l).let { if (l.shapes.isEmpty() || it.counted) it else Reading(it.number, clear = false) } })
+}
 
-    val below = rows.drop(start + 2 + maxOf(dateAt, statusAt, sumAt))
+/**
+ * The rows of pixels where the amount of a Google Pay receipt must be, when it was not read, or not for sure. The reader does
+ * not see a single large digit that stands alone, but it does when it is shown again in another way.
+ */
+fun missedAmount(image: ImageText): IntRange? {
+    val all = cleaned(image)
+    if (all.any(::isWho)) return null
+    val p = GooglePay(rowsOf(all))
+    if (p.start < 0 || p.statusAt < 0 && p.dateAt < 0) return null
+    val sum = p.top.getOrNull(p.sumAt)
+    if (sum != null && numberFrom(sum.signs, sum.shapes) != null) return null
+    val around = (listOf(p.rows[p.start]) + p.top + p.upper[p.top.size]).filter { it !== sum }
+    val (above, below) = around.zipWithNext().maxBy { (a, b) -> b.top - a.bottom }
+    return (above.bottom until below.top).takeIf { it.count() > p.rows[p.start].height * LARGE }
+}
+
+private fun googlePay(rows: List<TextLine>): ReceiptVerdict {
+    val p = GooglePay(rows)
+    val isGoogles = rows.any { GOOGLE_ID.containsMatchIn(it.text) }
+    if (p.start < 0) return ReceiptVerdict.No(if (isGoogles) "The top of this receipt is missing. Share the whole image" else NO_RECEIPT)
+    val (way, header) = HEADER.find(rows[p.start].text)!!.destructured
+    p.upper.getOrNull(p.statusAt)?.let(::reason)?.let { return ReceiptVerdict.No(it) }
+    val amount = amountOf(listOfNotNull(p.top.getOrNull(p.sumAt)).map { l -> reading(l).let { if (l.shapes.isEmpty() || it.counted) it else Reading(it.number, clear = false) } })
+
+    val below = rows.drop(p.start + 2 + maxOf(p.dateAt, p.statusAt, p.sumAt))
     val box = below.dropWhile { l -> PARTY.find(l.text)?.groupValues?.get(1)?.startsWith(way.take(1), ignoreCase = true) != true }
     fun inBox() = box.withIndex().takeWhile { (n, l) -> n == 0 || !(isId(l) || PARTY.containsMatchIn(l.text) || isContact(l.text) || "Google Pay" in l.text) }
         .joinToString(" ") { (n, l) -> if (n == 0) PARTY.find(l.text)!!.groupValues[2] else l.text }.replace(BANK, "")
-    val wrapped = (if (sumAt < 0) top else top.take(sumAt)).takeWhile { !isContact(it.text) && !HEADING.containsMatchIn(it.text) }.map { it.text }
+    val wrapped = (if (p.sumAt < 0) p.top else p.top.take(p.sumAt)).takeWhile { !isContact(it.text) && !HEADING.containsMatchIn(it.text) }.map { it.text }
     val payee = if (header.isEmpty() || isContact(header)) inBox().ifEmpty { header } else (listOf(header) + wrapped).joinToString(" ")
 
-    val date = upper.getOrNull(dateAt)?.let { dateIn(it.text) }
+    val date = p.upper.getOrNull(p.dateAt)?.let { dateIn(it.text) }
     val ref = numberOf(rows.joinToString("\n") { it.text }) ?: below.firstNotNullOfOrNull { ONLY_UPI.find(it.text) }?.groupValues?.get(1)
-    if (ref == null && !isGoogles && (statusAt < 0 || date == null) || ref == null && amount.paise == null) return ReceiptVerdict.No(NO_RECEIPT)
+    if (ref == null && !isGoogles && (p.statusAt < 0 || date == null) || ref == null && amount.paise == null) return ReceiptVerdict.No(NO_RECEIPT)
     return ReceiptVerdict.Paid(Receipt(
         amountPaise = amount.paise,
         direction = if (way.startsWith("f", ignoreCase = true)) "credit" else "debit",
@@ -194,8 +217,8 @@ private fun googlePay(rows: List<TextLine>): ReceiptVerdict {
         date = date,
         ref = ref,
         account = below.takeWhile { !isId(it) && !PARTY.containsMatchIn(it.text) }.filter { TWO_LETTERS.containsMatchIn(it.text) && !PHONE.containsMatchIn(it.text) }.firstNotNullOfOrNull { ENDS_IN.find(it.text) }?.groupValues?.get(1),
-        note = if (sumAt < 0 || statusAt < 0 && dateAt < 0) null else top.drop(sumAt + 1).filter { l -> l.text.count { it.isLetterOrDigit() } > 1 }.joinToString(" ") { it.text }.ifEmpty { null },
-        doubt = listOfNotNull(amount.doubt, "Check that this payment was completed.".takeIf { statusAt < 0 }, NO_DATE.takeIf { date == null }).joinToString(" ").ifEmpty { null },
+        note = if (p.sumAt < 0 || p.statusAt < 0 && p.dateAt < 0) null else p.top.drop(p.sumAt + 1).filter { l -> l.text.count { it.isLetterOrDigit() } > 1 }.joinToString(" ") { it.text }.ifEmpty { null },
+        doubt = listOfNotNull(amount.doubt, "Check that this payment was completed.".takeIf { p.statusAt < 0 }, NO_DATE.takeIf { date == null }).joinToString(" ").ifEmpty { null },
     ))
 }
 

@@ -285,6 +285,25 @@ class ReceiptTest {
         assertEquals(emptyList(), shapesOf("googlepay/from-dark-120.jpg", 10, 1000, 60, 1050), "nothing there")
     }
 
+    @Test fun aSecondLookAtAnAmount() {
+        fun look(lines: List<TextLine>) = missedAmount(ImageText(1272, lines))
+        val missed = googlePay(amount = emptyList(), more = onScreen)
+        assertEquals(569 until 850, look(missed), "between the phone number and the status")
+        assertEquals(569 until 790, look(googlePay(amount = emptyList(), note = "Green tea")), "or your note")
+        assertNull(look(phonePe(amounts = emptyList())))
+        assertNull(look(googlePay(status = null, whenPaid = null)))
+        assertNull(look(listOf(centred(100, "To do"))))
+        fun amountOf(image: String): List<Shape> = ImageIO.read(File(images, "googlepay/$image.jpg")).let { amountIn(it.getRGB(0, 569, 1272, 281, null, 0, 1272), 1272, 0, 569) }
+        val seven = amountOf("from-dark-7")
+        assertEquals(2, seven.size)
+        assertNull(look(googlePay(amount = listOf(amountLine("120120120", amountOf("from-dark-120"))!!))), "this one is clear")
+        assertEquals(569 until 850, look(googlePay(amount = listOf(readAs("7120", amountOf("from-dark-120")).copy(shapes = seven)))), "this one is not")
+        for ((image, number) in listOf("from-dark-7" to "7", "from-dark-120" to "120", "from-light-100000" to "100000"))
+            assertEquals(parsePaise(number) to null, paid(missed + amountLine(number.repeat(3), amountOf(image))!!).let { it.amountPaise to it.doubt }, image)
+        for (read in listOf("", "7", "77", "771", "7777", "l77")) assertNull(amountLine(read, seven), read)
+        assertEquals(emptyList(), ImageIO.read(File(images, "googlepay/from-dark-120.jpg")).let { amountIn(it.getRGB(0, 440, 1272, 70, null, 0, 1272), 1272) }, "a name is not an amount")
+    }
+
     @Test fun onlyShapesThatFitAreCounted() {
         fun shape(left: Int, right: Int, height: Int = 118, bottom: Int = 762) = Shape(left, right, bottom - height, bottom)
         val rupee = Shape(487, 539, 668, 743)
