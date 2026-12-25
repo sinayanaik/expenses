@@ -135,8 +135,8 @@ export function overview({ methods, categories, rows, month, today, dayOf, cards
       left: card ? card.left : sideOf(account) === 'owe' && account.credit_limit != null && balance != null ? paise(account.credit_limit) - balance : null, cycle };
   }).filter(a => !a.account.archived || a.entries.some(t => t.occurred_on.startsWith(month)));
   const total = side => {
-    const known = accounts.filter(a => a.side === side && a.balance != null && !a.account.archived);
-    return known.length ? known.reduce((s, a) => s + a.balance, 0) : null;
+    const known = accounts.filter(a => a.side === side && !a.account.archived).map(a => { const card = cards.find(c => c.card.id === a.account.id); return card ? card.counts : a.balance; }).filter(n => n != null);
+    return known.length ? known.reduce((s, n) => s + n, 0) : null;
   };
   return { have: total('have'), owe: total('owe'), accounts };
 }

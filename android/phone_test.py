@@ -663,8 +663,8 @@ def card_alert():
         time.sleep(5)
         if notified(card):
             fail("it came too early")
-        wait("the alert comes at nine", lambda: notified(f"{card} · ₹4,321.00: ") and notified("in 3 days · minimum ₹216.00"), seconds=90)
-        shade(f"{card} · ₹4,321.00", "Paid")
+        wait("the alert comes at nine", lambda: notified(f"₹4,321.00 · {card}: ") and notified("in 3 days · minimum ₹216.00"), seconds=90)
+        shade(f"₹4,321.00 · {card}", "Paid")
         if not find("In 3 hours", exact=True):
             fail("it cannot be put off")
         screenshot("18-alert")

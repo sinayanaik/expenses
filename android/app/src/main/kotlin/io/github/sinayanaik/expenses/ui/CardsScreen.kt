@@ -162,11 +162,11 @@ private fun Totals(t: CardTotals, hasLimit: Boolean) = Column(verticalArrangemen
             if (t.overdue > 0) Text("${t.overdue} overdue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
         Tile("Minimum due", if (t.bills > 0 && t.noMinimum == t.bills) "—" else rupees(t.minimum), Modifier.weight(1f)) {
-            Note(if (t.noMinimum > 0) "not known for ${counted(t.noMinimum, "bill")}" else "pay all of it to pay no interest")
+            Note(if (t.noMinimum > 0) "not known for ${counted(t.noMinimum, "bill")}" else if (t.bills > 0) "pay all of it to pay no interest" else "Nothing to pay")
         }
     }
     Row(half, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Tile("You owe in all", t.owed?.let(::owedWords) ?: "—", Modifier.weight(1f)) { Note(if (t.notKnown > 0) "not known for ${counted(t.notKnown, "card")}" else "the bills and what came after them") }
+        Tile("You owe in all", t.owed?.let(::owedWords) ?: "—", Modifier.weight(1f)) { Note(listOfNotNull("of ${counted(t.billOnly, "card")} only the bill".takeIf { t.billOnly > 0 }, "not known for ${counted(t.notKnown, "card")}".takeIf { t.notKnown > 0 }).joinToString(" · ").ifEmpty { "the bills and what came after them" }) }
         val limit = t.limit
         val used = t.used
         Tile("Limit used", used?.let { rupees(it.coerceAtLeast(0)) } ?: "—", Modifier.weight(1f)) { Note(if (limit != null && used != null && limit > 0) "${percentOf(used.coerceAtLeast(0), limit)}% of ${rupees(limit)}" else if (hasLimit) "enter what you owe on each card" else "enter the limits under Edit") }
@@ -184,7 +184,7 @@ private fun Line(c: CardState, onClick: () -> Unit) = Column(Modifier.fillMaxWid
             Text(c.card.name, style = MaterialTheme.typography.bodyLarge)
             val state = if (b == null) nextBill(c) ?: "Enter the day its bill is made" else listOfNotNull(billState(b), if (b.isOpen) null else nextBill(c)).joinToString(" · ")
             Text(state.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-            Note(c.owed.let { if (it == null) "What you owe is not known yet" else if (it < 0) owedWords(it) else "You owe ${rupees(it)}" })
+            Note(c.owed.let { if (it == null) { if (c.counts == null) "What you owe is not known yet" else "Enter the day its bill is made to see all you owe" } else if (it < 0) owedWords(it) else "You owe ${rupees(it)}" })
         }
         if (b != null) {
             val pay = b.toPay

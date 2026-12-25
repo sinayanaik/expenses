@@ -196,7 +196,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         val month = thisMonth(rows, known)
         val money = rows.map { it.toMoney() }
         val cards = cards(known, money)
-        val accounts = if (!mayHaveBalance(known.allMethods) && cards.cards.all { it.owed == null }) null       // a bill alone also tells what you owe
+        val accounts = if (!mayHaveBalance(known.allMethods) && cards.cards.all { it.counts == null }) null       // a bill alone also tells what you owe
             else overview(known.allMethods, known, money, month.month, now().day(), ZoneId.systemDefault(), cards.cards)
         Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known,
             month, accounts?.have, accounts?.owe, offerShortList = dao.meta(SHORT_LIST) != "no" && shorterList(known.categories) != null, cards = cards)

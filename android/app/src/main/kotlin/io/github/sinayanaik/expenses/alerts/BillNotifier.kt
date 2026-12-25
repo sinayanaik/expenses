@@ -28,13 +28,13 @@ class BillNotifier(private val context: Context) {
     fun show(bill: Due, isNew: Boolean = false) = post(BILL + bill.alertKey, about(bill, isNew))
 
     /** What an alert looks and sounds like. Its buttons do nothing. */
-    fun showSample() = post(SAMPLE, builder("SBI Credit Card · ${rupees(12_345_00)}", null).setContentText("A sample. Due in 3 days · minimum ${rupees(618_00)}"))
+    fun showSample() = post(SAMPLE, builder("${rupees(12_345_00)} · SBI Credit Card", null).setContentText("A sample. Due in 3 days · minimum ${rupees(618_00)}"))
 
     private fun about(bill: Due, isNew: Boolean): NotificationCompat.Builder {
         val pay = bill.toPay
         val least = bill.reminder.minPaise?.takeIf { bill.leftPaise != null && it > bill.paidPaise }
         val open = open(bill.cardId)
-        val alert = builder((if (isNew) "New bill: " else "") + bill.title + (pay?.let { " · ${rupees(it)}" } ?: ""), open)
+        val alert = builder((if (isNew) "New bill: " else "") + listOfNotNull(pay?.let(::rupees), bill.title).joinToString(" · "), open)
             .setContentText(listOfNotNull(billState(bill), if (pay == null) "amount not known" else least?.let { "minimum ${rupees(it)}" }).joinToString(" · "))
         if (bill.cardId == null || bill.leftPaise != null) alert.addAction(action("Paid", BillAlarm.paid(context, bill.alertKey, bill.due!!), locked = true))
         else alert.addAction(NotificationCompat.Action.Builder(0, "Enter bill", open).build())

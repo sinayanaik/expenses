@@ -54,13 +54,15 @@ data class NextBill(val made: LocalDate, val due: LocalDate?)
 data class CardState(val card: Method, val entries: List<Money>, val owed: Long?, val knownOn: LocalDate?, val knownBill: String?, val bills: List<Due>, val sinceDay: LocalDate?, val since: Flows,
     val next: NextBill?, val limit: Long? = null, val left: Long? = null, val shares: List<Method> = emptyList()) {
     val bill get() = bills.firstOrNull()
+    /** What the totals add up: all you owe on it, or the bill alone while the day it was made is not known. */
+    val counts: Long? get() = owed ?: bill?.takeIf { it.isOpen }?.leftPaise
 }
 
-/** All cards together. [minimum] leaves out [noMinimum] bills, [due] leaves out [noAmount], and [owed] the cards in [notKnown]. */
-data class CardTotals(val due: Long, val bills: Int, val noAmount: Int, val overdue: Int, val minimum: Long, val noMinimum: Int, val owed: Long?, val notKnown: Int, val limit: Long?, val used: Long?)
+/** All cards together. [minimum] leaves out [noMinimum] bills, [due] leaves out [noAmount], and [owed] the cards in [notKnown]. Of those in [billOnly] it has only the bill. */
+data class CardTotals(val due: Long, val bills: Int, val noAmount: Int, val overdue: Int, val minimum: Long, val noMinimum: Int, val owed: Long?, val notKnown: Int, val limit: Long?, val used: Long?, val billOnly: Int)
 
 /** [due]: what is still to be paid or was just paid, the next one first. */
-data class Cards(val due: List<Due> = emptyList(), val cards: List<CardState> = emptyList(), val totals: CardTotals = CardTotals(0, 0, 0, 0, 0, 0, null, 0, null, null))
+data class Cards(val due: List<Due> = emptyList(), val cards: List<CardState> = emptyList(), val totals: CardTotals = CardTotals(0, 0, 0, 0, 0, 0, null, 0, null, null, 0))
 
 // ---- The days of a card ----------------------------------------------------------
 
@@ -313,6 +315,6 @@ private fun totals(cards: List<CardState>, due: List<Due>, methods: List<Method>
     val limits = now.filter { it.left != null }.associateBy { limitOf(it.card, methods).id }.values
     return CardTotals(open.sumOf { it.leftPaise ?: 0 }, open.size, open.count { it.leftPaise == null }, open.count { it.overdue },
         open.sumOf { b -> b.reminder.minPaise?.let { min(max(0, it - b.paidPaise), b.leftPaise ?: Long.MAX_VALUE) } ?: 0 }, open.count { it.reminder.minPaise == null },
-        now.mapNotNull { it.owed }.takeIf { it.isNotEmpty() }?.sum(), now.count { it.owed == null },
-        limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! }, limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! - it.left!! })
+        now.mapNotNull { it.counts }.takeIf { it.isNotEmpty() }?.sum(), now.count { it.counts == null },
+        limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! }, limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! - it.left!! }, now.count { it.owed == null && it.counts != null })
 }

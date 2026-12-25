@@ -65,6 +65,7 @@ const cases = [
   ['only a minimum: it is no total', [bill('only the minimum is known'), owed('only the minimum is known')], [['open', 0, null, false], 300000]],
   ['no bill day: older than the bill, so the bill counts', [bill('no bill day: what you typed is older than the bill'), of('no bill day: what you typed is older than the bill').bills[0].made], [['part', 50000, 350000, false], null]],
   ['no bill day: newer than the bill, so you owe no more than that', bill('no bill day: what you typed is newer than the bill'), ['open', 0, 150000, false]],
+  ['the day of a bill is not known: what you owe has at least the bill', (t => [t.due, t.owed, t.notKnown, t.billOnly])(sum('nobody told when the bill was made')), [400000, 520000 + 400000, 1, 1]],
   ['Accounts says the same as Cards', CARD_CASES.map(c => { const { reminders, rows, methods, today } = c, all = cardsOf({ reminders: structuredClone(reminders), rows, methods, categories: C_CATEGORIES, today, dayOf: dayInIndia });
     return overview({ methods, categories: C_CATEGORIES, rows, month: today.slice(0, 7), today, dayOf: dayInIndia, cards: all.cards }).owe === all.totals.owed; }).includes(false), false],
   ['made and due', DAYS.map(([m, day]) => `${madeBefore(m, day)} ${dueAfter(m, day)}`),

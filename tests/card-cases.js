@@ -74,6 +74,8 @@ export const CARD_CASES = [
   one('only the minimum is known', '2026-12-24', card('a', { ...dec5, balance: 0, balance_at: at('2026-11-20') }), [bill('b1', 'a', null, '2026-12-25', { min_amount: 200 })], [spent('2026-12-01', 3000, 'a')]),
   one('no bill day: what you typed is older than the bill', '2026-12-24', card('a', { balance: 100, balance_at: at('2026-11-20') }), [bill('b1', 'a', 4000, '2026-12-25')], [paid('2026-12-07', 500, 'a')]),
   one('no bill day: what you typed is newer than the bill', '2026-12-24', card('a', { balance: 1500, balance_at: at('2026-12-15') }), [bill('b1', 'a', 4000, '2026-12-25')], []),
+  { name: 'nobody told when the bill was made', today: '2026-12-24', methods: [card('a'), card('b', { balance: 5100, balance_at: '2026-12-01T06:00:00.000Z' }), card('c'), bank],
+    reminders: [bill('b1', 'a', 4321, '2026-12-29', { min_amount: 216 })], rows: [spent('2026-12-20', 450, 'a'), spent('2026-12-20', 100, 'b'), paid('2026-12-22', 321, 'a')] },
 ];
 function cash(day, amount, id) { return entry(day, 'credit', amount, id, 'cash'); }
 

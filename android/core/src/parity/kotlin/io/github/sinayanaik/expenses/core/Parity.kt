@@ -193,8 +193,8 @@ private fun cards(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
         val ours = cardsOf(c.rows("reminders").map { it.reminder() }, rows, Known(c.rows("methods").map { it.method() }, categories), LocalDate.parse(c.text("today")!!), zone)
         val web = c.getValue("expect").jsonObject
         check("$name: due", web.strings("due"), ours.due.map { it.reminder.id })
-        check("$name: totals", listOf("due", "bills", "noAmount", "overdue", "minimum", "noMinimum", "owed", "notKnown", "limit", "used").map { web.getValue("totals").jsonObject.text(it) },
-            ours.totals.run { listOf(due, bills, noAmount, overdue, minimum, noMinimum, owed, notKnown, limit, used).map { it?.toString() } })
+        check("$name: totals", listOf("due", "bills", "noAmount", "overdue", "minimum", "noMinimum", "owed", "notKnown", "limit", "used", "billOnly").map { web.getValue("totals").jsonObject.text(it) },
+            ours.totals.run { listOf(due, bills, noAmount, overdue, minimum, noMinimum, owed, notKnown, limit, used, billOnly).map { it?.toString() } })
         check("$name: cards", web.rows("cards").map { it.text("id") }, ours.cards.map { it.card.id })
         for ((w, s) in web.rows("cards").zip(ours.cards)) {
             val known = w["known"] as? JsonObject

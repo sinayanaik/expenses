@@ -65,7 +65,7 @@ const owedFrom = (c, k, day = '9999-12-31') => k.paise
 // due: what is still to be paid or was just paid, the next one first. Each is a bill:
 //   { reminder, account, state: 'open' | 'part' | 'paid', paid, left, overdue,          left is null when only a minimum is known
 //     made, due, total, least, estimated, interest, paidOn, late, payments, check }     estimated: from your entries, no bill was seen
-// cards: { card, entries, owed, known, bills (newest first), bill, since, next, limit, left, shares }
+// cards: { card, entries, owed, counts, known, bills (newest first), bill, since, next, limit, left, shares }
 export function cardsOf({ reminders, rows, methods, categories, today, dayOf = localDay }) {
   const live = methods.filter(m => !m.deleted_at), cat = new Map(categories.map(c => [c.id, c])), categoryOf = id => cat.get(id);
   const cards = live.filter(m => m.type === 'credit_card').map(card => {
@@ -252,6 +252,8 @@ function finish(c, { live, today, categoryOf }) {
       if (!most) Object.assign(bill, { state: 'paid', overdue: false, interest: false });
     }
   }
+  // What the totals add up: all you owe on it, or the bill alone while the day it was made is not known
+  c.counts = c.owed ?? (bill && bill.state !== 'paid' ? bill.left : null);
   const last = bills.find(b => b.made)?.made ?? null;
   const from = last ? addDays(last, 1) : card.bill_day ? billCycle(card.bill_day, today).from : null;
   c.since = from && { from, ...flows(entries.filter(t => t.occurred_on >= from), categoryOf) };
@@ -268,17 +270,17 @@ function byNextDay(a, b) {
   return i < 0 ? 0 : x[i] < y[i] ? -1 : 1;
 }
 
-// All cards together. minimum leaves out the bills in `noMinimum`; owed the cards in `notKnown`
+// All cards together. minimum leaves out the bills in `noMinimum`; owed the cards in `notKnown`, and has only the bill of those in `billOnly`
 function totals(cards, due, methods) {
   const now = cards.filter(c => !c.card.archived);
   // Also bills of cards that are not in the app
   const open = [...cards.map(c => c.bill).filter(Boolean), ...due.filter(b => b.reminder.kind === 'card' && !b.card)].filter(b => b.state !== 'paid');
-  const known = now.filter(c => c.owed != null);
+  const known = now.filter(c => c.counts != null);
   const limits = [...new Map(now.filter(c => c.left != null).map(c => [limitOf(c.card, methods).id, c])).values()];
   return {
     due: open.reduce((s, b) => s + (b.left ?? 0), 0), bills: open.length, noAmount: open.filter(b => b.left == null).length, overdue: open.filter(b => b.overdue).length,
     minimum: open.reduce((s, b) => s + (b.least == null ? 0 : Math.min(Math.max(0, b.least - b.paid), b.left ?? Infinity)), 0), noMinimum: open.filter(b => b.least == null).length,
-    owed: known.length ? known.reduce((s, c) => s + c.owed, 0) : null, notKnown: now.length - known.length,
+    owed: known.length ? known.reduce((s, c) => s + c.counts, 0) : null, notKnown: now.length - known.length, billOnly: known.filter(c => c.owed == null).length,
     limit: limits.length ? limits.reduce((s, c) => s + c.limit, 0) : null, used: limits.length ? limits.reduce((s, c) => s + c.limit - c.left, 0) : null,
   };
 }

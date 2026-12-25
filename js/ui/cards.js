@@ -47,8 +47,8 @@ function overview({ cards, due, totals: t, methods }) {
       h('button', { class: 'primary', onclick: () => edit({ type: 'credit_card' }) }, 'Add a credit card'))];
   const notes = {
     due: [t.bills ? plural(t.bills, 'bill', 'bills') : 'Nothing to pay', t.overdue && `${t.overdue} overdue`, t.noAmount && `${t.noAmount} without an amount`].filter(Boolean).join(' · '),
-    minimum: t.noMinimum ? `not known for ${plural(t.noMinimum, 'bill', 'bills')}` : 'pay all of it to pay no interest',
-    owed: t.notKnown ? `not known for ${plural(t.notKnown, 'card', 'cards')}` : 'the bills and what came after them',
+    minimum: t.noMinimum ? `not known for ${plural(t.noMinimum, 'bill', 'bills')}` : t.bills ? 'pay all of it to pay no interest' : 'Nothing to pay',
+    owed: [t.billOnly && `of ${plural(t.billOnly, 'card', 'cards')} only the bill`, t.notKnown && `not known for ${plural(t.notKnown, 'card', 'cards')}`].filter(Boolean).join(' · ') || 'the bills and what came after them',
     used: t.limit ? `${Math.round((t.used / t.limit) * 100)}% of ${fromPaise(t.limit)}` : now.some(c => c.limit != null) ? 'enter what you owe on each card' : 'enter the limits under Edit',
   };
   return [
@@ -79,7 +79,7 @@ function line(c) {
     h('span', { class: 'tx-main' },
       h('span', { class: 'tx-title' }, c.card.name),
       h('span', { class: `tx-sub ${open && b.overdue ? 'error' : ''}` }, words.replace(/^./, x => x.toUpperCase())),
-      h('span', { class: 'tx-sub' }, c.owed == null ? 'What you owe is not known yet' : c.owed < 0 ? owed(c.owed) : `You owe ${fromPaise(c.owed)}`)),
+      h('span', { class: 'tx-sub' }, c.owed == null ? (c.counts == null ? 'What you owe is not known yet' : 'Enter the day its bill is made to see all you owe') : c.owed < 0 ? owed(c.owed) : `You owe ${fromPaise(c.owed)}`)),
     h('span', { class: `tx-amt ${open && b.left == null ? 'todo' : ''} ${open && b.overdue ? 'error' : ''}` }, !b ? '' : !open ? (b.total > 0 ? 'Paid' : '') : b.left == null && b.least == null ? 'Enter bill' : fromPaise(toPay(b))),
     limitBar(c));
 }

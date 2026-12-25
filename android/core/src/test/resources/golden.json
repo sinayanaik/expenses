@@ -13655,6 +13655,7 @@
       "noMinimum": 0,
       "owed": 1100025,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": 5000000,
       "used": 1100025
      },
@@ -13837,6 +13838,7 @@
       "noMinimum": 0,
       "owed": 30000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -13988,6 +13990,7 @@
       "noMinimum": 0,
       "owed": 960000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -14138,6 +14141,7 @@
       "noMinimum": 0,
       "owed": 950000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -14288,6 +14292,7 @@
       "noMinimum": 0,
       "owed": 950001,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -14420,6 +14425,7 @@
       "noMinimum": 0,
       "owed": 1000000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -14568,6 +14574,7 @@
       "noMinimum": 0,
       "owed": 0,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -14735,6 +14742,7 @@
       "noMinimum": 0,
       "owed": 250000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -14919,6 +14927,7 @@
       "noMinimum": 0,
       "owed": 250000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -15105,6 +15114,7 @@
       "noMinimum": 1,
       "owed": 500000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -15357,6 +15367,7 @@
       "noMinimum": 1,
       "owed": 500000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -15626,6 +15637,7 @@
       "noMinimum": 0,
       "owed": 0,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -15844,6 +15856,7 @@
       "noMinimum": 1,
       "owed": 60000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -15992,6 +16005,7 @@
       "noMinimum": 0,
       "owed": 0,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -16140,6 +16154,7 @@
       "noMinimum": 0,
       "owed": -50000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": 2000000,
       "used": -50000
      },
@@ -16323,6 +16338,7 @@
       "noMinimum": 1,
       "owed": 957000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -16563,6 +16579,7 @@
       "noMinimum": 1,
       "owed": 20000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -16805,6 +16822,7 @@
       "noMinimum": 1,
       "owed": null,
       "notKnown": 1,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -16932,6 +16950,7 @@
       "noMinimum": 1,
       "owed": 810000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -17062,6 +17081,7 @@
       "noMinimum": 0,
       "owed": null,
       "notKnown": 1,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -17171,6 +17191,7 @@
       "noMinimum": 1,
       "owed": null,
       "notKnown": 1,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -17278,6 +17299,7 @@
       "noMinimum": 0,
       "owed": 0,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -17412,6 +17434,7 @@
       "noMinimum": 1,
       "owed": 70000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -17566,6 +17589,7 @@
       "noMinimum": 1,
       "owed": 76000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -17720,6 +17744,7 @@
       "noMinimum": 1,
       "owed": 76000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -18020,6 +18045,7 @@
       "noMinimum": 1,
       "owed": 425700,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -18246,6 +18272,7 @@
       "noMinimum": 1,
       "owed": 630000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -18456,6 +18483,7 @@
       "noMinimum": 1,
       "owed": 630000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -18665,6 +18693,7 @@
       "noMinimum": 0,
       "owed": 250000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -18815,6 +18844,7 @@
       "noMinimum": 1,
       "owed": 70000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -19004,6 +19034,7 @@
       "noMinimum": 1,
       "owed": 1005000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -19132,6 +19163,7 @@
       "noMinimum": 0,
       "owed": 70000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -19294,6 +19326,7 @@
       "noMinimum": 1,
       "owed": 11500,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -19490,6 +19523,7 @@
       "noMinimum": 1,
       "owed": 93300,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -19714,6 +19748,7 @@
       "noMinimum": 0,
       "owed": 2740000,
       "notKnown": 1,
+      "billOnly": 0,
       "limit": 13000000,
       "used": 2740000
      },
@@ -19887,6 +19922,7 @@
       "noMinimum": 0,
       "owed": 2000000,
       "notKnown": 1,
+      "billOnly": 0,
       "limit": 900000,
       "used": 0
      },
@@ -20047,6 +20083,7 @@
       "noMinimum": 1,
       "owed": 125000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -20213,6 +20250,7 @@
       "noMinimum": 0,
       "owed": 0,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -20454,6 +20492,7 @@
       "noMinimum": 3,
       "owed": 91000,
       "notKnown": 1,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -20716,6 +20755,7 @@
       "noMinimum": 0,
       "owed": 4000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -20864,6 +20904,7 @@
       "noMinimum": 0,
       "owed": 300000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -21036,6 +21077,7 @@
       "noMinimum": 1,
       "owed": -40000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -21152,6 +21194,7 @@
       "noMinimum": 1,
       "owed": 150000,
       "notKnown": 0,
+      "billOnly": 0,
       "limit": null,
       "used": null
      },
@@ -21188,6 +21231,233 @@
          "check": null
         }
        ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "nobody told when the bill was made",
+    "today": "2026-12-24",
+    "methods": [
+     {
+      "id": "a",
+      "name": "a",
+      "type": "credit_card",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     },
+     {
+      "id": "b",
+      "name": "b",
+      "type": "credit_card",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": 5100,
+      "balance_at": "2026-12-01T06:00:00.000Z",
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     },
+     {
+      "id": "c",
+      "name": "c",
+      "type": "credit_card",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     },
+     {
+      "id": "bank",
+      "name": "bank",
+      "type": "bank_account",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     }
+    ],
+    "reminders": [
+     {
+      "id": "b1",
+      "kind": "card",
+      "payee": "a",
+      "payee_key": null,
+      "amount": 4321,
+      "min_amount": 216,
+      "due_on": "2026-12-29",
+      "billed_on": null,
+      "bank": null,
+      "last4": null,
+      "payment_method_id": "a",
+      "raw_sms": null,
+      "done_at": null,
+      "created_at": "2026-12-06T06:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "rows": [
+     {
+      "id": "e063",
+      "occurred_on": "2026-12-20",
+      "direction": "debit",
+      "amount": 450,
+      "payment_method_id": "a",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-12-20T07:00:00.000Z",
+      "deleted_at": null
+     },
+     {
+      "id": "e064",
+      "occurred_on": "2026-12-20",
+      "direction": "debit",
+      "amount": 100,
+      "payment_method_id": "b",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-12-20T07:00:00.000Z",
+      "deleted_at": null
+     },
+     {
+      "id": "e065",
+      "occurred_on": "2026-12-22",
+      "direction": "credit",
+      "amount": 321,
+      "payment_method_id": "a",
+      "category_id": "pay",
+      "merchant": null,
+      "merchant_key": null,
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-12-22T07:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "expect": {
+     "due": [
+      "b1"
+     ],
+     "totals": {
+      "due": 400000,
+      "bills": 1,
+      "noAmount": 0,
+      "overdue": 0,
+      "minimum": 0,
+      "noMinimum": 0,
+      "owed": 920000,
+      "notKnown": 1,
+      "billOnly": 1,
+      "limit": null,
+      "used": null
+     },
+     "cards": [
+      {
+       "id": "a",
+       "owed": null,
+       "known": null,
+       "limit": null,
+       "left": null,
+       "shares": [],
+       "since": null,
+       "next": null,
+       "bills": [
+        {
+         "id": "b1",
+         "account": "a",
+         "state": "part",
+         "paid": 32100,
+         "left": 400000,
+         "overdue": false,
+         "interest": false,
+         "made": null,
+         "due": "2026-12-29",
+         "total": 432100,
+         "least": 21600,
+         "estimated": false,
+         "paidOn": null,
+         "late": false,
+         "payments": [
+          "e065"
+         ],
+         "check": null
+        }
+       ]
+      },
+      {
+       "id": "b",
+       "owed": 520000,
+       "known": {
+        "day": "2026-12-01",
+        "bill": null
+       },
+       "limit": null,
+       "left": null,
+       "shares": [],
+       "since": null,
+       "next": null,
+       "bills": []
+      },
+      {
+       "id": "c",
+       "owed": null,
+       "known": null,
+       "limit": null,
+       "left": null,
+       "shares": [],
+       "since": null,
+       "next": null,
+       "bills": []
       }
      ]
     }

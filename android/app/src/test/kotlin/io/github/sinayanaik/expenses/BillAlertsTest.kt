@@ -89,7 +89,7 @@ class BillAlertsTest {
         look(0, "08:59"); assertEquals(at(0, "09:00"), alarm()); assertTrue(shown().isEmpty())
         look(0, "09:00")
         val alert = shown().single()
-        assertEquals("SBI Credit Card · ₹12,000.00", alert.title())
+        assertEquals("₹12,000.00 · SBI Credit Card", alert.title())
         assertTrue(alert.text(), alert.text().endsWith("in 3 days · minimum ₹600.00"))
         assertEquals(listOf("Paid", "In 3 hours"), alert.actions.map { it.title })
         assertEquals("a payment asks for the fingerprint, a delay does not", listOf(true, false), alert.actions.map { it.isAuthenticationRequired })
@@ -108,7 +108,7 @@ class BillAlertsTest {
         shown().single().actions.first { it.title == "Paid" }.actionIntent.send()
         until("not paid") { !card().bill!!.isOpen }
         until("no answer") { shown().any { it.title() == "Paid: SBI Credit Card" } }
-        until("still there") { shown().none { it.title().startsWith("SBI Credit Card ·") } }
+        until("still there") { shown().none { it.title().endsWith("· SBI Credit Card") } }
         assertEquals("a payment like any other", listOf(12_000_00L), runBlocking { app.ledger.entries().rows }.map { it.amountPaise })
         until("still set") { alarm() == null }
     }

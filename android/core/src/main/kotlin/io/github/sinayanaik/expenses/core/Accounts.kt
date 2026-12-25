@@ -159,6 +159,6 @@ fun overview(methods: List<Method>, known: Known, rows: List<Money>, month: Year
             left = if (card != null) card.left else if (side == Side.OWE && account.limitPaise != null && balance != null) account.limitPaise - balance else null,
             cycle = cycle?.copy(spentPaise = flows(own.filter { it.date in cycle.from..cycle.bill }, known).spent))
     }.filter { a -> !a.account.archived || a.entries.any(::inMonth) }
-    fun total(side: Side) = accounts.filter { it.side == side && it.balance != null && !it.account.archived }.takeIf { it.isNotEmpty() }?.sumOf { it.balance!! }
+    fun total(side: Side) = accounts.filter { it.side == side && !it.account.archived }.mapNotNull { a -> cards.firstOrNull { it.card.id == a.account.id }.let { if (it != null) it.counts else a.balance } }.takeIf { it.isNotEmpty() }?.sum()
     return Overview(total(Side.HAVE), total(Side.OWE), accounts)
 }

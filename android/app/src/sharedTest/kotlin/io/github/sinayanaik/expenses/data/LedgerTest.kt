@@ -717,6 +717,14 @@ class LedgerTest {
         assertEquals("its SMS is the same bill, and knows better", listOf(1, 12_345_00L, 617_00L, LocalDate.of(2026, 11, 7), made), sbi().let { c -> listOf(c.bills.size, c.bill!!.totalPaise, c.bill!!.reminder.minPaise, c.bill!!.due, c.bill!!.made) })
     }
 
+    @Test fun aBillWithoutItsDayIsAtLeastWhatYouOwe() = test {
+        remind(CARD_BILL)                                        // the bank does not say when it was made, and you did not enter the bill day
+        assertEquals("not all of it is known", listOf(null, null, 12_345_00L), sbi().let { listOf(it.bill!!.made, it.owed, it.bill!!.leftPaise) })
+        assertEquals("Home and Cards say the same", listOf(12_345_00L, 12_345_00L, 1, 0), ledger.cards().totals.let { listOf(ledger.home().owe, it.owed, it.billOnly, it.notKnown) })
+        aCard()
+        assertEquals("with the bill day", listOf(12_345_00L, 0), listOf(sbi().owed, ledger.cards().totals.billOnly))
+    }
+
     @Test fun payingABillIsAnEntryLikeAnyOther() = test {
         val card = aCard()
         ledger.saveBill(card, null, 12_000_00, 600_00, made, dueOn)

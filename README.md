@@ -51,6 +51,7 @@ and its limit. Cards that share one limit are counted once. After that:
 - **Bills come from the bank's SMS.** Without one, tap **Enter bill**. If the app knows what you owed, it works the bill out from
   your entries and marks it *Estimated*. It never makes up an amount.
 - **What you owe** is the newest bill, or what you entered since, with every purchase, refund and payment after it.
+  As long as the day of a bill is not known, only the bill itself counts, and the app says so.
 - **Record payment**, or the bank's SMS about one, lowers the bill and what you owe. A payment that your bank and the card both
   tell of counts once. When you pay only the minimum, the app says that interest runs on the rest.
 - **Every bill** is kept: paid on time or late, by month as a chart, and what you spent it on.
