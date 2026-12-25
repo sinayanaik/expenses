@@ -45,7 +45,20 @@ export const monthLabel = month =>
 export const dayLabel = date =>
   new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 
-export const shortDate = date => new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+export const shortDate = date => new Date(`${date}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(date.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }) });
+
+// "November", with the year when it is not this one
+export const shortMonth = month => new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', ...(month.slice(0, 4) !== today().slice(0, 4) && { year: 'numeric' }) });
+
+export const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+export const entriesLabel = n => plural(n, 'entry', 'entries');
+
+// "₹500.00 more than in November"
+export const changeNote = ({ paise, before }, when) => !before ? `none in ${when}` : paise === before ? `the same as in ${when}` : `${fromPaise(Math.abs(paise - before))} ${paise > before ? 'more' : 'less'} than in ${when}`;
+
+// Two words that belong together, at both ends of a line. With `see`, a tap opens the entries behind the sum.
+export const sumLine = ({ label, value, note, cls = '', see }) => h(see ? 'button' : 'div', { class: `sum-line ${cls}`, ...(see && { type: 'button', onclick: see }) },
+  h('span', { class: 'sum-label' }, label, note && h('small', {}, note)), h('span', { class: 'sum-value' }, value), see && h('span', { class: 'go', 'aria-hidden': 'true' }, '›'));
 
 // A short message at the bottom, one at a time. With `undo` it has a button that takes the step back, and stays longer.
 let shown = null;
@@ -69,9 +82,9 @@ export function download(name, text, type) {
 
 // A modal form. fields: [{ name, label, type: 'text'|'select'|'checkbox', options: [[value, label]], note, show }]
 // show(values): whether the field makes sense with what is entered so far. label can be a function of the values too.
-// more: shown below the fields. buttons: [[action, label, class]], next to Save. They give { action } and leave the values.
+// check(values): what is wrong with them, or null. more: shown below the fields. buttons: [[action, label, class]], next to Save. They give { action } and leave the values.
 // Resolves to the entered values, or null when cancelled.
-export function formDialog(title, fields, values = {}, { more, buttons = [] } = {}) {
+export function formDialog(title, fields, values = {}, { check, more, buttons = [] } = {}) {
   return new Promise(resolve => {
     const inputs = {}, shows = [];
     const entered = () => Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.type === 'checkbox' ? el.checked : el.value.trim()]));
@@ -86,7 +99,7 @@ export function formDialog(title, fields, values = {}, { more, buttons = [] } = 
           input = h('input', { type: 'checkbox', name: f.name, checked: !!values[f.name] });
         } else {
           input = h('input', { type: f.type ?? 'text', name: f.name, value: values[f.name] ?? '', placeholder: f.placeholder,
-                               required: f.required, inputmode: f.inputmode, maxlength: f.maxlength, pattern: f.pattern });
+                               required: f.required, inputmode: f.inputmode, maxlength: f.maxlength, pattern: f.pattern, max: f.max });
         }
         inputs[f.name] = input;
         const label = h('span', {}, typeof f.label === 'string' ? f.label : '');
@@ -104,6 +117,7 @@ export function formDialog(title, fields, values = {}, { more, buttons = [] } = 
         h('button', { type: 'submit', class: 'primary', value: 'ok' }, 'Save')));
     const adapt = () => { const now = entered(); shows.forEach(fit => fit(now)); };
     form.addEventListener('input', adapt);
+    form.addEventListener('submit', e => { const wrong = check?.(entered()); if (wrong) { e.preventDefault(); toast(wrong); } });
     adapt();
     const dlg = h('dialog', {}, form);
     dlg.addEventListener('close', () => {

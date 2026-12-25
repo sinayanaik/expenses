@@ -7,6 +7,7 @@ const NO_SUCH_COLUMN = ['PGRST204', '42703'];  // from the API, and from the dat
 const NO_SUCH_TABLE = ['PGRST205', '42P01'];
 let running = null, timer = null;
 const waits = new Set();                       // what the project has no place for yet
+const listOf = words => new Intl.ListFormat('en-GB').format(words);      // "a, b and c"
 const missing = (table, error) => LATER_TABLES.includes(table) && NO_SUCH_TABLE.includes(error?.code);
 
 export function queueSync(delay = 1500) {
@@ -36,31 +37,36 @@ async function doSync() {
   if (pulled) dispatchEvent(new Event('data-pulled'));   // screens re-render with the other device's edits
   await setMeta('lastSyncAt', new Date().toISOString());
   if (failed.length) return { status: 'error', message: `${failed.length} item(s) could not be synced: ${failed[0]}` };
-  if (waits.size) return { status: 'error', message: `Everything is synced except ${[...waits].join(' and ')}. ` +
+  if (waits.size) return { status: 'error', message: `Everything is synced except ${listOf([...waits])}. ` +
     'For those, run supabase/update.sql once in your project: Supabase → SQL Editor.' };
   return { status: 'ok' };
 }
 
-const toServer = (r, without = []) => Object.fromEntries(Object.entries(r).filter(([k]) => !LOCAL_ONLY.includes(k) && !without.includes(k)));
+const toServer = (r, without) => Object.fromEntries(Object.entries(r).filter(([k]) => !LOCAL_ONLY.includes(k) && !without.includes(k)));
 
 // Sends rows and marks them as sent. Returns the error, if any.
 async function send(table, rows, opts) {
-  let { error } = await supabase.from(table).upsert(rows.map(r => toServer(r)), opts);
+  const upsert = without => supabase.from(table).upsert(rows.map(r => toServer(r, without)), opts);
+  let { error } = await upsert([]);
   if (missing(table, error)) { waits.add('reminders'); return null; }
-  let sent = rows;
-  if (LATER[table] && NO_SUCH_COLUMN.includes(error?.code)) {
-    // The project has not had supabase/update.sql: send the rest, and what has more to tell waits
-    ({ error } = await supabase.from(table).upsert(rows.map(r => toServer(r, LATER[table])), opts));
-    sent = rows.filter(r => LATER[table].every(k => r[k] == null));
-    if (!error && sent.length < rows.length) waits.add('account balances, limits and bill days');
+  // The project has not had the newest supabase/update.sql: leave out the last columns that came, then those before them.
+  // The rest goes, and a row that has something in them waits
+  const left = [...(LATER[table] ?? [])], without = [];
+  while (NO_SUCH_COLUMN.includes(error?.code) && left.length) {
+    without.push(left.pop());
+    ({ error } = await upsert(without.flatMap(g => g.columns)));
   }
-  if (!error) await markClean(table, sent);
-  return error;
+  if (error) return error;
+  const tellsMore = (r, g) => g.columns.some(k => r[k] != null);
+  for (const g of without) if (rows.some(r => tellsMore(r, g))) waits.add(g.what);
+  await markClean(table, rows.filter(r => !without.some(g => tellsMore(r, g))));
+  return null;
 }
 
 async function push(table) {
-  // Accounts before the cards that take money from them: the server wants to know the account first
-  const rows = (await db[table].where('dirty').equals(1).toArray()).sort((a, b) => !!a.pays_from - !!b.pays_from);
+  // What another row refers to comes before it: a card whose limit others share, then those cards, then what pays from any of them
+  const place = r => (r.pays_from ? 2 : r.limit_from ? 1 : 0);
+  const rows = (await db[table].where('dirty').equals(1).toArray()).sort((a, b) => place(a) - place(b));
   const failed = [];
   // Untouched starter rows are inserted only if missing, so they never overwrite an edit made elsewhere
   for (const [list, opts] of [
@@ -106,7 +112,7 @@ async function pull(table) {
         const local = await db[table].get(row.id);
         if (local?.dirty) continue;            // unpushed local edit wins; it goes up next sync
         // What the project has no column for stays as it is here
-        for (const k of LATER[table] ?? []) if (!(k in row)) row[k] = local?.[k] ?? null;
+        for (const k of (LATER[table] ?? []).flatMap(g => g.columns)) if (!(k in row)) row[k] = local?.[k] ?? null;
         await db[table].put({ ...row, dirty: 0, _v: local?._v ?? 0 });
       }
       since = data.at(-1).updated_at;

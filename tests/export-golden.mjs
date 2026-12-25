@@ -15,13 +15,16 @@ const RealDate = Date;
 globalThis.Date = class extends RealDate {
   constructor(...a) { a.length ? super(...a) : super(`${RECEIVED_ON}T12:00:00`); }
 };
-const { readReminder, draftReminder, reminderKey, comingUp, titleOf, alreadyAsked, newerWords } = await import('../js/reminders.js');
+const { readReminder, draftReminder, reminderKey, titleOf, alreadyAsked, newerWords } = await import('../js/reminders.js');
+const { comingUp, madeBefore, dueAfter } = await import('../js/cards.js');
+const { CARD_CASES, C_CATEGORIES, DAYS, SAME, cardAnswers } = await import('./card-cases.js');
 const { RECEIVED, REMINDER_SMS, NOT_REMINDERS, REMINDERS, R_ROWS, R_METHODS, R_CATEGORIES, R_TODAY, AGAIN } = await import('./reminder-cases.js');
 const { parseSms, splitMessages, merchantKey } = await import('../js/parser/parse.js');
 const { buildHistory, purchaseOf } = await import('../js/history.js');
 const { matchPaymentMethod, suggestCategory, ruleFor, fingerprint, SHORT_LIST, CASHBACK, CARD_BILL, PEOPLE } = await import('../js/parser/resolve.js');
 const { BRANDS, PLACES, brandOf } = await import('../js/parser/brands.js');
 const { flowOf, overview, billCycle, refundsOf } = await import('../js/accounts.js');
+const { LINK_ROWS, MONTHS, linkedLines } = await import('./link-cases.js');
 const { toCsv } = await import('../js/csv.js');
 const { shorterList, mergedMethod, betterEntry, improvements, wrongRules, FIRST_OF } = await import('../js/tidy.js');
 
@@ -150,6 +153,7 @@ const golden = {
     refunds: { rows: REFUND_ROWS, ...(({ back, purchase }) => ({ back: [...back].map(([id, paise]) => ({ id, paise })), purchase: [...purchase].map(([id, p]) => ({ id, purchase: p.id })) }))(
       refundsOf(REFUND_ROWS, id => CATEGORIES.find(c => c.id === id))) },
     cycles: CYCLES.map(([day, today]) => ({ day, today, ...billCycle(day, today) })),
+    links: { rows: LINK_ROWS, months: MONTHS.map(m => linkedLines(...m)) },
     csv: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS }),
     csvOctober: toCsv({ rows: ROWS, categories: CATEGORIES, methods: METHODS, from: '2026-10-01', to: '2026-10-31', messages: false }),
   },
@@ -166,9 +170,11 @@ const golden = {
     read: [...REMINDER_SMS.map(([sms]) => sms), ...NOT_REMINDERS, ...everySms.map(s => s.sms)].map(sms => { const r = readReminder(sms, RECEIVED); return { sms, reminder: r && { ...r, key: reminderKey(r) }, draft: draftReminder(sms, RECEIVED) }; }),
     today: R_TODAY, zone: 'Asia/Kolkata', reminders: REMINDERS, rows: R_ROWS, methods: R_METHODS, categories: R_CATEGORIES,
     comingUp: comingUp({ reminders: REMINDERS, rows: R_ROWS, methods: R_METHODS, categories: R_CATEGORIES, today: R_TODAY, dayOf: dayInIndia })
-      .map(({ reminder, account, ...c }) => ({ id: reminder.id, title: titleOf({ reminder, account }), account: account?.id ?? null, ...c })),
+      .map(({ reminder, account, state, paid, left, overdue }) => ({ id: reminder.id, title: titleOf({ reminder, account }), account: account?.id ?? null, state, paid, left, overdue })),
     again: AGAIN.map(([here, r]) => ({ here, r, asked: !!alreadyAsked(r, [here]), change: newerWords(here, r) })),
   },
+  cards: { zone: 'Asia/Kolkata', categories: C_CATEGORIES, cases: CARD_CASES.map(c => ({ ...c, expect: cardAnswers(c) })), days: DAYS.map(([card, day]) => ({ card, day, made: madeBefore(card, day), due: dueAfter(card, day) })),
+    asked: SAME.map(([here, r, methods]) => ({ here, r, methods, asked: !!alreadyAsked(r, [here], methods), key: reminderKey(r), change: newerWords(here, r) })) },
   stableIds: await Promise.all(IDS.map(async text => ({ text, id: await stableId(text) }))),
 };
 

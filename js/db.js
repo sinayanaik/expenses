@@ -23,21 +23,28 @@ export const TABLES = ['payment_methods', 'categories', 'merchant_rules', 'trans
 //   updated_at / user_id - owned by the server
 export const LOCAL_ONLY = ['dirty', '_v', 'seed', 'stable_key', 'updated_at', 'user_id'];
 
-// What came with supabase/update.sql: columns, and a table. A project that has not had it yet does not know them.
-export const LATER = { payment_methods: ['balance', 'balance_at', 'credit_limit', 'bill_day', 'pays_from'] };
+// What came with supabase/update.sql: a table, and columns in the order in which they came, with what sync calls them.
+// A project that has not had the newest version of it does not know the last ones.
+export const LATER = {
+  payment_methods: [
+    { columns: ['balance', 'balance_at', 'credit_limit', 'bill_day', 'pays_from'], what: 'account balances, limits and bill days' },
+    { columns: ['due_day', 'due_after', 'limit_from'], what: 'due dates and shared limits of cards' },
+  ],
+  reminders: [{ columns: ['payment_method_id', 'billed_on'], what: 'the card and date of a bill' }],
+};
 export const LATER_TABLES = ['reminders'];
 
 // Every row has every column, so bulk upserts send the same keys
 const TEMPLATES = {
   payment_methods: { name: '', type: 'bank_account', bank: null, last4: null, keywords: [], is_default: false, archived: false, deleted_at: null,
-                     balance: null, balance_at: null, credit_limit: null, bill_day: null, pays_from: null },
+                     balance: null, balance_at: null, credit_limit: null, bill_day: null, pays_from: null, due_day: null, due_after: null, limit_from: null },
   categories:      { name: '', kind: 'expense', icon: null, color: null, parent_id: null, sort_order: 0, deleted_at: null },
   merchant_rules:  { merchant_key: '', category_id: null, payment_method_id: null, hits: 1, deleted_at: null },
   transactions:    { amount: 0, direction: 'debit', occurred_on: null, merchant: null, merchant_key: null,
                      payment_method_id: null, category_id: null, notes: null, tags: [], source: 'manual',
                      raw_sms: null, ref_no: null, fingerprint: null, created_at: null, deleted_at: null },
   reminders:       { kind: 'bill', payee: null, payee_key: null, amount: null, min_amount: null, due_on: null, bank: null, last4: null,
-                     raw_sms: null, done_at: null, created_at: null, deleted_at: null },
+                     raw_sms: null, done_at: null, created_at: null, deleted_at: null, payment_method_id: null, billed_on: null },
 };
 
 export async function saveRow(table, row) {

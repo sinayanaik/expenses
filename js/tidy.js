@@ -42,10 +42,14 @@ export const FIRST_OF = { 'Bills': 'Bills & utilities', 'Other': 'Entertainment'
 
 // ---- Two accounts that are one -------------------------------------------------------
 
+const hasDue = m => m.due_day != null || m.due_after != null;
+// The account that one of them refers to, but not each other
+const other = (into, from, column) => [into[column], from[column]].find(id => id && id !== into.id && id !== from.id) ?? null;
+
 // `into`, with what only `from` knows. Its next SMS is then recognised.
 export function mergedMethod(from, into) {
-  const other = from.last4 && into.last4 && from.last4 !== into.last4;
-  const extra = other ? ['x', '*', 'a/c ', 'ending ', 'ending with '].map(before => before + from.last4) : [];
+  const twoNumbers = from.last4 && into.last4 && from.last4 !== into.last4;
+  const extra = twoNumbers ? ['x', '*', 'a/c ', 'ending ', 'ending with '].map(before => before + from.last4) : [];
   const hasBalance = into.balance != null || from.balance == null;
   return {
     last4: into.last4 ?? from.last4 ?? null, bank: into.bank ?? from.bank ?? null,
@@ -53,7 +57,9 @@ export function mergedMethod(from, into) {
     is_default: !!(into.is_default || from.is_default),
     balance: (hasBalance ? into : from).balance ?? null, balance_at: (hasBalance ? into : from).balance_at ?? null,
     credit_limit: into.credit_limit ?? from.credit_limit ?? null, bill_day: into.bill_day ?? from.bill_day ?? null,
-    pays_from: [into.pays_from, from.pays_from].find(id => id && id !== into.id && id !== from.id) ?? null,
+    // A due day or a number of days after the bill, whichever one of them has: never one of each
+    due_day: (hasDue(into) ? into : from).due_day ?? null, due_after: (hasDue(into) ? into : from).due_after ?? null,
+    pays_from: other(into, from, 'pays_from'), limit_from: other(into, from, 'limit_from'),
   };
 }
 

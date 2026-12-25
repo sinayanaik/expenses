@@ -24,6 +24,9 @@ create table payment_methods (
   credit_limit numeric(12,2),
   bill_day     int check (bill_day between 1 and 31),
   pays_from    uuid references payment_methods(id),   -- a debit card or UPI spends what this account has
+  due_day      int check (due_day between 1 and 31),  -- a card's bill is to be paid on this day of the month, ...
+  due_after    int check (due_after between 1 and 60),-- ... or so many days after it was made
+  limit_from   uuid references payment_methods(id),   -- a card that shares the limit of this one
   updated_at  timestamptz not null default now(),
   deleted_at  timestamptz
 );
@@ -92,6 +95,8 @@ create table reminders (
   last4       text,
   raw_sms     text,
   done_at     timestamptz,                            -- you marked it as paid. Otherwise the devices look at the transactions
+  payment_method_id uuid references payment_methods(id), -- the card, when you typed the bill in. Otherwise its SMS says which
+  billed_on   date,                                   -- the day a card bill was made
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   deleted_at  timestamptz

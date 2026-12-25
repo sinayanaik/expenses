@@ -8,6 +8,8 @@ import { historyResults } from './history-check.js';
 import { moneyResults } from './money-check.js';
 import { tidyResults } from './tidy-check.js';
 import { reminderResults } from './reminder-check.js';
+import { linkResults } from './link-check.js';
+import { cardResults } from './card-check.js';
 
 export function resolveFixture(f) {
   const p = parseSms(f.sms);
@@ -52,5 +54,5 @@ export function runAll() {
   const changed = FIRST_IDS.map(([before, sms]) => [before, fingerprint(parseSms(sms)), sms]).filter(([before, after]) => !same(before, after));
   results.push({ name: `ids: ${FIRST_IDS.length} SMS keep the id they always had`, sms: '', got: { changed: changed.length }, pass: !changed.length,
     diffs: changed.map(([before, after, sms]) => ({ field: sms.slice(0, 60), expected: before, got: after })) });
-  return [...results, ...historyResults(), ...moneyResults(), ...tidyResults(), ...reminderResults()];
+  return [...results, ...historyResults(), ...moneyResults(), ...tidyResults(), ...reminderResults(), ...linkResults(), ...cardResults()];
 }

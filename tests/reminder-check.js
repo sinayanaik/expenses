@@ -1,5 +1,6 @@
 // Checks for js/reminders.js, in the same result shape as tests/check.js.
-import { readReminder, comingUp, titleOf, alreadyAsked, newerWords, reminderKey } from '../js/reminders.js';
+import { readReminder, titleOf, alreadyAsked, newerWords, reminderKey } from '../js/reminders.js';
+import { comingUp } from '../js/cards.js';
 import { FIXTURES } from './fixtures.js';
 import { RECEIVED, REMINDER_SMS, NOT_REMINDERS, REMINDERS, R_ROWS, R_METHODS, R_CATEGORIES, R_TODAY, AGAIN } from './reminder-cases.js';
 import { dayInIndia } from './money-cases.js';

@@ -67,12 +67,13 @@ export async function mergeAccounts(from, others) {
   ]);
   const into = v && others.find(m => m.id === v.into);
   if (!into) return null;
-  const rows = await read('transactions', 'merchant_rules', 'payment_methods');
+  const rows = await read('transactions', 'merchant_rules', 'payment_methods', 'reminders');
   const moves = moved('payment_method_id', rows, from.id, into.id);
   const steps = await saveMany([
     { table: 'payment_methods', row: { id: into.id, ...mergedMethod(from, into) } },
     ...moves,
-    ...rows.payment_methods.filter(m => m.pays_from === from.id && m.id !== into.id).map(m => ({ table: 'payment_methods', row: { id: m.id, pays_from: into.id } })),
+    ...rows.reminders.filter(r => r.payment_method_id === from.id).map(r => ({ table: 'reminders', row: { id: r.id, payment_method_id: into.id } })),
+    ...['pays_from', 'limit_from'].flatMap(k => rows.payment_methods.filter(m => m[k] === from.id && m.id !== into.id).map(m => ({ table: 'payment_methods', row: { id: m.id, [k]: into.id } }))),
     { table: 'payment_methods', row: { id: from.id, deleted_at: gone() } },
   ]);
   done(`${from.name} is part of ${into.name} now`, steps);
