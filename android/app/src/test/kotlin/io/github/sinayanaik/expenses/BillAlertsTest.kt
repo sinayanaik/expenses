@@ -95,7 +95,7 @@ class BillAlertsTest {
         assertEquals("a payment asks for the fingerprint, a delay does not", listOf(true, false), alert.actions.map { it.isAuthenticationRequired })
         assertEquals("nothing about it on the lock screen", "A card bill is to be paid", alert.publicVersion.title())
         assertEquals(at(0, "19:00"), alarm())
-        shadowOf(app.getSystemService(NotificationManager::class.java)).cancelAll()
+        app.getSystemService(NotificationManager::class.java).cancelAll()
         look(0, "09:01")
         assertTrue("not a second time", shown().isEmpty())
     }
