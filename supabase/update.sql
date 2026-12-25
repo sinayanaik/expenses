@@ -79,4 +79,7 @@ alter table payment_methods add column if not exists pay_later boolean;
 alter table transactions    add column if not exists commitment_id uuid references commitments(id);
 alter table reminders       add column if not exists commitment_id uuid references commitments(id);
 
+-- 5. What a card bill has and your entries do not: that you said it can stay so
+alter table reminders add column if not exists gap_ok numeric(12,2);
+
 notify pgrst, 'reload schema';                                -- the API learns of it at once

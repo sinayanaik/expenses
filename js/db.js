@@ -33,7 +33,8 @@ export const LATER = {
     { columns: ['pay_later'], what: 'which accounts are pay later' },
   ],
   transactions: [{ columns: ['commitment_id'], what: 'what an entry is a part of' }],
-  reminders: [{ columns: ['payment_method_id', 'billed_on'], what: 'the card and date of a bill' }, { columns: ['commitment_id'], what: 'single months of rent and loans' }],
+  reminders: [{ columns: ['payment_method_id', 'billed_on'], what: 'the card and date of a bill' }, { columns: ['commitment_id'], what: 'single months of rent and loans' },
+    { columns: ['gap_ok'], what: 'which bills may stay as they are' }],
 };
 export const LATER_TABLES = { reminders: 'reminders', commitments: 'rent, loans and other commitments' };
 
@@ -50,7 +51,7 @@ const TEMPLATES = {
   commitments:     { kind: 'fixed', name: '', payee: null, payee_key: null, amount: 0, price: null, every: 1, starts_on: null, due_day: null, times: null, times_all: null,
                      counts_from: null, made_on: null, payment_method_id: null, category_id: null, done_at: null, created_at: null, deleted_at: null },
   reminders:       { kind: 'bill', payee: null, payee_key: null, amount: null, min_amount: null, due_on: null, bank: null, last4: null,
-                     raw_sms: null, done_at: null, created_at: null, deleted_at: null, payment_method_id: null, billed_on: null, commitment_id: null },
+                     raw_sms: null, done_at: null, created_at: null, deleted_at: null, payment_method_id: null, billed_on: null, commitment_id: null, gap_ok: null },
 };
 
 export async function saveRow(table, row) {

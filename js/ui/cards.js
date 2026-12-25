@@ -9,12 +9,13 @@ import { h, $, mount, fromPaise, today, shortDate, shortMonth, entriesLabel, plu
 import { undo } from '../db.js';
 import { cardData, billState, dueRow, limitBar, owed, askBill, askPayment, removeBill, toPay, isOpen, markPaid } from './reminders.js';
 import { commitmentLine, commitmentPage, standing, addCredit } from './commitments.js';
+import { gapLine, gapPage, gapSection, cardGap, firstBill, sinceJumps } from './gaps.js';
 import { editMethod } from './pickers.js';
 import { seeEntries } from './list.js';
 import { seeAccount } from './accounts.js';
 import { forward, goBack } from './nav.js';
 
-const state = { card: null, bill: null, commitment: null, month: null };       // the ids of what is open, and the month that you tapped in the chart
+const state = { card: null, bill: null, commitment: null, gaps: false, month: null };       // the ids of what is open, whether it is the list of what is not accounted for, and the month that you tapped in the chart
 const FAR = '9999-12-31', A_YEAR = 365, COLUMNS = 12;
 
 export async function showCards() {
@@ -24,10 +25,10 @@ export async function showCards() {
   if (!card) state.card = null;
   if (!bill) state.bill = null;
   if (!commitment) state.commitment = null;
-  mount(root, commitment ? commitmentPage(commitment, all) : bill ? billPage(bill, card, all) : card ? cardPage(card, all) : overview(all));
+  mount(root, commitment ? commitmentPage(commitment, all) : bill ? billPage(bill, card, all) : card ? cardPage(card, all) : state.gaps ? gapPage(all) : overview(all));
 }
 
-const NOTHING = { card: null, bill: null, commitment: null };
+const NOTHING = { card: null, bill: null, commitment: null, gaps: false };
 const enter = next => { const was = { ...state }; Object.assign(state, NOTHING, next); return forward('cards', () => Object.assign(state, was)); };
 export const seeCard = id => enter({ card: id });
 export const seeBill = b => enter({ card: b.account.id, bill: b.reminder.id });
@@ -68,6 +69,7 @@ function overview({ cards, commitments, due, totals: t }) {
       cards.length > 0 && tile('Minimum on cards', t.cardBills && t.noMinimum === t.cardBills ? '—' : fromPaise(t.minimum), notes.minimum),
       tile('You owe in all', t.owed == null ? '—' : owed(t.owed), notes.owed),
       cards.length > 0 && tile('Limit used', t.used == null ? '—' : fromPaise(Math.max(0, t.used)), notes.used)),
+    gapLine(t, () => enter({ gaps: true })),
     own.length > 0 && h('section', { class: 'card accounts' }, h('h3', {}, 'Credit cards'), own.map(line)),
     later.length > 0 && h('section', { class: 'card accounts' }, h('h3', {}, 'Pay later'), later.map(line)),
     GROUPS.map(kind => [kind, open.filter(s => s.commitment.kind === kind)]).filter(([, list]) => list.length).map(([kind, list]) => h('section', { class: 'card accounts' },
@@ -95,7 +97,8 @@ function line(c) {
     h('span', { class: 'tx-main' },
       h('span', { class: 'tx-title' }, c.card.name),
       h('span', { class: `tx-sub ${open && b.overdue ? 'error' : ''}` }, words.replace(/^./, x => x.toUpperCase())),
-      h('span', { class: 'tx-sub' }, c.owed == null ? (c.counts == null ? 'What you owe is not known yet' : 'Enter the day its bill is made to see all you owe') : c.owed < 0 ? owed(c.owed) : `You owe ${fromPaise(c.owed)}`)),
+      h('span', { class: 'tx-sub' }, c.owed == null ? (c.counts == null ? 'What you owe is not known yet' : 'Enter the day its bill is made to see all you owe') : c.owed < 0 ? owed(c.owed) : `You owe ${fromPaise(c.owed)}`),
+      cardGap(c) && h('span', { class: 'tx-sub off' }, cardGap(c))),
     h('span', { class: `tx-amt ${open && b.left == null ? 'todo' : ''} ${open && b.overdue ? 'error' : ''}` }, !b ? '' : !open ? (b.total > 0 ? 'Paid' : '') : b.left == null && b.least == null ? 'Enter bill' : fromPaise(toPay(b))),
     limitBar(c));
 }
@@ -180,6 +183,8 @@ function cardPage(c, all) {
       h('h3', {}, b?.made ? 'Since that bill' : `Since ${shortDate(c.since.from)}`),
       sums(c, c.since, period(c.since.from, FAR), all),
       emiLine(c.since.emi),
+      c.since.earlier !== 0 && sumLine({ label: 'From the last days before that bill', note: 'it does not have them yet', value: (c.since.earlier < 0 ? '+' : '') + fromPaise(Math.abs(c.since.earlier)), cls: c.since.earlier < 0 ? 'came' : '' }),
+      sinceJumps(c, c.since.from),
       c.entries.some(t => t.occurred_on >= c.since.from) ? null : h('p', { class: 'muted' }, 'No entries yet.'),
       c.next && h('p', { class: 'muted' }, `The next bill is made on ${shortDate(c.next.made)}${c.next.due ? ` and due on ${shortDate(c.next.due)}` : ''}.${c.owed > 0 ? ` So far it is ${fromPaise(c.owed)}${b && isOpen(b) && b.left > 0 ? ', with what is left of this one' : ''}.` : ''}`)),
     c.emis.some(e => !e.state.finished) && h('section', { class: 'card' },
@@ -227,6 +232,7 @@ function billPage(b, c, all) {
         h('button', { onclick: () => step('Bill saved', askBill(c, b)) }, b.estimated ? 'Enter bill' : 'Change'),
         r.done_at && h('button', { onclick: () => step('Not paid yet', markPaid(b, false)) }, 'Not paid yet'),
         newest && isOpen(b) && h('button', { class: 'primary', onclick: () => step('Payment saved', askPayment(c)) }, 'Record payment'))),
+    gapSection(b, c, all),
     b.made && h('section', { class: 'card' },
       h('h3', {}, 'How it adds up'),
       k ? [
@@ -235,11 +241,13 @@ function billPage(b, c, all) {
         sums(c, k.sums, days, all, true),
         emiLine(k.emi, true),
         k.bank !== 0 && sumLine({ label: 'Paid, but the card did not tell of it', note: 'your bank or you said so', value: '−' + fromPaise(k.bank), cls: 'came' }),
+        k.earlier !== 0 && sumLine({ label: 'From the last days before', note: 'they were not in the bill before', value: (k.earlier < 0 ? '−' : '+') + fromPaise(Math.abs(k.earlier)), cls: k.earlier < 0 ? 'came' : '' }),
+        k.later !== 0 && sumLine({ label: 'Of the last days, not in this bill', note: 'the next one has them', value: (k.later > 0 ? '−' : '+') + fromPaise(Math.abs(k.later)), cls: k.later > 0 ? 'came' : '' }),
         sumLine({ label: 'So it should be', value: fromPaise(k.expected), cls: 'total' }),
         off != null && [sumLine({ label: 'The bill', value: fromPaise(b.total) }),
           sumLine({ label: 'Difference', value: off ? (off > 0 ? '+' : '') + fromPaise(off) : fromPaise(0), cls: 'total' }),
-          h('p', { class: 'muted' }, !off ? 'Every entry is here.' : off > 0 ? 'The bill is higher: fees, interest, tax on them, or purchases that are not in the app.' : 'The bill is lower: a refund, cashback or payment that is not in the app, or a purchase that is here twice.')],
-      ] : h('p', { class: 'muted' }, 'There is nothing to compare it with yet. The next bill is compared with this one.')),
+          !b.gap && h('p', { class: 'muted' }, off ? 'Every entry is here. The rest is rounding.' : 'Every entry is here.')],
+      ] : firstBill(b, c)),
     days && spentOn(c, days, 'What this bill is made of', all),
     r.raw_sms && h('section', { class: 'card' }, h('h3', {}, 'Original SMS'), h('p', { class: 'sms' }, r.raw_sms)),
   ];

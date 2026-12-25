@@ -13,8 +13,9 @@ import { payOldest, skipMonth } from './commitments.js';
 
 // All bills, cards and commitments, worked out in one go: { due, cards, commitments, totals } and the rows they come from. rows: what you have read already
 export async function cardData(rows = {}) {
-  const [transactions, methods, categories, commitments, reminders] = await Promise.all([...['transactions', 'payment_methods', 'categories', 'commitments'].map(t => rows[t] ?? liveRows(t)), db.reminders.toArray()]);     // also removed ones
-  return { methods, categories, rows: transactions, ...cardsOf({ reminders, rows: transactions, methods, categories, commitments, today: today() }) };
+  const [transactions, methods, categories, commitments, reminders, deleted] = await Promise.all([...['transactions', 'payment_methods', 'categories', 'commitments'].map(t => rows[t] ?? liveRows(t)),
+    db.reminders.toArray(), db.transactions.filter(t => !!t.deleted_at).toArray()]);                     // also removed ones
+  return { methods, categories, rows: transactions, ...cardsOf({ reminders, rows: transactions, methods, categories, commitments, deleted, today: today() }) };
 }
 export const dueList = async rows => (await cardData(rows)).due;
 
@@ -116,10 +117,10 @@ export const newBill = async row => {
 };
 const typedBill = (card, more) => ({ kind: 'card', payee: card.name, payee_key: null, bank: card.bank ?? null, last4: card.last4 ?? null, payment_method_id: card.id, raw_sms: null, done_at: null, created_at: new Date().toISOString(), deleted_at: null, ...more });
 
-// Enter the bill of a card, or correct `b`. Gives the steps for undo(), or null. c: one of cardsOf().cards
-export async function askBill(c, b = null) {
-  const now = today(), here = b ?? (c.bill?.estimated ? c.bill : null);
-  const made = here?.made ?? (c.next && c.next.made <= now ? c.next.made : b ? '' : now);
+// Enter the bill of a card, or correct `b`. Gives the steps for undo(), or null. c: one of cardsOf().cards. day: when it was made, for an older one
+export async function askBill(c, b = null, day = null) {
+  const now = today(), here = b ?? (!day && c.bill?.estimated ? c.bill : null);
+  const made = day ?? here?.made ?? (c.next && c.next.made <= now ? c.next.made : b ? '' : now);
   const v = await formDialog(b && !b.estimated ? 'Change the bill' : `Bill of ${c.card.name}`, [
     { name: 'amount', label: 'Total due (₹)', inputmode: 'decimal', pattern: AMOUNT, required: true, note: here?.estimated && here.total > 0 ? `Your entries say ${fromPaise(here.total)}.` : null },
     { name: 'min_amount', label: 'Minimum due (₹)', inputmode: 'decimal', pattern: AMOUNT, placeholder: 'Optional' },
@@ -139,7 +140,7 @@ export const removeBill = b => b.estimated
   : saveMany([{ table: 'reminders', row: { id: b.reminder.id, deleted_at: new Date().toISOString() } }]);
 
 // A payment on a card, and when you say which account it came from, also there. Gives the steps for undo().
-async function savePayment(card, { amount, day, from = null }) {
+export async function savePayment(card, { amount, day, from = null }) {
   const category = (await liveRows('categories')).find(c => hasRole(c, CARD_BILL)) ?? await saveRow('categories', { name: CARD_BILL, kind: 'transfer', icon: CARD_BILL, sort_order: 99 });
   const row = { amount, occurred_on: day, category_id: category.id, notes: null, tags: [], source: 'manual', raw_sms: null, ref_no: null, fingerprint: null, deleted_at: null };
   const saved = [await saveRow('transactions', { ...row, direction: 'credit', merchant: null, merchant_key: null, payment_method_id: card.id })];

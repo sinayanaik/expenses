@@ -125,6 +125,7 @@ create table reminders (
   payment_method_id uuid references payment_methods(id), -- the card, when you typed the bill in. Otherwise its SMS says which
   billed_on   date,                                   -- the day a card bill was made
   commitment_id uuid references commitments(id),      -- one month of it that you changed or skipped
+  gap_ok      numeric(12,2),                          -- a card bill has so much that your entries do not, and you said that it can stay so
   created_at  timestamptz not null default now(),
   updated_at  timestamptz not null default now(),
   deleted_at  timestamptz
