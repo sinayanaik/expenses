@@ -2,6 +2,8 @@ package io.github.sinayanaik.expenses
 
 import android.app.Application
 import android.content.Context
+import android.util.Log
+import io.github.sinayanaik.expenses.alerts.BillAlerts
 import io.github.sinayanaik.expenses.data.Backup
 import io.github.sinayanaik.expenses.data.Db
 import io.github.sinayanaik.expenses.data.Ledger
@@ -15,7 +17,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
+
+private const val SETTLE = 700L                                  // several changes in a row go together
 
 class App : Application() {
     private val db by lazy { Db.open(this) }
@@ -31,7 +37,21 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         sendChanges()
+        watchBills()
     }
+
+    /** Sets the alarm for the next card bill anew after every change, also one that an SMS or a sync made. */
+    private fun watchBills() {
+        watching = background.launch {
+            ledger.billsChanged.conflate().collect {
+                delay(SETTLE)
+                try { BillAlerts(this@App).check() } catch (e: IllegalStateException) { Log.w("Expenses", "The reminders could not be set", e) }     // no reason for the app to stop
+            }
+        }
+    }
+    /** Tests stop it, to choose the time themselves. */
+    internal var watching: Job? = null
+        private set
 
     private var sending: Job? = null
 

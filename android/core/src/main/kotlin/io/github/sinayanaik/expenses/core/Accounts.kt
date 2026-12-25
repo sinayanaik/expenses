@@ -144,18 +144,19 @@ data class AccountState(val account: Method, val side: Side?, val balance: Long?
 /** [have] and [owe] are null when no balance is known. */
 data class Overview(val have: Long?, val owe: Long?, val accounts: List<AccountState>)
 
-/** Everything the Accounts screen shows. */
-fun overview(methods: List<Method>, known: Known, rows: List<Money>, month: YearMonth, today: LocalDate, zone: ZoneId): Overview {
+/** Everything the Accounts screen shows. [cards]: from cardsOf(), which knows their bills. Then both screens say the same. */
+fun overview(methods: List<Method>, known: Known, rows: List<Money>, month: YearMonth, today: LocalDate, zone: ZoneId, cards: List<CardState> = emptyList()): Overview {
     val live = methods.filterNot { it.deleted }
     fun inMonth(t: Money) = YearMonth.from(t.date) == month
     val accounts = live.filter { accountOf(it, live).id == it.id }.map { account ->
         val own = entriesOf(account, live, rows)
         val side = sideOf(account)
         val start = startOf(account, own, zone)
-        val balance = balanceOf(account, own, zone, start)
+        val card = cards.firstOrNull { it.card.id == account.id }
+        val balance = if (card != null) card.owed else balanceOf(account, own, zone, start)
         val cycle = account.billDay?.takeIf { side == Side.OWE }?.let { billCycle(it, today) }
         AccountState(account, side, balance, own, flows(own.filter(::inMonth), known), start?.said?.date,
-            left = if (side == Side.OWE && account.limitPaise != null && balance != null) account.limitPaise - balance else null,
+            left = if (card != null) card.left else if (side == Side.OWE && account.limitPaise != null && balance != null) account.limitPaise - balance else null,
             cycle = cycle?.copy(spentPaise = flows(own.filter { it.date in cycle.from..cycle.bill }, known).spent))
     }.filter { a -> !a.account.archived || a.entries.any(::inMonth) }
     fun total(side: Side) = accounts.filter { it.side == side && it.balance != null && !it.account.archived }.takeIf { it.isNotEmpty() }?.sumOf { it.balance!! }

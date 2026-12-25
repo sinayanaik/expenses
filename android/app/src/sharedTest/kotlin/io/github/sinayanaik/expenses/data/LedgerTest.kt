@@ -4,6 +4,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteException
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.sinayanaik.expenses.core.AlertPlan
+import io.github.sinayanaik.expenses.core.DueState
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.FIRST_OF
@@ -686,6 +688,108 @@ class LedgerTest {
         assertEquals(listOf("Society OPEN 150000", "Airtel OPEN 79900"), due())
         assertTrue(ledger.seenBefore()(odd))
         assertEquals("nothing waits", 0, ledger.home().waiting.size)
+    }
+
+    // ---- Card bills ----
+
+    private suspend fun sbi() = ledger.cards().cards.first { it.card.last4 == "1046" }
+    /** A bill on the 20th, due on the 9th. It is the 26th of October. */
+    private suspend fun aCard() = ledger.saveMethod(ledger.known().methods.first { it.last4 == "1046" }.copy(limitPaise = 1_00_000_00, billDay = 20, dueDay = 9))
+    private val made = LocalDate.of(2026, 10, 20)
+    private val dueOn = LocalDate.of(2026, 11, 9)
+
+    @Test fun aBillYouTypeIn() = test {
+        val card = aCard()
+        assertEquals("worked out, without an amount", listOf(true, null, made, dueOn), sbi().bill!!.let { listOf(it.estimated, it.totalPaise, it.made, it.due) })
+        assertNull("so there is nothing to pay in one tap", ledger.payBill(sbi().bill!!))
+        val undo = ledger.saveBill(card, sbi().bill, 12_000_00, 600_00, made, dueOn)
+        assertEquals(listOf(false, 12_000_00L, 12_000_00L, 600_00L), sbi().bill!!.let { listOf(it.estimated, it.totalPaise, it.leftPaise, it.reminder.minPaise) })
+        assertEquals(12_000_00L to 88_000_00L, sbi().owed to sbi().left)
+        assertEquals(12_000_00L, ledger.home().owe)
+        ledger.undo(undo)
+        assertEquals("the one that was worked out is back", listOf(1, true, null), sbi().let { listOf(it.bills.size, it.bill!!.estimated, it.owed) })
+
+        ledger.saveBill(card, null, 12_000_00, null, made, dueOn)
+        ledger.saveBill(card, null, 12_100_00, null, made, dueOn)
+        assertEquals("a second time corrects the first", listOf(12_100_00L), sbi().bills.map { it.totalPaise })
+        remind(CARD_BILL)
+        assertEquals("its SMS is the same bill, and knows better", listOf(1, 12_345_00L, 617_00L, LocalDate.of(2026, 11, 7), made), sbi().let { c -> listOf(c.bills.size, c.bill!!.totalPaise, c.bill!!.reminder.minPaise, c.bill!!.due, c.bill!!.made) })
+    }
+
+    @Test fun payingABillIsAnEntryLikeAnyOther() = test {
+        val card = aCard()
+        ledger.saveBill(card, null, 12_000_00, 600_00, made, dueOn)
+        val undo = ledger.payBill(sbi().bill!!)!!
+        assertEquals(listOf(false, 0L, LocalDate.of(2026, 10, 26), 0L), sbi().let { listOf(it.bill!!.isOpen, it.bill!!.leftPaise, it.bill!!.paidOn, it.owed) })
+        val entry = dao.transactions().single()
+        assertEquals(listOf(12_000_00L, "credit", card, "manual"), listOf(entry.amountPaise, entry.direction, entry.paymentMethodId, entry.source))
+        assertEquals("not spent and no income", listOf(0L, 0L), ledger.home().month.sums.let { listOf(it.spent, it.received) })
+        ledger.undo(undo)
+        assertEquals(listOf(true, 12_000_00L), sbi().let { listOf(it.bill!!.isOpen, it.owed) })
+        ledger.payCard(card, 5_000_00)
+        assertEquals("the rest", 7_000_00L, sbi().bill!!.leftPaise)
+        ledger.payBill(sbi().bill!!)
+        assertEquals(listOf(false, 0L), sbi().let { listOf(it.bill!!.isOpen, it.owed) })
+    }
+
+    @Test fun aPaymentThatIsAlsoTakenOffTheBankAccount() = test {
+        val card = aCard()
+        val bank = ledger.saveMethod(Method(null, "Savings", "bank_account", balancePaise = 50_000_00))
+        ledger.saveBill(card, null, 12_000_00, 600_00, made, dueOn)
+        clock = clock.plusSeconds(60)                            // the balance was entered before
+        val undo = ledger.payCard(card, 5_000_00, from = bank)
+        assertEquals("one payment, not two", listOf(5_000_00L, 7_000_00L, 7_000_00L), sbi().let { listOf(it.bill!!.paidPaise, it.bill!!.leftPaise, it.owed) })
+        assertEquals(45_000_00L to 7_000_00L, ledger.home().let { it.have to it.owe })
+        ledger.undo(undo)
+        assertEquals(50_000_00L to 12_000_00L, ledger.home().let { it.have to it.owe })
+    }
+
+    @Test fun theBankTellsLaterOfAPaymentYouSaved() = test {
+        ledger.saveBill(aCard(), null, 12_000_00, 600_00, made, dueOn)
+        ledger.payBill(sbi().bill!!)
+        clock = Instant.parse("2026-10-29T10:00:00Z")
+        val sms = "Payment of Rs.12,000.00 received towards your SBI Credit Card ending 1046 on 29/10/26. Ref 612345670001."
+        val review = ledger.addWaiting(sms)
+        assertEquals("asks whether it is the same", LocalDate.of(2026, 10, 26), review.lookalike?.date)
+        assertNull("another amount is another payment", ledger.addWaiting(sms.replace("12,000", "11,000").replace("0001.", "0002.")).lookalike)
+    }
+
+    @Test fun aRemovedBillStaysAway() = test {
+        aCard()
+        val undo = ledger.removeBill(sbi().bill!!)
+        assertEquals("also one that was only worked out", emptyList<Any>(), sbi().bills)
+        ledger.undo(undo)
+        assertEquals(1, sbi().bills.size)
+        remind(CARD_BILL.replace("07-11-26", "09-11-26"))
+        val again = ledger.removeBill(sbi().bill!!)
+        assertEquals(emptyList<Any>(), sbi().bills)
+        ledger.undo(again)
+        assertEquals(12_345_00L, sbi().bill!!.totalPaise)
+    }
+
+    @Test fun theBillOfACardThatIsNotInTheAppIsOnlyMarked() = test {
+        remind(CARD_BILL.replace("SBI", "Axis Bank").replace("1046", "9999"))
+        val bill = ledger.cards().due.single()
+        assertNull(bill.cardId)
+        val undo = ledger.payBill(bill)!!
+        assertEquals(listOf(DueState.PAID, 0), listOf(ledger.cards().due.single().state, dao.transactions().size))
+        ledger.undo(undo)
+        assertEquals(DueState.OPEN, ledger.cards().due.single().state)
+    }
+
+    @Test fun twoCardsThatAreOne() = test {
+        val card = aCard()
+        val double = ledger.saveMethod(Method(null, "SBI again", "credit_card", "SBI", null))
+        val third = ledger.saveMethod(Method(null, "Third", "credit_card", "SBI", "7788", limitFrom = double))
+        ledger.saveBill(double, null, 12_000_00, 600_00, made, dueOn)
+        val off = AlertPlan(on = false)
+        ledger.setAlertPlan(double, off)
+        val undo = ledger.mergeMethods(double, card)!!
+        assertEquals("its bill goes along", listOf(12_000_00L), sbi().bills.map { it.totalPaise })
+        assertEquals("so do the limit it shared and its reminders", listOf(card, off), listOf(dao.method(third)!!.limitFrom, ledger.alertPlans().own[card]))
+        ledger.undo(undo)
+        assertEquals(listOf(double, null, off), listOf(dao.method(third)!!.limitFrom, ledger.alertPlans().own[card], ledger.alertPlans().own[double]))
+        assertEquals(12_000_00L, ledger.cards().cards.first { it.card.id == double }.bill!!.totalPaise)
     }
 
     // ---- Receipts shared as images ---------------------------------------------------

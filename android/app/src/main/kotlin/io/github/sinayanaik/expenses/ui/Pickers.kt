@@ -38,14 +38,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
-import io.github.sinayanaik.expenses.core.collapseSpaces
-import io.github.sinayanaik.expenses.core.rankCategories
 import io.github.sinayanaik.expenses.core.Side
 import io.github.sinayanaik.expenses.core.canBePaidFrom
 import io.github.sinayanaik.expenses.core.canPayFrom
+import io.github.sinayanaik.expenses.core.collapseSpaces
+import io.github.sinayanaik.expenses.core.limitOf
 import io.github.sinayanaik.expenses.core.parseBalance
 import io.github.sinayanaik.expenses.core.parsePaise
 import io.github.sinayanaik.expenses.core.plainAmount
+import io.github.sinayanaik.expenses.core.rankCategories
 import io.github.sinayanaik.expenses.core.sideOf
 
 val METHOD_TYPES = listOf("credit_card" to "Credit card", "debit_card" to "Debit card", "bank_account" to "Bank account",
@@ -125,6 +126,9 @@ private fun Option(text: String, modifier: Modifier = Modifier, selected: Boolea
 @Composable
 private fun AddOption(query: String, onAdd: (String) -> Unit) = Option("+ Add “${query.collapseSpaces()}”", accent = true) { onAdd(query) }
 
+private const val DUE_DAY = "day"
+private const val DUE_AFTER = "after"
+
 internal fun typed(paise: Long?) = paise?.let(::plainAmount)?.removeSuffix(".00").orEmpty()
 
 /** Adds ([method] is null) or changes a payment method. [balance] is what it has now, or for a credit card what you owe. */
@@ -141,11 +145,19 @@ fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave
     var has by rememberSaveable { mutableStateOf(balanceWas) }
     var limit by rememberSaveable { mutableStateOf(typed(method?.limitPaise)) }
     var billDay by rememberSaveable { mutableStateOf(method?.billDay?.toString().orEmpty()) }
+    var limitFrom by rememberSaveable { mutableStateOf(method?.limitFrom) }
+    var due by rememberSaveable { mutableStateOf(if (method?.dueAfter != null) DUE_AFTER else if (method?.dueDay != null) DUE_DAY else null) }
+    var dueDay by rememberSaveable { mutableStateOf(method?.dueDay?.toString().orEmpty()) }
+    var dueAfter by rememberSaveable { mutableStateOf(method?.dueAfter?.toString().orEmpty()) }
     var paysFrom by rememberSaveable { mutableStateOf(method?.paysFrom) }
     val side = sideOf(type)
     val wrongBalance = side != null && has.isNotBlank() && parseBalance(has) == null
-    val wrongLimit = side == Side.OWE && limit.isNotBlank() && parsePaise(limit) == null
-    val wrongDay = side == Side.OWE && billDay.isNotEmpty() && billDay.toInt() !in 1..31
+    val card = side == Side.OWE
+    val sharing = known.allMethods.filter { it.id != method?.id && it.type == "credit_card" && !it.archived && (method?.id == null || limitOf(it, known.allMethods).id != method.id) }
+    val sharesLimit = card && sharing.any { it.id == limitFrom }
+    val wrongLimit = card && !sharesLimit && limit.isNotBlank() && parsePaise(limit) == null
+    val wrongDay = card && billDay.isNotEmpty() && billDay.toInt() !in 1..31
+    val wrongDue = card && (due == DUE_DAY && dueDay.toIntOrNull() !in 1..31 || due == DUE_AFTER && dueAfter.toIntOrNull() !in 1..60)
 
     fun entered(): Method {
         // Untouched, it goes on from what you entered before. Changed, it is what the account has from now on.
@@ -153,12 +165,15 @@ fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave
         return Method(method?.id, name, type, bank, last4, keywords.split(',').map { it.trim() }.filter { it.isNotEmpty() }, isDefault, archived,
             balancePaise = if (side == null || has.isBlank()) null else if (kept) method?.balancePaise else parseBalance(has),
             balanceAt = if (kept) method?.balanceAt else null,
-            limitPaise = if (side == Side.OWE) parsePaise(limit) else null,
-            billDay = if (side == Side.OWE) billDay.toIntOrNull() else null,
+            limitPaise = if (card && !sharesLimit) parsePaise(limit) else null,
+            billDay = if (card) billDay.toIntOrNull() else null,
+            dueDay = if (card && due == DUE_DAY) dueDay.toIntOrNull() else null,
+            dueAfter = if (card && due == DUE_AFTER) dueAfter.toIntOrNull() else null,
+            limitFrom = if (sharesLimit) limitFrom else null,
             paysFrom = if (canPayFrom(type)) paysFrom else null)
     }
 
-    PageTitle(if (method == null) "New payment method" else "Edit payment method", onBack)
+    PageTitle(if (method?.id == null) "New payment method" else "Edit payment method", onBack)
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         @Composable
         fun TextInput(value: String, label: String, hint: String, onChange: (String) -> Unit) =
@@ -175,10 +190,27 @@ fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave
             OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, prefix = { Text("₹") }, singleLine = true, isError = wrong,
                 supportingText = note?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
         if (side != null) Rupees(has, if (side == Side.OWE) "What you owe on it now" else "What is in it now", wrongBalance, "Enter it once. The app then keeps count with every entry, and you can correct it here at any time.") { has = it }
-        if (side == Side.OWE) {
-            Rupees(limit, "Credit limit", wrongLimit, null) { limit = it }
-            OutlinedTextField(billDay, { text -> billDay = text.filter { it in '0'..'9' }.take(2) }, Modifier.fillMaxWidth(), label = { Text("Day the bill is made") }, placeholder = { Text("1 to 31") }, singleLine = true,
-                isError = wrongDay, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        if (card) {
+            if (sharing.isNotEmpty()) {
+                Text("Its limit", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!sharesLimit, { limitFrom = null }, { Text("Its own") })
+                    for (other in sharing) FilterChip(limitFrom == other.id, { limitFrom = other.id }, { Text("Shared with ${other.name}") })
+                }
+                Note("Some banks give one limit for all your cards.")
+            }
+            if (!sharesLimit) Rupees(limit, "Credit limit", wrongLimit, null) { limit = it }
+            @Composable
+            fun Number(value: String, label: String, hint: String, wrong: Boolean, note: String?, onChange: (String) -> Unit) =
+                OutlinedTextField(value, { text -> onChange(text.filter { it in '0'..'9' }.take(2)) }, Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true,
+                    isError = wrong, supportingText = note?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            Number(billDay, "Day the bill is made", "1 to 31", wrongDay, "It is on every bill. In a shorter month it is the last day.") { billDay = it }
+            Text("The bill is due", style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for ((value, label) in listOf(null to "Not set", DUE_DAY to "On the same day each month", DUE_AFTER to "So many days after it is made")) FilterChip(due == value, { due = value }, { Text(label) })
+            }
+            if (due == DUE_DAY) Number(dueDay, "Day it is due", "1 to 31", dueDay.isNotEmpty() && wrongDue, null) { dueDay = it }
+            if (due == DUE_AFTER) Number(dueAfter, "Days after it is made", "18", dueAfter.isNotEmpty() && wrongDue, null) { dueAfter = it }
         }
         val accounts = known.allMethods.filter { it.id != method?.id && !it.archived && canBePaidFrom(it) }
         if (canPayFrom(type) && accounts.isNotEmpty()) {
@@ -195,6 +227,6 @@ fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onDelete != null) TextButton(onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.weight(1f))
-        Button({ onSave(entered()) }, enabled = name.isNotBlank() && last4.length !in 1..3 && !wrongBalance && !wrongLimit && !wrongDay) { Text("Save") }
+        Button({ onSave(entered()) }, enabled = name.isNotBlank() && last4.length !in 1..3 && !wrongBalance && !wrongLimit && !wrongDay && !wrongDue) { Text("Save") }
     }
 }

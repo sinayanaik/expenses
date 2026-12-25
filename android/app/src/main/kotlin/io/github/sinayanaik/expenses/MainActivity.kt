@@ -3,6 +3,7 @@ package io.github.sinayanaik.expenses
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
@@ -40,12 +41,19 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import io.github.sinayanaik.expenses.alerts.BillAlerts
+import io.github.sinayanaik.expenses.alerts.BillNotifier
+import io.github.sinayanaik.expenses.core.Filter
+import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.sms.LastSms
 import io.github.sinayanaik.expenses.sms.handleSms
 import io.github.sinayanaik.expenses.ui.AccountsScreen
+import io.github.sinayanaik.expenses.ui.AlertsScreen
+import io.github.sinayanaik.expenses.ui.BillForm
 import io.github.sinayanaik.expenses.ui.BudgetsScreen
+import io.github.sinayanaik.expenses.ui.CardsScreen
 import io.github.sinayanaik.expenses.ui.CategoriesScreen
 import io.github.sinayanaik.expenses.ui.CategoryPage
 import io.github.sinayanaik.expenses.ui.CheckScreen
@@ -56,6 +64,7 @@ import io.github.sinayanaik.expenses.ui.HomeActions
 import io.github.sinayanaik.expenses.ui.HomeScreen
 import io.github.sinayanaik.expenses.ui.ImproveScreen
 import io.github.sinayanaik.expenses.ui.MethodsScreen
+import io.github.sinayanaik.expenses.ui.PaymentForm
 import io.github.sinayanaik.expenses.ui.ReminderForm
 import io.github.sinayanaik.expenses.ui.RulesScreen
 import io.github.sinayanaik.expenses.ui.ScanScreen
@@ -66,6 +75,7 @@ import io.github.sinayanaik.expenses.ui.Tabs
 import io.github.sinayanaik.expenses.ui.TesterScreen
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlin.time.Duration
 
@@ -73,6 +83,10 @@ import kotlin.time.Duration
 data class Access(
     val sms: Boolean = true,
     val notifications: Boolean = true,
+    /** Its alerts for card bills are not turned off by themselves. */
+    val bills: Boolean = true,
+    /** Alerts come at the minute. */
+    val exact: Boolean = true,
     /** Installed from a downloaded file: Android refuses SMS access until you unlock it in App info. */
     val locked: Boolean = false,
 )
@@ -115,11 +129,12 @@ class MainActivity : ComponentActivity(), HomeActions {
         smsRefused = savedInstanceState?.getBoolean(REFUSED) ?: false
         // Android can end the app while it asks you where to save the file
         savedInstanceState?.getIntArray(CSV)?.let { (period, messages) -> settings.csv = CsvChoice(CsvPeriod.entries[period], messages == 1) }
+        if (savedInstanceState == null) openFrom(intent)
         enableEdgeToEdge()
         setContent {
             val home by model.home.collectAsState()
             val back = model::back
-            BackHandler(model.screen != Screen.Home || model.choosing != null || model.reminding != null, back)
+            BackHandler(model.screen != Screen.Home || model.choosing != null || model.reminding != null || model.cardForm != null, back)
             val tabs = @Composable { Tabs(model.screen, ::goToTab) }
             val snackbar = remember { SnackbarHostState() }
             val messages = @Composable { SnackbarHost(snackbar) }
@@ -127,6 +142,7 @@ class MainActivity : ComponentActivity(), HomeActions {
             ExpensesTheme {
                 val choosing = model.choosing
                 val reminding = model.reminding
+                val cardForm = model.cardForm
                 if (choosing != null) Scaffold { inner ->
                     Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
                         CategoryPage(choosing.known, choosing.current, onPick = model::chosen, onAdd = model::chosenNew, onBack = back, about = choosing.about)
@@ -135,16 +151,26 @@ class MainActivity : ComponentActivity(), HomeActions {
                     Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
                         ReminderForm(reminding, onSave = model::saveReminder, onPaid = model::markReminder, onRemove = model::removeReminder, onBack = back)
                     }
+                } else if (cardForm != null) Scaffold { inner ->
+                    Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
+                        when (cardForm) {
+                            is CardForm.Bill -> BillForm(cardForm, model::saveBill, back)
+                            is CardForm.Payment -> PaymentForm(cardForm, home?.known, model::savePayment, back)
+                        }
+                    }
                 } else screens.SaveableStateProvider("screen") { when (model.screen) {
                     Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this, dues = model, messages, tabs)
                     Screen.Scan -> ScanScreen(model.scan, access.sms, home?.waiting.orEmpty().size, model::startScan, onCheck = { model.show(Screen.Check) },
                         onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onRemind = model::remindAnyway, onBack = back)
                     Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back, messages)
-                    Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
+                    Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onSee = model::see, onBack = back, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
                         onCategory = { row, known -> model.chooseCategory(row, known) }, messages, tabs)
-                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::seeAccount, onMerge = model::merge, dues = model, messages, tabs)
+                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::see, onMerge = model::merge, onCards = { model.openCards(CardPlace(it)) }, onBack = back, dues = model, messages, tabs)
+                    Screen.Cards -> CardsScreen(model.entries.collectAsState().value, model.place, model.alertPlans.collectAsState().value, actions = model, dues = model, onSave = settings::saveMethod, onBack = back, messages, tabs)
+                    Screen.Alerts -> AlertsScreen(model.entries.collectAsState().value, model.alertPlans.collectAsState().value, model.alertsOf, access, model::setAlertPlan, onCard = model::openAlerts, onAllow = ::allowBillAlerts, onExact = ::allowExactAlarms,
+                        onSample = { BillNotifier(this).showSample() }, onBack = back)
                     Screen.Stats -> StatsScreen(model.entries.collectAsState().value, model.period, { model.period = it }, onSee = model::see, onBudgets = model::budgets, tabs)
-                    Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, messages, tabs)
+                    Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, onBack = back, messages)
                     Screen.Sync -> SyncScreen(settings, back)
                     Screen.Methods -> MethodsScreen(settings, back)
                     Screen.Categories -> CategoriesScreen(settings, model::useShorterList, back, messages)
@@ -171,6 +197,11 @@ class MainActivity : ComponentActivity(), HomeActions {
         outState.putIntArray(CSV, settings.csv.let { intArrayOf(it.period.ordinal, if (it.messages) 1 else 0) })
     }
 
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); openFrom(intent) }
+
+    /** From an alert: the card it is about. */
+    private fun openFrom(intent: Intent) { intent.data?.takeIf { it.scheme == "expenses" }?.let { model.startCards(it.schemeSpecificPart.removePrefix(CARDS).ifEmpty { null }) } }
+
     /** What the other devices changed shows up when you open the app. */
     override fun onStart() {
         super.onStart()
@@ -191,7 +222,7 @@ class MainActivity : ComponentActivity(), HomeActions {
     private fun refresh() {
         fun has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
         val sms = has(Manifest.permission.RECEIVE_SMS) && has(Manifest.permission.READ_SMS)
-        access = Access(sms, NotificationManagerCompat.from(this).areNotificationsEnabled(), locked = !sms && (smsRefused || cameFromAFile()))
+        access = Access(sms, NotificationManagerCompat.from(this).areNotificationsEnabled(), BillNotifier.isOn(this), BillAlerts.isExact(this), locked = !sms && (smsRefused || cameFromAFile()))
         lastSms = LastSms.load(this)
     }
 
@@ -212,6 +243,10 @@ class MainActivity : ComponentActivity(), HomeActions {
     private fun openNotificationSettings() =
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
 
+    private fun allowBillAlerts() = if (!access.notifications) allowNotifications()
+        else startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName).putExtra(Settings.EXTRA_CHANNEL_ID, BillNotifier.CHANNEL_ID))
+    private fun allowExactAlarms() { if (Build.VERSION.SDK_INT >= 31) startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.fromParts("package", packageName, null))) }
+
     override suspend fun save(review: Review) = model.saveNow(review)
     override suspend fun skip(review: Review) = model.skipNow(review)
 
@@ -223,12 +258,13 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun edit(target: Target, chooseCategory: Boolean) = startActivity(ReviewActivity.intent(this, target, chooseCategory))
 
-    override fun go(screen: Screen) = model.show(screen)
+    override fun go(screen: Screen) = goToTab(screen)
+    override fun see(filter: Filter) = model.see(filter, Period.Month(YearMonth.now()))
     /** The bar at the bottom starts afresh: this month, no filters. */
     private fun goToTab(screen: Screen) {
         if (screen == Screen.Entries) model.look = Look()
         if (screen == Screen.Accounts) model.openAccount(null)
-        model.show(screen)
+        if (screen == Screen.Cards) model.startCards() else model.show(screen)
     }
 
     override fun useShorterList() = model.useShorterList()
@@ -239,9 +275,14 @@ class MainActivity : ComponentActivity(), HomeActions {
         lifecycleScope.launch { handleSms(this@MainActivity, "SAMPLE", "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on $today.", bannerAfter = Duration.ZERO) }
     }
 
-    private companion object {
-        const val REFUSED = "sms_refused"
-        const val CSV = "csv"
-        const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"      // Android 13+
+    companion object {
+        private const val REFUSED = "sms_refused"
+        private const val CSV = "csv"
+        private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"      // Android 13+
+        private const val CARDS = "cards/"
+
+        /** Opens a card, or all of them. What to open is in the address: expenses:cards/<id> */
+        fun card(context: Context, id: String?): Intent = Intent(context, MainActivity::class.java).setData(Uri.fromParts("expenses", CARDS + id.orEmpty(), null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

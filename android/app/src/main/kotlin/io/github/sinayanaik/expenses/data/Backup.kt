@@ -1,6 +1,7 @@
 package io.github.sinayanaik.expenses.data
 
 import androidx.room.withTransaction
+import io.github.sinayanaik.expenses.core.AlertPlan
 import io.github.sinayanaik.expenses.core.CsvEntry
 import io.github.sinayanaik.expenses.core.STARTER_KEYS
 import io.github.sinayanaik.expenses.core.reminderKey
@@ -34,8 +35,10 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
         for (table in TABLES) tables.put(table.name, table.exported())
         val budgets = JSONObject()
         for (row in dao.metaStarting(Ledger.BUDGET)) budgets.put(row.key.removePrefix(Ledger.BUDGET), row.value?.toLong())
+        val alerts = JSONObject()
+        for (row in dao.metaStarting(Ledger.ALERT)) alerts.put(row.key.removePrefix(Ledger.ALERT), row.value)
         JSONObject().put("app", "expense-pwa").put("version", 1).put("exported_at", ISO_MILLIS.format(now()))
-            .put("tables", tables).put("budgets", budgets).toString(2)              // the web app passes over the budgets
+            .put("tables", tables).put("budgets", budgets).put("alerts", alerts).toString(2)              // the web app passes over the last two
     }
 
     private suspend fun <T : Row> Table<T>.exported() = JSONArray(every(dao).map(toJson))
@@ -94,6 +97,9 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
 
         file.optJSONObject("budgets")?.let { budgets ->
             for (key in budgets.keys()) if (dao.meta(Ledger.BUDGET + to(key)) == null) ledger.setBudget(to(key), budgets.optLong(key))
+        }
+        file.optJSONObject("alerts")?.let { alerts ->
+            for (key in alerts.keys()) AlertPlan.of(alerts.optString(key))?.let { if (dao.meta(Ledger.ALERT + to(key)) == null) dao.put(MetaRow(Ledger.ALERT + to(key), it.asText())) }
         }
         dao.methods().filter { it.isDefault }.drop(1).forEach { dao.put(it.copy(isDefault = false, sync = Sync.edited(it.sync))) }
         if (owner == Ledger.LOCAL) dao.put(MetaRow(Ledger.LOCAL_ROWS, "true"))

@@ -77,6 +77,20 @@ class UpgradeTest {
         db.close()
     }
 
+    @Test fun fromTheFourthVersion() = runBlocking {
+        make(4) {
+            execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, limit_paise, bill_day, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 10000000, 20, 0, 3, 0)")
+            execSQL("INSERT INTO reminders (id, kind, payee, amount_paise, min_paise, due_on, bank, last4, created_at, dirty, _v, seed) VALUES ('bill', 'card', 'SBI', 1234500, 61700, '2026-11-09', 'SBI', '1046', '2026-10-21T10:00:00.000Z', 0, 1, 0)")
+        }
+        val db = Db.open(context); val ledger = Ledger(db)
+        val card = ledger.cards().cards.single()
+        assertEquals("a bill from before finds its card", listOf(12_345_00L, 617_00L, LocalDate.of(2026, 10, 20), "SBI Credit Card"), card.bills.first { it.reminder.id == "bill" }.let { listOf(it.totalPaise, it.reminder.minPaise, it.made, it.title) })
+        assertEquals(listOf(1_00_000_00L, null, null, null), card.card.let { listOf(it.limitPaise, it.dueDay, it.dueAfter, it.limitFrom) })
+        ledger.saveMethod(card.card.copy(dueDay = 9))
+        assertEquals(9, ledger.known().method("card")!!.dueDay)
+        db.close()
+    }
+
     @Test fun fromTheThirdVersion() = runBlocking {
         make(3) {
             execSQL("INSERT INTO pending_sms (id, body, body_hash, fingerprint, received_at) VALUES (7, 'Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26.', 'x', '2026-10-26|60.00|4321|chai point', 1792998000000)")

@@ -51,13 +51,17 @@ fun shorterList(categories: List<Category>): ShortList? {
 fun mergedMethod(from: Method, into: Method): Method {
     val extra = if (from.last4 != null && into.last4 != null && from.last4 != into.last4) listOf("x", "*", "a/c ", "ending ", "ending with ").map { it + from.last4 } else emptyList()
     val balance = if (into.balancePaise != null || from.balancePaise == null) into else from
+    // A due day or a number of days after the bill, whichever one of them has: never one of each
+    val due = if (into.dueDay != null || into.dueAfter != null) into else from
+    // The account that one of them refers to, but not each other
+    fun other(of: (Method) -> String?) = listOf(of(into), of(from)).firstOrNull { it != null && it != into.id && it != from.id }
     return into.copy(
         last4 = into.last4 ?: from.last4, bank = into.bank ?: from.bank,
         keywords = (into.keywords + from.keywords + extra).distinct(),
         isDefault = into.isDefault || from.isDefault,
         balancePaise = balance.balancePaise, balanceAt = balance.balanceAt,
         limitPaise = into.limitPaise ?: from.limitPaise, billDay = into.billDay ?: from.billDay,
-        paysFrom = listOf(into.paysFrom, from.paysFrom).firstOrNull { it != null && it != into.id && it != from.id },
+        paysFrom = other { it.paysFrom }, dueDay = due.dueDay, dueAfter = due.dueAfter, limitFrom = other { it.limitFrom },
     )
 }
 

@@ -1,0 +1,384 @@
+package io.github.sinayanaik.expenses.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import io.github.sinayanaik.expenses.CardPlace
+import io.github.sinayanaik.expenses.R
+import io.github.sinayanaik.expenses.core.AccountState
+import io.github.sinayanaik.expenses.core.AlertPlans
+import io.github.sinayanaik.expenses.core.CardState
+import io.github.sinayanaik.expenses.core.CardTotals
+import io.github.sinayanaik.expenses.core.Due
+import io.github.sinayanaik.expenses.core.Filter
+import io.github.sinayanaik.expenses.core.Flows
+import io.github.sinayanaik.expenses.core.Kind
+import io.github.sinayanaik.expenses.core.Known
+import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.NONE
+import io.github.sinayanaik.expenses.core.Period
+import io.github.sinayanaik.expenses.core.Side
+import io.github.sinayanaik.expenses.core.accepts
+import io.github.sinayanaik.expenses.core.accountSums
+import io.github.sinayanaik.expenses.core.daysBetween
+import io.github.sinayanaik.expenses.core.percentOf
+import io.github.sinayanaik.expenses.core.rupees
+import io.github.sinayanaik.expenses.core.stats
+import io.github.sinayanaik.expenses.data.Entries
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+
+/** What you can do on the Cards tab. */
+interface CardActions {
+    fun openCards(to: CardPlace)
+    /** Asks for the bill of a card, or corrects [bill]. */
+    fun enterBill(card: CardState, bill: Due? = null)
+    fun recordPayment(card: CardState)
+    fun removeBill(bill: Due)
+    /** You had marked it as paid, but it is not. */
+    fun notPaidYet(bill: Due)
+    fun see(filter: Filter, of: Period)
+    fun seeAccount(id: String)
+    /** When to remind of the bills of a card, or null for all of them. */
+    fun openAlerts(card: String?)
+}
+
+private const val ADD = "new"                                    // in place of an id. With "/" and the id of a reminder: the card of that bill
+private const val COLUMNS = 12
+private const val A_YEAR = 365L
+private val FAR = LocalDate.of(9999, 12, 31)
+
+/** What is to be paid on all cards, what you owe on each, every bill, and whether it adds up. The web app's js/ui/cards.js. */
+@Composable
+fun CardsScreen(entries: Entries?, place: CardPlace, plans: AlertPlans?, actions: CardActions, dues: DueActions, onSave: (Method) -> Unit, onBack: () -> Unit, messages: @Composable () -> Unit, tabs: @Composable () -> Unit) {
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    val card = entries?.cards?.cards?.firstOrNull { it.card.id == place.card }
+    val bill = card?.bills?.firstOrNull { it.reminder.id == place.bill }
+
+    if (editing != null && entries != null) {
+        val state = entries.cards.cards.firstOrNull { it.card.id == editing }
+        val stranger = entries.due.firstOrNull { "$ADD/${it.reminder.id}" == editing }?.reminder
+        BackHandler { editing = null }
+        Scaffold { inner ->
+            Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
+                MethodForm(state?.card ?: stranger?.let { Method(null, it.payee.orEmpty(), "credit_card", it.bank, it.last4) }, entries.known, state?.owed, onSave = { onSave(it); editing = null }, onBack = { editing = null })
+            }
+        }
+    } else Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
+        Column(Modifier.padding(inner).fillMaxSize()) {
+            when {
+                entries == null -> Unit
+                bill != null -> { PageTitle(billName(bill), onBack); BillPage(bill, card, entries.known, actions) }
+                card != null -> { PageTitle(card.card.name, onBack); CardPage(card, entries.known, plans, actions) { editing = card.card.id } }
+                else -> Overview(entries, plans, actions, dues) { editing = it }
+            }
+        }
+    }
+}
+
+private fun billName(b: Due) = b.made?.let { "Bill of ${shortDate(it)}" } ?: b.due?.let { "Bill due ${shortDate(it)}" } ?: "Bill"
+
+// ---- All cards --------------------------------------------------------------------
+
+@Composable
+private fun Overview(entries: Entries, plans: AlertPlans?, actions: CardActions, dues: DueActions, onEdit: (String) -> Unit) {
+    val cards = entries.cards.cards
+    val strangers = entries.due.filter { it.reminder.kind == "card" && it.cardId == null }
+    var month by rememberSaveable { mutableStateOf<String?>(null) }
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "title") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Cards", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                IconButton({ actions.openAlerts(null) }) { Icon(painterResource(R.drawable.ic_bell), contentDescription = "Reminders") }
+            }
+        }
+        if (cards.isEmpty() && strangers.isEmpty()) {
+            item(key = "none") {
+                Section("Your credit cards") {
+                    Text("Add a card with its bill day, due date and limit. Then you see here what is to be paid and when, what you owe, and every bill.", style = MaterialTheme.typography.bodyMedium)
+                    Button({ onEdit(ADD) }) { Text("Add a credit card") }
+                }
+            }
+            return@LazyColumn
+        }
+        item(key = "sums") { Totals(entries.cards.totals, hasLimit = cards.any { it.limit != null && !it.card.archived }) }
+        if (cards.isNotEmpty()) item(key = "cards") {
+            Section("Your cards") { cards.forEachIndexed { i, c -> if (i > 0) HorizontalDivider(); Line(c) { actions.openCards(CardPlace(c.card.id)) } } }
+        }
+        if (strangers.isNotEmpty()) {
+            item(key = "strangers") { ListTitle("Bills of cards that are not in the app") }
+            items(strangers, key = { "due ${it.reminder.id}" }) { b ->
+                Column(Modifier.animateItem(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DueRow(b, dues)
+                    OutlinedButton({ onEdit("$ADD/${b.reminder.id}") }) { Text("Add ${b.title.ifBlank { "this card" }}", color = MaterialTheme.colorScheme.primary) }
+                }
+            }
+        }
+        item(key = "alerts") { Remind(plans?.all) { actions.openAlerts(null) } }
+        byMonth(cards.filterNot { it.card.archived }, month, actions) { month = it }
+        item(key = "add") { OutlinedButton({ onEdit(ADD) }) { Text("+ Add credit card", color = MaterialTheme.colorScheme.primary) } }
+    }
+}
+
+@Composable
+private fun Totals(t: CardTotals, hasLimit: Boolean) = Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val half = Modifier.height(IntrinsicSize.Min)
+    Row(half, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Tile("Due now", rupees(t.due), Modifier.weight(1f)) {
+            Note(listOfNotNull(if (t.bills > 0) counted(t.bills, "bill") else "Nothing to pay", "${t.noAmount} without an amount".takeIf { t.noAmount > 0 }).joinToString(" · "))
+            if (t.overdue > 0) Text("${t.overdue} overdue", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+        Tile("Minimum due", if (t.bills > 0 && t.noMinimum == t.bills) "—" else rupees(t.minimum), Modifier.weight(1f)) {
+            Note(if (t.noMinimum > 0) "not known for ${counted(t.noMinimum, "bill")}" else "pay all of it to pay no interest")
+        }
+    }
+    Row(half, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Tile("You owe in all", t.owed?.let(::owedWords) ?: "—", Modifier.weight(1f)) { Note(if (t.notKnown > 0) "not known for ${counted(t.notKnown, "card")}" else "the bills and what came after them") }
+        val limit = t.limit
+        val used = t.used
+        Tile("Limit used", used?.let { rupees(it.coerceAtLeast(0)) } ?: "—", Modifier.weight(1f)) { Note(if (limit != null && used != null && limit > 0) "${percentOf(used.coerceAtLeast(0), limit)}% of ${rupees(limit)}" else if (hasLimit) "enter what you owe on each card" else "enter the limits under Edit") }
+    }
+}
+
+private fun nextBill(c: CardState) = c.next?.let { "next bill on ${shortDate(it.made)}" }
+
+@Composable
+private fun Line(c: CardState, onClick: () -> Unit) = Column(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    val b = c.bill
+    val late = b != null && b.isOpen && b.overdue
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(c.card.name, style = MaterialTheme.typography.bodyLarge)
+            val state = if (b == null) nextBill(c) ?: "Enter the day its bill is made" else listOfNotNull(billState(b), if (b.isOpen) null else nextBill(c)).joinToString(" · ")
+            Text(state.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+            Note(c.owed.let { if (it == null) "What you owe is not known yet" else if (it < 0) owedWords(it) else "You owe ${rupees(it)}" })
+        }
+        if (b != null) {
+            val pay = b.toPay
+            if (!b.isOpen) { if ((b.totalPaise ?: 0) > 0) Text("Paid", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            else if (pay == null) Text("Enter bill", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            else Text(rupees(pay), style = MaterialTheme.typography.titleMedium, color = if (late) MaterialTheme.colorScheme.error else Color.Unspecified)
+        }
+    }
+    LimitBar(c.limit, c.left)
+}
+
+/** How much of the limit is used. */
+@Composable
+internal fun LimitBar(limit: Long?, left: Long?) {
+    if (limit == null || left == null) return
+    val part = if (limit > 0) (limit - left).toFloat() / limit else 0f
+    Bar(part, if (part >= 1) MaterialTheme.colorScheme.error else if (part >= 0.8f) warningColor() else MaterialTheme.colorScheme.primary)
+    Note(if (left < 0) "${rupees(-left)} over the limit of ${rupees(limit)}" else "${rupees(left)} left of ${rupees(limit)}")
+}
+
+// ---- Bills, month by month ----------------------------------------------------------
+
+/** All cards together, and how much of a month each card was. [chosen]: the month you tapped. */
+private fun LazyListScope.byMonth(cards: List<CardState>, chosen: String?, actions: CardActions, onChoose: (String) -> Unit) {
+    val bills = cards.flatMap { c -> c.bills.filter { it.made != null && (it.totalPaise ?: 0) > 0 }.map { it to c } }
+    val months = bills.groupBy { YearMonth.from(it.first.made!!) }.toSortedMap().entries.toList().takeLast(COLUMNS)
+    if (months.size < 2) return
+    val sums = months.map { (_, some) -> some.sumOf { it.first.totalPaise!! } }
+    val at = months.indexOfFirst { it.key.toString() == chosen }.takeIf { it >= 0 } ?: months.lastIndex
+    val shown = months[at].value.sortedByDescending { it.first.totalPaise!! }
+    item(key = "months") {
+        Section("Bills by month") {
+            val top = sums.indexOf(sums.max())
+            Columns(months.mapIndexed { i, (m, _) ->
+                // The highest one has its sum too, unless it would run into that of the chosen one
+                ChartColumn(m.format(DateTimeFormatter.ofPattern("MMM")), sums[i], "${monthName(m)}: ${rupees(sums[i])}", strong = i == at, labelled = i == at || i == top && kotlin.math.abs(top - at) > 1, bold = i == at) { onChoose(m.toString()) }
+            })
+            Note("Bills made in ${monthName(months[at].key)}: ${rupees(sums[at])}")
+            for ((b, c) in shown) ShareBar(c.card.name, b.totalPaise!!, sums[at], "${percentOf(b.totalPaise!!, sums[at])}% · ${billState(b, past = b !== c.bill)}") { actions.openCards(CardPlace(c.card.id, b.reminder.id)) }
+        }
+    }
+}
+
+// ---- One card -------------------------------------------------------------------------
+
+private fun days(from: LocalDate, to: LocalDate) = Period.Days(from, to, if (to == FAR) "Since ${shortDate(from)}" else "${shortDate(from)} to ${shortDate(to)}")
+
+/** What came and went on a card in some days: each sum opens its entries, unless it is not exactly those. [signs]: what it does to what you owe. */
+@Composable
+private fun Sums(c: CardState, flows: Flows, days: Period.Days, known: Known, onSee: (Filter, Period) -> Unit, signs: Boolean = false) {
+    val own = c.entries.filter { it.date in days }
+    for (l in accountSums(AccountState(c.card, Side.OWE, null, emptyList(), flows, null, null, null))) {
+        if (l.filter.kind == Kind.NET || l.paise == 0L) continue
+        val some = own.filter { l.filter.accepts(it, null, known) }
+        val exact = some.sumOf { it.amountPaise } == l.paise
+        Fact(l.label, (if (signs) (if (l.came) "−" else "+") else if (l.came) "+" else "") + rupees(l.paise), color = if (l.came) creditColor() else Color.Unspecified,
+            note = if (exact) counted(some.size, "entry", "entries") else null, onClick = if (exact) ({ onSee(l.filter, days) }) else null)
+    }
+}
+
+private fun LazyListScope.spentOn(c: CardState, days: Period.Days, title: String, known: Known, actions: CardActions) {
+    val s = stats(c.entries, known, days, LocalDate.now())
+    if (s.byCategory.isNotEmpty()) item(key = "spent") {
+        Section(title) {
+            for (l in s.byCategory) ShareBar(l.label, l.amountPaise, s.spent, "${counted(l.count, "entry", "entries")} · ${percentOf(l.amountPaise, s.spent)}%") {
+                actions.see(Filter(categoryId = l.key ?: NONE, kind = Kind.SPENT, accountId = c.card.id), days)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardPage(c: CardState, known: Known, plans: AlertPlans?, actions: CardActions, onEdit: () -> Unit) {
+    val card = c.card
+    val b = c.bill
+    val now = LocalDate.now()
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "now") {
+            Section("You owe") {
+                val owed = c.owed
+                if (owed == null) Button(onEdit) { Text("Enter what you owe") }
+                else Text(owedWords(owed), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+                c.knownOn?.let { Note(if (c.knownBill != null) "From the bill of ${shortDate(it)}, and every entry after it." else "From what you entered or its bank said on ${shortDate(it)}, and every entry after it.") }
+                LimitBar(c.limit, c.left)
+                if (c.shares.isNotEmpty()) Note("One limit for this card and ${c.shares.joinToString(", ") { it.name }}.")
+                val missing = listOfNotNull("the day its bill is made".takeIf { card.billDay == null }, "when it is due".takeIf { card.dueDay == null && card.dueAfter == null }, "its limit".takeIf { c.limit == null })
+                if (missing.isNotEmpty()) Note("Add ${if (missing.size == 1) missing[0] else missing.dropLast(1).joinToString(", ") + " and " + missing.last()} under Edit.")
+                OutlinedButton(onEdit) { Text("Edit", color = MaterialTheme.colorScheme.primary) }
+            }
+        }
+        item(key = "bill") {
+            Section(if (b != null) "This bill" else "No bill yet") {
+                if (b != null) {
+                    BillLines(b, c, actions)
+                    OutlinedButton({ actions.openCards(CardPlace(card.id, b.reminder.id)) }) { Text("See how it adds up", color = MaterialTheme.colorScheme.primary) }
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (b != null && b.isOpen) Button({ actions.recordPayment(c) }) { Text("Record payment") }
+                    else OutlinedButton({ actions.recordPayment(c) }) { Text("Record payment", color = MaterialTheme.colorScheme.primary) }
+                    OutlinedButton({ actions.enterBill(c) }) { Text("Enter bill", color = MaterialTheme.colorScheme.primary) }
+                }
+            }
+        }
+        item(key = "alerts") { Remind(plans?.let { it.own[card.id] ?: it.all }, own = plans?.own?.containsKey(card.id) == true) { actions.openAlerts(card.id) } }
+        val since = c.sinceDay
+        if (since != null) item(key = "since") {
+            Section(if (b?.made != null) "Since that bill" else "Since ${shortDate(since)}") {
+                Sums(c, c.since, days(since, FAR), known, actions::see)
+                if (c.entries.none { it.date >= since }) Note("No entries yet.")
+                c.next?.let { next ->
+                    val owed = c.owed ?: 0
+                    val part = if (b != null && b.isOpen && (b.leftPaise ?: 0) > 0) ", with what is left of this one" else ""
+                    Note("The next bill is made on ${shortDate(next.made)}${next.due?.let { " and due on ${shortDate(it)}" } ?: ""}." + if (owed > 0) " So far it is ${rupees(owed)}$part." else "")
+                }
+            }
+        }
+        val told = c.bills.filter { (it.totalPaise ?: 0) > 0 }
+        if (told.isNotEmpty()) item(key = "bills") {
+            Section("Every bill") {
+                val shown = told.filter { it.made != null }.take(COLUMNS).asReversed()
+                if (shown.size > 1) {
+                    val top = shown.indices.maxBy { shown[it].totalPaise!! }
+                    Columns(shown.mapIndexed { i, x -> ChartColumn(x.made!!.format(DateTimeFormatter.ofPattern("MMM")), x.totalPaise!!, "Bill of ${shortDate(x.made)}: ${rupees(x.totalPaise!!)}",
+                        labelled = i == shown.lastIndex || i == top && shown.lastIndex - top > 1) { actions.openCards(CardPlace(card.id, x.reminder.id)) } })
+                }
+                val done = told.filter { !it.isOpen }
+                Note("${counted(told.size, "bill")}, ${rupees(told.sumOf { it.totalPaise!! } / told.size)} on average. ${counted(done.count { !it.late }, "was", "were")} paid on time, ${done.count { it.late }} late.")
+                for (x in c.bills) Fact(billName(x), x.totalPaise?.let(::rupees) ?: "—", color = if (x.overdue && x === b) MaterialTheme.colorScheme.error else Color.Unspecified, note = billState(x, past = x !== b)) { actions.openCards(CardPlace(card.id, x.reminder.id)) }
+            }
+        }
+        spentOn(c, days(now.minusDays(A_YEAR), FAR), "What you spent on it in a year", known, actions)
+        item(key = "account") { OutlinedButton({ actions.seeAccount(card.id!!) }) { Text("What came and went by month", color = MaterialTheme.colorScheme.primary) } }
+    }
+}
+
+@Composable
+private fun BillLines(b: Due, c: CardState, actions: CardActions) {
+    val newest = b === c.bill
+    val today = LocalDate.now()
+    val days = days(b.made?.plusDays(1) ?: b.reminder.dueOn.minusDays(60), if (newest) FAR else c.bills[c.bills.indexOf(b) - 1].made ?: FAR)
+    Text(billState(b, past = !newest), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = if (newest && b.overdue) MaterialTheme.colorScheme.error else if (newest && b.interest) warningColor() else Color.Unspecified)
+    val total = b.totalPaise
+    val least = b.reminder.minPaise
+    val left = b.leftPaise
+    if (total == null && least == null && b.isOpen) Note("No message told of its amount, and what you owed then is not known. Enter the bill, and the app goes on from there.")
+    b.made?.let { Fact("Made on", shortDate(it)) }
+    if (total != null) Fact("Bill", rupees(total), note = if (b.estimated) "worked out from your entries" else null)
+    if (least != null) Fact("Minimum", rupees(least))
+    for (t in b.payments) {
+        val told = t.methodId == c.card.id                       // by the card, or by your bank
+        Fact("Paid on ${shortDate(t.date)}", rupees(t.amountPaise), color = creditColor(), note = if (told) null else "from your bank account") {
+            actions.see(if (told) Filter("credit", accountId = c.card.id, kind = Kind.BILL) else Filter("debit", kind = Kind.BILL), days)
+        }
+    }
+    if (b.isOpen && left != null && total != null && (b.paidPaise > 0 || left < total)) Fact("Left", rupees(left), strong = true, note = if (b.paidPaise > 0) null else "after the money that came back")
+    b.due?.let { due -> Fact("Due", shortDate(due) + if (newest && b.isOpen && due > today) " · ${counted(daysBetween(today, due).toInt(), "day")} left" else "") }
+}
+
+// ---- One bill ---------------------------------------------------------------------------
+
+@Composable
+private fun BillPage(b: Due, c: CardState, known: Known, actions: CardActions) {
+    val k = b.check
+    val made = b.made
+    val days = if (k != null && made != null) days(k.from, made) else null
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item(key = "bill") {
+            Section(c.card.name) {
+                BillLines(b, c, actions)
+                if (b === c.bill && b.isOpen) Button({ actions.recordPayment(c) }) { Text("Record payment") }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton({ actions.enterBill(c, b) }) { Text(if (b.estimated) "Enter bill" else "Change", color = MaterialTheme.colorScheme.primary) }
+                    if (b.reminder.doneAt != null) OutlinedButton({ actions.notPaidYet(b) }) { Text("Not paid yet", color = MaterialTheme.colorScheme.primary) }
+                    OutlinedButton({ actions.removeBill(b) }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+                }
+            }
+        }
+        if (made != null) item(key = "check") {
+            Section("How it adds up") {
+                if (k == null || days == null) { Note("There is nothing to compare it with yet. The next bill is compared with this one."); return@Section }
+                val before = k.beforeBill
+                Fact(if (before != null) "Bill of ${shortDate(k.beforeDay)}" else "What you owed on ${shortDate(k.beforeDay)}", rupees(k.beforePaise), note = if (k.beforeEstimated) "worked out from your entries" else null,
+                    onClick = if (before != null) ({ actions.openCards(CardPlace(c.card.id, before)) }) else null)
+                Sums(c, k.sums, days, known, actions::see, signs = true)
+                if (k.bankPaise != 0L) Fact("Paid, but the card did not tell of it", "−${rupees(k.bankPaise)}", color = creditColor(), note = "your bank or you said so")
+                Fact("So it should be", rupees(k.expected), strong = true)
+                val off = k.difference ?: return@Section
+                Fact("The bill", rupees(b.totalPaise ?: 0))
+                Fact("Difference", (if (off > 0) "+" else "") + rupees(off), strong = true)
+                Note(if (off == 0L) "Every entry is here." else if (off > 0) "The bill is higher: fees, interest, tax on them, or purchases that are not in the app."
+                    else "The bill is lower: a refund, cashback or payment that is not in the app, or a purchase that is here twice.")
+            }
+        }
+        if (days != null) spentOn(c, days, "What this bill is made of", known, actions)
+        b.reminder.sms?.let { sms -> item(key = "sms") { Section("Original SMS") { Text(sms, style = MaterialTheme.typography.bodyMedium) } } }
+    }
+}

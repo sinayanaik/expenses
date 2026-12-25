@@ -54,11 +54,11 @@ enum class FileAction { Csv, Backup, Import }
 
 /** The web app's js/ui/settings.js. */
 @Composable
-fun SettingsScreen(model: SettingsViewModel, onGo: (Screen) -> Unit, onFile: (FileAction) -> Unit, messages: @Composable () -> Unit, tabs: @Composable () -> Unit) = Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
+fun SettingsScreen(model: SettingsViewModel, onGo: (Screen) -> Unit, onFile: (FileAction) -> Unit, onBack: () -> Unit, messages: @Composable () -> Unit) = Scaffold(snackbarHost = messages) { inner ->
     val lists by model.lists.collectAsState()
     val sync by model.sync.collectAsState()
-    LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Settings", style = MaterialTheme.typography.headlineMedium) }
+    LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { PageTitle("Settings", onBack) }
         item { Card(Modifier.fillMaxWidth()) { Link("Sync with your other devices", inShort(sync)) { onGo(Screen.Sync) } } }
         val l = lists ?: return@LazyColumn
         item {

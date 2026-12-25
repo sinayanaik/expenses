@@ -17,8 +17,8 @@ import androidx.room.TypeConverter
 import androidx.room.TypeConverters
 import androidx.room.Update
 import androidx.room.Upsert
-import kotlinx.coroutines.flow.Flow
 import io.github.sinayanaik.expenses.core.Beside
+import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
 
 // The same tables and columns as js/db.js, so that sync can send them as they are.
@@ -65,9 +65,15 @@ data class MethodRow(
     @ColumnInfo(name = "bill_day") val billDay: Int? = null,
     /** The account that a debit card or UPI takes its money from. */
     @ColumnInfo(name = "pays_from") val paysFrom: String? = null,
+    /** A card's bill is due on this day of the month, or [dueAfter] so many days after it was made. */
+    @ColumnInfo(name = "due_day") val dueDay: Int? = null,
+    @ColumnInfo(name = "due_after") val dueAfter: Int? = null,
+    /** The card whose limit this one shares. */
+    @ColumnInfo(name = "limit_from") val limitFrom: String? = null,
 ) : Row {
-    val hasDetails get() = balancePaise != null || limitPaise != null || billDay != null || paysFrom != null
-    fun withDetailsOf(o: MethodRow) = copy(balancePaise = o.balancePaise, balanceAt = o.balanceAt, limitPaise = o.limitPaise, billDay = o.billDay, paysFrom = o.paysFrom)
+    val hasDetails get() = balancePaise != null || limitPaise != null || billDay != null || paysFrom != null || dueDay != null || dueAfter != null || limitFrom != null
+    fun withDetailsOf(o: MethodRow) = copy(balancePaise = o.balancePaise, balanceAt = o.balanceAt, limitPaise = o.limitPaise, billDay = o.billDay, paysFrom = o.paysFrom,
+        dueDay = o.dueDay, dueAfter = o.dueAfter, limitFrom = o.limitFrom)
 }
 
 @Entity(tableName = "categories", indices = [Index("dirty")])
@@ -116,7 +122,7 @@ data class TransactionRow(
     @Embedded override val sync: Sync = Sync(),
 ) : Row
 
-/** A bill, an instalment or autopay that is still to be paid. Whether an entry has paid it is not stored: comingUp() works it out. */
+/** A bill, an instalment or autopay that is still to be paid. Whether an entry has paid it is not stored: cardsOf() works it out. */
 @Entity(tableName = "reminders", indices = [Index("dirty")])
 data class ReminderRow(
     @PrimaryKey override val id: String,
@@ -134,6 +140,10 @@ data class ReminderRow(
     @ColumnInfo(name = "created_at") val createdAt: String,
     @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
     @Embedded override val sync: Sync = Sync(),
+    /** The card, when you typed the bill in. Otherwise its SMS says which. */
+    @ColumnInfo(name = "payment_method_id") val paymentMethodId: String? = null,
+    /** The day a card bill was made. */
+    @ColumnInfo(name = "billed_on") val billedOn: String? = null,
 ) : Row
 
 /** Settings and sync positions, as in js/db.js. */
@@ -194,8 +204,8 @@ interface LedgerDao {
     @Query("SELECT * FROM transactions") suspend fun everyTransaction(): List<TransactionRow>
     @Query("SELECT * FROM reminders") suspend fun everyReminder(): List<ReminderRow>
 
-    /** Accounts before the cards that take money from them: the server wants to know the account first. */
-    @Query("SELECT * FROM payment_methods WHERE dirty ORDER BY pays_from IS NOT NULL") suspend fun methodsToSend(): List<MethodRow>
+    /** What another row refers to comes before it: a card whose limit others share, then those cards, then what pays from any of them. */
+    @Query("SELECT * FROM payment_methods WHERE dirty ORDER BY pays_from IS NOT NULL, limit_from IS NOT NULL") suspend fun methodsToSend(): List<MethodRow>
     @Query("SELECT * FROM categories WHERE dirty") suspend fun categoriesToSend(): List<CategoryRow>
     @Query("SELECT * FROM merchant_rules WHERE dirty") suspend fun rulesToSend(): List<RuleRow>
     @Query("SELECT * FROM transactions WHERE dirty") suspend fun transactionsToSend(): List<TransactionRow>
@@ -232,9 +242,9 @@ interface LedgerDao {
     @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL, payee = NULL, note = NULL, doubt = NULL WHERE id = :id") suspend fun finish(id: Long)
 }
 
-// 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders. 4: receipts that wait
-@Database(version = 4, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4)])
+// 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders. 4: receipts that wait. 5: due date and shared limit of a card, the card and date of a bill
+@Database(version = 5, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)])
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): LedgerDao

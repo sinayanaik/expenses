@@ -548,7 +548,8 @@ def scan():
 def budget_and_stats():
     """A budget is set, the banner tells when it runs out, and Stats adds up"""
     open_app()
-    tap("Settings")
+    tap("Home")
+    tap("Settings")                                  # the gear at the top
     tap("Budgets")
     tap("Everything")
     tap("Budget")
@@ -562,6 +563,8 @@ def budget_and_stats():
     tap("Save")
     wait("it tells about the budget", lambda: notified("the month's budget"))
     open_app()                                       # still at the budgets
+    shell("input keyevent KEYCODE_BACK")
+    see("Payment methods")
     shell("input keyevent KEYCODE_BACK")
     tap("Stats")
     see("Last six months")
@@ -579,7 +582,7 @@ def budget_and_stats():
 def accounts():
     """A balance entered once goes on with every entry"""
     open_app()
-    tap("Accounts")
+    tap("Cards")
     tap("SBI Credit Card")
     tap("Enter what you owe")
     tap("What you owe on it now")
@@ -596,8 +599,11 @@ def accounts():
     swipe("₹100.00 at Zepto", 600)
     see("Saved ₹100.00 at Zepto")
     tap("Accounts")
-    see("₹5,100.00")                                 # for the card, and for "You owe"
+    see("₹5,100.00")
     screenshot("18-accounts")
+    tap("You owe on cards")
+    see("You owe ₹5,100.00")
+    screenshot("18-cards")
     check_app_is_healthy()
 
 
@@ -627,10 +633,59 @@ def reminders():
     check_app_is_healthy()
 
 
+def set_clock(millis=None):
+    """Moves the phone to another time, or back to the right one."""
+    shell(f"settings put global auto_time {0 if millis else 1}; su 0 cmd alarm set-time {millis or int(time.time() * 1000)}")
+
+
+@scenario
+def card_alert():
+    """Three days before a card bill is due, at the time that was chosen, an alert comes by itself, and Paid saves the payment"""
+    day = lambda n: time.strftime("%d-%m-%y", time.localtime(time.time() + n * 86400))
+    card = "HDFC Credit Card ••4321"
+    open_app()
+    sms(f"Your HDFC Bank Credit Card ending 4321 statement is generated. Total Amount Due: Rs.4,321.00, Minimum Amount Due: Rs.216.00. Due date: {day(4)}.")
+    tap("Cards")
+    see("₹4,321.00")
+    see("in 4 days")
+    screenshot("18-card-bill")
+    tap("Reminders")
+    see("Remind me of card bills")
+    if find("ring at the minute"):
+        fail("the phone does not let it ring on time")
+    screenshot("18-reminders")
+    shell("input keyevent KEYCODE_BACK")
+    go_home()
+    wait("the app is closed", closed)
+    try:
+        tomorrow = time.strftime("%Y-%m-%d", time.localtime(time.time() + 86400))
+        set_clock(int(shell(f"date -d '{tomorrow} 08:59:30' +%s")) * 1000)
+        time.sleep(5)
+        if notified(card):
+            fail("it came too early")
+        wait("the alert comes at nine", lambda: notified(f"{card} · ₹4,321.00: ") and notified("in 3 days · minimum ₹216.00"), seconds=90)
+        shade(f"{card} · ₹4,321.00", "Paid")
+        if not find("In 3 hours", exact=True):
+            fail("it cannot be put off")
+        screenshot("18-alert")
+        tap("Paid")
+        wait("it says so", lambda: notified(f"Paid: {card}: ₹4,321.00, saved as a payment on the card"))
+        wait("the alert is gone", lambda: not notified(f"{card} · "))
+        open_app()
+        tap("Cards")
+        wait("nothing is due any more", lambda: find("You owe in all") and not find("₹4,321.00"))
+        tap("Home")
+        see("₹4,321.00")                             # the payment, under Recently saved
+    finally:
+        set_clock()
+    check_app_is_healthy()
+
+
 @scenario
 def sync_form():
     """The app reaches a server over the real network, and says that this one is not a project"""
     open_app()
+    tap("Home")
     tap("Settings")
     tap("Sync with your other devices")
     tap("Project URL")
@@ -687,6 +742,7 @@ def backup():
     reach("Restore")
     tap(Path(files[0]).name)
     see("Your data")
+    shell("input keyevent KEYCODE_BACK")
     tap("Entries")
     tap("Search all months")
     shell("input text swiggy")
