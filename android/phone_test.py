@@ -158,14 +158,18 @@ def tap(text, exact=True, seconds=30):
     shell(f"input tap {at[0]} {at[1]}")
 
 
-def reach(text):
-    """Taps something that may be further down, below the edge of the screen."""
+def bring(text):
+    """Scrolls down to something that may be below the edge of the screen."""
     for _ in range(5):
         at = find(text, exact=True)
         if at and at[1] < 2000:                      # of 2400, and the bar at the bottom starts at about 2130
             break
         shell("input swipe 540 1600 540 900 1000")
         time.sleep(0.7)
+
+
+def reach(text):
+    bring(text)
     tap(text)
 
 
@@ -709,6 +713,7 @@ def rent():
     see("Coming up (1)")
     swipe("House rent", 600)
     see("Paid for ")
+    bring("₹15,000.00 at House rent")
     see("₹15,000.00 at House rent")
     tap("Credit")
     reach("House rent")
