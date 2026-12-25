@@ -30,7 +30,7 @@ fun parityDifferences(goldenJson: String): List<String> {
         val got = mapOf(
             "amount" to p.amountPaise?.let(::plainAmount), "direction" to p.direction, "date" to p.date, "bank" to p.bank,
             "instrumentType" to p.instrumentType, "last4" to p.last4, "viaUpi" to p.viaUpi.toString(), "merchant" to p.merchant,
-            "merchantKey" to p.merchantKey, "ref" to p.ref, "balance" to p.balancePaise?.let(::plainAmount), "raw" to p.raw, "fingerprint" to fingerprint(p),
+            "merchantKey" to p.merchantKey, "ref" to p.ref, "balance" to p.balancePaise?.let(::plainAmount), "limit" to limitIn(p.raw)?.let(::plainAmount), "raw" to p.raw, "fingerprint" to fingerprint(p),
             "methodId" to pm.method?.id, "methodName" to pm.method?.name, "methodType" to pm.method?.type, "methodIsNew" to pm.isNew.toString(),
             "category" to cat.category?.name, "categorySource" to cat.source,
         )
@@ -171,7 +171,7 @@ private fun tidy(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
 private fun instant(text: String?) = text?.let { OffsetDateTime.parse(it).toInstant() }
 private fun JsonObject.reminder() = Reminder(text("kind")!!, text("payee"), text("payee_key"), text("amount")?.let(::parsePaise), text("min_amount")?.let(::parsePaise), LocalDate.parse(text("due_on")!!),
     text("bank"), text("last4"), text("raw_sms"), maybe("sure") != "false", id = maybe("id").orEmpty(), doneAt = instant(maybe("done_at")), createdAt = instant(maybe("created_at")), deleted = maybe("deleted_at") != null,
-    methodId = maybe("payment_method_id"), billedOn = maybe("billed_on")?.let(LocalDate::parse), commitmentId = maybe("commitment_id"))
+    methodId = maybe("payment_method_id"), billedOn = maybe("billed_on")?.let(LocalDate::parse), commitmentId = maybe("commitment_id"), gapOkPaise = paise("gap_ok"))
 /** The one that was here, with the changes that the web app makes in it. */
 private fun JsonObject.changed(by: JsonObject?) = by?.let { JsonObject(this + it).reminder() }
 
@@ -184,13 +184,15 @@ private fun JsonObject.account() = Method(maybe("id"), maybe("name").orEmpty(), 
 private fun JsonObject.commitment() = Commitment(CommitmentKind.of(text("kind")!!), text("name")!!, paise("amount")!!, day("starts_on"), text("payee"), text("payee_key"), paise("price"), text("every")!!.toInt(), text("due_day")?.toInt(),
     text("times")?.toInt(), text("times_all")?.toInt(), instant(text("counts_from")), day("made_on"), text("payment_method_id"), text("category_id"), instant(text("done_at")), text("id")!!, text("deleted_at") != null)
 private fun Flows.sums() = mapOf("spent" to spent, "income" to income, "people" to people, "refund" to refund, "cashback" to cashback, "billIn" to billIn, "billOut" to billOut, "movedIn" to movedIn, "movedOut" to movedOut, "in" to into, "out" to out)
-private fun JsonObject.sums() = filterKeys { it != "from" && it != "emi" }.mapValues { it.value.jsonPrimitive.content.toLong() }
+private fun JsonObject.sums() = filterKeys { it != "from" && it != "emi" && it != "earlier" }.mapValues { it.value.jsonPrimitive.content.toLong() }
 private fun row(of: List<Any?>) = of.map { it?.toString() }
 
 private fun answer(c: JsonObject, categories: List<Category>, zone: ZoneId): Cards {
-    val rows = c.rows("rows").map { r -> Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), r.text("merchant"), r.text("merchant_key"), r.text("category_id"), r.text("payment_method_id"),
+    fun entries(key: String) = c.rows(key).map { r -> Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), r.text("merchant"), r.text("merchant_key"), r.text("category_id"), r.text("payment_method_id"),
         addedAt = instant(r.text("created_at")), id = r.text("id")!!, refNo = r.text("ref_no"), sms = r.text("raw_sms"), fromSms = r.maybe("source") == "sms", commitmentId = r.maybe("commitment_id")) }
-    return cardsOf(c.rows("reminders").map { it.reminder() }, rows, Known(c.rows("methods").map { it.account() }, categories), LocalDate.parse(c.text("today")!!), zone, (c["commitments"] as? JsonArray)?.map { it.jsonObject.commitment() }.orEmpty())
+    val waiting = if ("waiting" in c) c.rows("waiting").map { Waiting(it.day("day")!!, it.text("direction")!!, it.paise("amount")!!, it.maybe("payment_method_id")) } else emptyList()
+    return cardsOf(c.rows("reminders").map { it.reminder() }, entries("rows"), Known(c.rows("methods").map { it.account() }, categories), LocalDate.parse(c.text("today")!!), zone, (c["commitments"] as? JsonArray)?.map { it.jsonObject.commitment() }.orEmpty(),
+        if ("deleted" in c) entries("deleted") else emptyList(), waiting)
 }
 
 /** js/cards.js */
@@ -198,6 +200,7 @@ private fun cards(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
     val zone = ZoneId.of(g.text("zone")!!)
     val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!, role = it.text("icon")) }
     for (c in g.rows("cases")) cardAnswers(c.text("name")!!, c.getValue("expect").jsonObject, answer(c, categories, zone), check)
+    for (sms in g.rows("limits")) check("what is left of the limit in ${sms.text("sms")}", sms.text("left"), limitIn(sms.text("sms"))?.let(::plainAmount))
     for (d in g.rows("days")) {
         val card = d.getValue("card").jsonObject.account()
         val day = LocalDate.parse(d.text("day")!!)
@@ -214,22 +217,29 @@ private fun cards(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
 private fun cardAnswers(name: String, web: JsonObject, ours: Cards, check: (String, Any?, Any?) -> Unit) {
     check("$name: due", web.strings("due"), ours.due.map { it.reminder.id })
     val totals = web.getValue("totals").jsonObject
-    check("$name: totals", listOf("due", "bills", "noAmount", "overdue", "cardBills", "promised", "lent", "minimum", "noMinimum", "owed", "notKnown", "billOnly", "limit", "used").map(totals::text),
-        ours.totals.run { row(listOf(due, bills, noAmount, overdue, cardBills, promised, lent, minimum, noMinimum, owed, notKnown, billOnly, limit, used)) })
+    check("$name: totals", listOf("due", "bills", "noAmount", "overdue", "cardBills", "promised", "lent", "minimum", "noMinimum", "owed", "notKnown", "billOnly", "limit", "used", "missing", "extra", "gaps").map(totals::text),
+        ours.totals.run { row(listOf(due, bills, noAmount, overdue, cardBills, promised, lent, minimum, noMinimum, owed, notKnown, billOnly, limit, used, missing, extra, gaps)) })
     check("$name: cards", web.rows("cards").map { it.text("id") }, ours.cards.map { it.card.id })
     for ((w, s) in web.rows("cards").zip(ours.cards)) {
         val known = w["known"] as? JsonObject
         val next = w["next"] as? JsonObject
         val since = w["since"] as? JsonObject
-        check("$name: ${s.card.id}", listOf(w.text("owed"), known?.text("day"), known?.text("bill"), w.text("limit"), w.text("left"), w.text("emi"), "${w.strings("shares")}", next?.text("made"), next?.text("due"), since?.text("from")),
-            row(listOf(s.owed, s.knownOn, s.knownBill, s.limit, s.left, s.emi, s.shares.map { it.id }, s.next?.made, s.next?.due, s.sinceDay)))
+        check("$name: ${s.card.id}", listOf(w.text("owed"), known?.text("day"), known?.text("bill"), w.text("limit"), w.text("left"), w.text("emi"), "${w.strings("shares")}", next?.text("made"), next?.text("due"), since?.text("from"), w.text("missing"), w.text("extra"), since?.text("earlier") ?: "0"),
+            row(listOf(s.owed, s.knownOn, s.knownBill, s.limit, s.left, s.emi, s.shares.map { it.id }, s.next?.made, s.next?.due, s.sinceDay, s.missing, s.extra, s.sinceEarlier)))
+        check("$name: since the last bill the limit of ${s.card.id}", w.rows("jumps").map { listOf(it.text("paise"), it.text("from"), it.text("to")) }, s.jumps.map { row(listOf(it.paise, it.from, it.to)) })
         if (since != null) check("$name: since the bill of ${s.card.id}", since.text("emi") to since.sums(), "${s.sinceEmi}" to s.since.sums())
         check("$name: bills of ${s.card.id}", w.rows("bills").map { b -> listOf("id", "account", "state", "paid", "left", "overdue", "interest", "made", "due", "total", "least", "estimated", "paidOn", "late").map(b::text) + "${b.strings("payments")}" },
             s.bills.map { b -> row(listOf(b.reminder.id, b.account?.id, b.state.name.lowercase(), b.paidPaise, b.leftPaise, b.overdue, b.interest, b.made, b.due, b.totalPaise, b.reminder.minPaise, b.estimated, b.paidOn, b.late, b.payments.map { it.id })) })
         for ((x, b) in w.rows("bills").zip(s.bills)) check("$name: what the bill of ${b.made} should be", (x["check"] as? JsonObject)?.let { k ->
             val before = k.getValue("before").jsonObject
-            listOf(before.text("paise"), before.text("day"), before.text("bill"), before.text("estimated"), k.text("from"), "${k.getValue("sums").jsonObject.sums()}", k.text("emi"), k.text("bank"), k.text("expected"), k.text("difference")) },
-            b.check?.run { row(listOf(beforePaise, beforeDay, beforeBill, beforeEstimated, from, sums.sums(), emi, bankPaise, expected, difference)) })
+            listOf(before.text("paise"), before.text("day"), before.text("bill"), before.text("estimated"), k.text("from"), "${k.getValue("sums").jsonObject.sums()}", k.text("emi"), k.text("bank"), k.text("expected"), k.text("difference"), k.text("earlier"), k.text("later")) },
+            b.check?.run { row(listOf(beforePaise, beforeDay, beforeBill, beforeEstimated, from, sums.sums(), emi, bankPaise, expected, difference, earlier, later)) })
+        for ((x, b) in w.rows("bills").zip(s.bills)) {
+            check("$name: what the bill of ${b.made} has and the entries do not", (x["gap"] as? JsonObject)?.let { gap ->
+                listOf("paise", "from", "ok", "rest").map(gap::text) to gap.rows("reasons").map { r -> listOf("type", "paise", "t", "other", "from", "to", "count", "why").map(r::text) } },
+                b.gap?.run { row(listOf(paise, from, ok, rest)) to reasons.map { r -> row(listOf(r.type.name.lowercase(), r.paise, r.entry?.id, r.other?.id, r.from, r.to, r.count, r.charge?.name?.lowercase())) } })
+            check("$name: the first bill, of ${b.made}", (x["first"] as? JsonObject)?.let { f -> listOf("from", "paise", "count").map(f::text) }, b.first?.run { row(listOf(from, paise, count)) })
+        }
     }
 }
 

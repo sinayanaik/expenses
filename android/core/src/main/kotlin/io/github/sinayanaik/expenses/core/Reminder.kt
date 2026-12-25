@@ -35,6 +35,8 @@ data class Reminder(
     val billedOn: LocalDate? = null,
     /** The commitment that this is one month of: you changed or skipped it, or said that it is paid. */
     val commitmentId: String? = null,
+    /** The card bill has so much that your entries do not, and you said that it can stay so. */
+    val gapOkPaise: Long? = null,
 )
 
 // ---- Reading ---------------------------------------------------------------------
