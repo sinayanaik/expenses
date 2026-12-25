@@ -53,7 +53,7 @@ export function commitmentPage(s, { methods, categories }) {
   const { commitment: c } = s, account = methods.find(m => m.id === c.payment_method_id)?.name, person = isPersonal(c), regular = isRegular(c);
   const facts = person ? [c.made_on && `Since ${shortDate(c.made_on)}.`]
     : c.kind === 'card_emi' ? [`${money(c.amount)} in each bill of ${account ?? 'a card that is gone'}.`, c.price && `The price was ${money(c.price)}.`]
-    : [`${money(c.amount)} ${often(c.every)} on the ${nth(c.due_day)}.`, (c.payee || account) && `Paid${c.payee ? ` to ${c.payee}` : ''}${account ? ` from ${account}` : ''}.`,
+    : [`${money(c.amount)} ${often(c.every)}${c.due_day ? ` on the ${nth(c.due_day)}` : ''}.`, (c.payee || account) && `Paid${c.payee ? ` to ${c.payee}` : ''}${account ? ` from ${account}` : ''}.`,
        c.kind === 'loan' && (s.timesLeft == null ? 'Say under Edit how many are left. Then all of it counts in what you owe.' : c.times_all && `${s.timesLeft} of ${c.times_all} instalments are left.`)];
   const months = [...s.dues, ...(s.next?.reminder ? [s.next] : [])].reverse();
   const change = text => ({ onclick: () => step(text, saveMany([{ table: 'commitments', row: { id: c.id, done_at: c.done_at ? null : now() } }])) });
