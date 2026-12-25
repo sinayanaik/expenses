@@ -706,6 +706,7 @@ class LedgerTest {
         assertEquals(listOf(false, 12_000_00L, 12_000_00L, 600_00L), sbi().bill!!.let { listOf(it.estimated, it.totalPaise, it.leftPaise, it.reminder.minPaise) })
         assertEquals(12_000_00L to 88_000_00L, sbi().owed to sbi().left)
         assertEquals(12_000_00L, ledger.home().owe)
+        assertEquals("also in the list of payment methods", 12_000_00L, ledger.lists().balances[card])
         ledger.undo(undo)
         assertEquals("the one that was worked out is back", listOf(1, true, null), sbi().let { listOf(it.bills.size, it.bill!!.estimated, it.owed) })
 

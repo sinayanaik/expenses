@@ -246,7 +246,6 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     private suspend fun balances(known: Known): Map<String, Long> {
         val methods = known.allMethods
-        if (!mayHaveBalance(methods)) return emptyMap()
         val money = dao.transactions().map { it.toMoney() }
         val cards = cards(known, money).cards.associateBy { it.card.id }
         return methods.mapNotNull { m -> (cards[m.id].let { c -> if (c != null) c.owed else balanceOf(m, entriesOf(m, methods, money), ZoneId.systemDefault()) })?.let { m.id!! to it } }.toMap()
