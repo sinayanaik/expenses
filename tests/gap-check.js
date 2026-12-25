@@ -1,6 +1,7 @@
 // Checks for js/gaps.js, in the same result shape as tests/check.js. The answers are worked out by hand.
 import { limitIn } from '../js/parser/parse.js';
-import { GAP_CASES, LIMIT_SMS } from './gap-cases.js';
+import { takenBack } from '../js/gaps.js';
+import { GAP_CASES, LIMIT_SMS, TAKEN_BACK } from './gap-cases.js';
 import { cardAnswers } from './card-cases.js';
 
 const seen = new Map(GAP_CASES.map(c => [c.name, cardAnswers(c)])), cases = new Map(GAP_CASES.map(c => [c.name, c]));
@@ -49,6 +50,7 @@ const list = [
   ['since the last bill that somebody told of', (n => [gap(n), of(n).bills[0].gap.from, of(n).bills[1].estimated])('nobody told of the bill before'), [[80000, 0, ['deleted', 80000, '2026-11-20', 800]], '2026-11-06', true]],
   ['longer ago than a year', (n => [of(n).bills.find(b => b.gap).gap.paise, of(n).missing])('longer ago than a year'), [300000, 0]],
   ['too much on one never hides what is missing on the other', (t => [t.missing, t.extra, t.gaps])(seen.get('more on one card, less on the other').totals), [300000, 50000, 2]],
+  ['taken back is not deleted', TAKEN_BACK.map(([created_at, deleted_at]) => takenBack({ created_at, deleted_at })), TAKEN_BACK.map(([, , yes]) => yes)],
   ['what is left of the limit', LIMIT_SMS.map(([sms]) => limitIn(sms)), LIMIT_SMS.map(([, limit]) => limit)],
 ];
 

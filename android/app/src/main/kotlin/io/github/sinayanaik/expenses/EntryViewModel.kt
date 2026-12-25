@@ -22,6 +22,7 @@ import io.github.sinayanaik.expenses.data.toMoney
 import io.github.sinayanaik.expenses.ui.budgetNote
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.abs
 
 /** Which part of the card is on screen. */
 sealed interface Page {
@@ -75,6 +76,7 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
                 }
                 is Target.Saved -> ledger.entry(target.id)?.let(::formOf)
                 Target.Manual -> EntryForm(date = LocalDate.now(), methodId = known.methods.firstOrNull { it.isDefault }?.id)
+                is Target.Missing -> EntryForm(plainAmount(abs(target.paise)), if (target.paise < 0) "credit" else "debit", target.day, methodId = target.cardId)
             }
             original = form
             if (form == null) done = "Already saved or skipped"

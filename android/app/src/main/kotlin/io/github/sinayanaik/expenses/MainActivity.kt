@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                 } else screens.SaveableStateProvider(shown) { when (model.screen) {
                     Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this, dues = model, messages, tabs)
                     Screen.Scan -> ScanScreen(model.scan, access.sms, home?.waiting.orEmpty().size, model::startScan, onCheck = { model.show(Screen.Check) },
-                        onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onRemind = model::remindAnyway, onBack = back)
+                        onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onRemind = model::remindAnyway, onBack = back, from = model.scanSince)
                     Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back, messages)
                     Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onSee = model::see, onBack = back, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
                         onCategory = { row, known -> model.chooseCategory(row, known) }, messages, tabs)

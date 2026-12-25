@@ -22,18 +22,20 @@ import io.github.sinayanaik.expenses.sms.ReviewNotifier
 import io.github.sinayanaik.expenses.ui.Confirm
 import io.github.sinayanaik.expenses.ui.EntrySheet
 import io.github.sinayanaik.expenses.ui.ExpensesTheme
+import java.time.LocalDate
 
 /** The card that opens over whatever is on screen: from the banner, "To review", a saved entry, or for a manual one. */
 class ReviewActivity : ComponentActivity() {
     companion object {
         private const val CHOOSE = "category"
 
-        /** What to edit is in the address: expenses:waiting/12, expenses:saved/<id>, expenses:new. #category opens the list. */
+        /** What to edit is in the address: expenses:waiting/12, expenses:saved/<id>, expenses:new, expenses:missing/<card>/<paise>/<day>. #category opens the list. */
         fun intent(context: Context, target: Target, chooseCategory: Boolean = false): Intent =
             Intent(context, ReviewActivity::class.java).setData(Uri.parse("expenses:" + when (target) {
                 is Target.Waiting -> "waiting/${target.id}"
                 is Target.Saved -> "saved/${target.id}"
                 Target.Manual -> "new"
+                is Target.Missing -> "missing/${target.cardId}/${target.paise}/${target.day}"
             } + if (chooseCategory) "#$CHOOSE" else ""))
 
         private fun target(address: Uri?): Target? {
@@ -42,6 +44,7 @@ class ReviewActivity : ComponentActivity() {
                 "waiting" -> id.toLongOrNull()?.let(Target::Waiting)
                 "saved" -> Target.Saved(id)
                 "new" -> Target.Manual
+                "missing" -> runCatching { id.split('/').let { (card, paise, day) -> Target.Missing(card, paise.toLong(), LocalDate.parse(day)) } }.getOrNull()
                 else -> null
             }
         }

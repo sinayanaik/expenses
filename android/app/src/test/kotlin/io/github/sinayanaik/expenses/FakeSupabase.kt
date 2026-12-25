@@ -14,11 +14,11 @@ const val PUBLIC_KEY = "sb_publishable_test_key"
 /** The columns that each part of supabase/update.sql added to a table. */
 private val STEPS = mapOf("payment_methods" to listOf(listOf("balance", "balance_at", "credit_limit", "bill_day", "pays_from"), listOf("due_day", "due_after", "limit_from"), listOf("pay_later")),
     "transactions" to listOf(emptyList(), emptyList(), listOf("commitment_id")),
-    "reminders" to listOf(emptyList(), listOf("payment_method_id", "billed_on"), listOf("commitment_id")))
+    "reminders" to listOf(emptyList(), listOf("payment_method_id", "billed_on"), listOf("commitment_id"), listOf("gap_ok")))
 /** The tables that it added, and with which part. */
 private val NEW_TABLES = mapOf("reminders" to 1, "commitments" to 3)
 /** With all of supabase/update.sql. */
-const val NEWEST = 3
+const val NEWEST = 4
 
 /** A Supabase project in memory: as much of its answers as the app looks at. supabase/schema.sql says what a row must be. */
 class FakeSupabase(private val pageSize: Int = 1000) : Http {
@@ -28,7 +28,7 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
     var code = "123456"
     var userId = "00000000-0000-4000-8000-000000000001"
     var email = "me@example.com"
-    /** How much of supabase/update.sql the project has had: 0 is none of it, 1 knows account balances and reminders, 2 also the bills of cards, [NEWEST] also commitments. */
+    /** How much of supabase/update.sql the project has had: 0 is none of it, 1 knows account balances and reminders, 2 also the bills of cards, 3 also commitments, [NEWEST] also what you left of a bill. */
     var sql = NEWEST
     private var ticks = 0
     private var tokens = 0

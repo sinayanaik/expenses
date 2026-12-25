@@ -111,6 +111,21 @@ class UpgradeTest {
         db.close()
     }
 
+    @Test fun fromTheSixthVersion() = runBlocking {
+        make(6) {
+            execSQL("INSERT INTO categories (id, name, kind, sort_order, dirty, _v, seed) VALUES ('food', 'Food', 'expense', 0, 0, 1, 0)")
+            execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 0, 3, 0)")
+            for ((id, amount, made, due) in listOf(listOf("sep", "100000", "2026-09-20", "2026-10-09"), listOf("oct", "150000", "2026-10-20", "2026-11-09")))
+                execSQL("INSERT INTO reminders (id, kind, payee, amount_paise, due_on, payment_method_id, billed_on, created_at, dirty, _v, seed) VALUES ('$id', 'card', 'SBI', $amount, '$due', 'card', '$made', '${made}T10:00:00.000Z', 0, 1, 0)")
+        }
+        val db = Db.open(context); val ledger = Ledger(db) { Instant.parse("2026-10-26T10:00:00Z") }
+        val bill = ledger.cards().cards.single().bills.first()
+        assertEquals("a bill from before that is off", 500_00L to false, bill.gap!!.let { it.paise to it.ok })
+        ledger.leaveGaps(listOf(bill))
+        assertEquals(0, ledger.cards().totals.gaps)
+        db.close()
+    }
+
     @Test fun fromTheThirdVersion() = runBlocking {
         make(3) {
             execSQL("INSERT INTO pending_sms (id, body, body_hash, fingerprint, received_at) VALUES (7, 'Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26.', 'x', '2026-10-26|60.00|4321|chai point', 1792998000000)")

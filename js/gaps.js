@@ -119,6 +119,10 @@ export function reasonsFor({ paise, from, made, own, others, deleted, waiting, j
   return { reasons, rest: rest >= TINY ? rest : 0 };
 }
 
+// An entry that was gone again within minutes: you took it back. That one is not to be suggested
+const SOON = 10 * 60000;
+export const takenBack = t => !!t.created_at && Date.parse(t.deleted_at) - Date.parse(t.created_at) < SOON;
+
 // How far back something that is not accounted for is counted
 export const A_YEAR_BACK = 365;
 export const isRecent = (made, today) => made >= addDays(today, -A_YEAR_BACK);

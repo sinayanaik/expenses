@@ -201,6 +201,7 @@ private fun cards(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
     val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!, role = it.text("icon")) }
     for (c in g.rows("cases")) cardAnswers(c.text("name")!!, c.getValue("expect").jsonObject, answer(c, categories, zone), check)
     for (sms in g.rows("limits")) check("what is left of the limit in ${sms.text("sms")}", sms.text("left"), limitIn(sms.text("sms"))?.let(::plainAmount))
+    for (t in g.rows("takenBack")) check("taken back at ${t.text("deleted_at")}", t.text("yes"), "${takenBack(instant(t.text("created_at")), instant(t.text("deleted_at"))!!)}")
     for (d in g.rows("days")) {
         val card = d.getValue("card").jsonObject.account()
         val day = LocalDate.parse(d.text("day")!!)

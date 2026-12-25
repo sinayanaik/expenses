@@ -7,6 +7,7 @@ import io.github.sinayanaik.expenses.core.Better
 import io.github.sinayanaik.expenses.core.BudgetUse
 import io.github.sinayanaik.expenses.core.CARD_BILL
 import io.github.sinayanaik.expenses.core.CASHBACK
+import io.github.sinayanaik.expenses.core.CHARGES
 import io.github.sinayanaik.expenses.core.Cards
 import io.github.sinayanaik.expenses.core.Category
 import io.github.sinayanaik.expenses.core.Commitment
@@ -32,6 +33,7 @@ import io.github.sinayanaik.expenses.core.Rule
 import io.github.sinayanaik.expenses.core.STARTER_CATEGORIES
 import io.github.sinayanaik.expenses.core.Trace
 import io.github.sinayanaik.expenses.core.addTag
+import io.github.sinayanaik.expenses.core.Waiting
 import io.github.sinayanaik.expenses.core.alreadyAsked
 import io.github.sinayanaik.expenses.core.asMessage
 import io.github.sinayanaik.expenses.core.balanceOf
@@ -65,6 +67,7 @@ import io.github.sinayanaik.expenses.core.shorterList
 import io.github.sinayanaik.expenses.core.splitMessages
 import io.github.sinayanaik.expenses.core.stableId
 import io.github.sinayanaik.expenses.core.surelySame
+import io.github.sinayanaik.expenses.core.takenBack
 import io.github.sinayanaik.expenses.core.toldByEntries
 import io.github.sinayanaik.expenses.core.trace
 import io.github.sinayanaik.expenses.core.transactionKey
@@ -75,6 +78,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
@@ -122,7 +126,7 @@ private fun CategoryRow.toCore() = Category(id, name, kind, sortOrder, role = ic
 
 internal fun ReminderRow.toCore() = Reminder(kind, payee, payeeKey, amountPaise, minPaise, LocalDate.parse(dueOn), bank, last4, rawSms, id = id,
     doneAt = doneAt?.let { runCatching { Instant.parse(it) }.getOrNull() }, createdAt = runCatching { Instant.parse(createdAt) }.getOrNull(), deleted = deletedAt != null,
-    methodId = paymentMethodId, billedOn = billedOn?.let(LocalDate::parse), commitmentId = commitmentId)
+    methodId = paymentMethodId, billedOn = billedOn?.let(LocalDate::parse), commitmentId = commitmentId, gapOkPaise = gapOkPaise)
 
 internal fun CommitmentRow.toCore() = Commitment(CommitmentKind.of(kind), name, amountPaise, startsOn?.let(LocalDate::parse), payee, payeeKey, pricePaise, every, dueDay, times, timesAll,
     countsFrom?.let { runCatching { Instant.parse(it) }.getOrNull() }, madeOn?.let(LocalDate::parse), paymentMethodId, categoryId, doneAt?.let { runCatching { Instant.parse(it) }.getOrNull() }, id, deletedAt != null)
@@ -145,6 +149,8 @@ sealed interface Target {
     data class Waiting(val id: Long) : Target
     data class Saved(val id: String) : Target
     data object Manual : Target
+    /** A new entry on a card, for what its bill has and the entries do not: [paise] is less than 0 for money that came back. */
+    data class Missing(val cardId: String, val paise: Long, val day: LocalDate) : Target
 }
 
 /**
@@ -180,6 +186,8 @@ sealed interface SaveResult {
 
 internal const val STARTER_CARD = ":pm:sbi-cc-1046"
 
+/** Also as the server writes it, with an offset. */
+private fun at(text: String?): Instant? = text?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
 private fun Instant.day(): LocalDate = atZone(ZoneId.systemDefault()).toLocalDate()
 
 /**
@@ -203,23 +211,37 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     suspend fun home(): Home = db.withTransaction {
         val known = known()
-        // The same amount is all that is compared, so that hundreds of them stay quick
         val rows = dao.transactions()
-        val waiting = dao.waiting().map { Read(it, known) }
-        val saved = if (waiting.isEmpty()) emptyMap() else rows.map { it to it.trace(known) }.groupBy { it.second.amountPaise }
-        val others = waiting.groupBy { it.trace.amountPaise }
         val month = thisMonth(rows, known)
         val money = rows.map { it.toMoney() }
         val cards = cards(known, money)
         val accounts = if (!mayHaveBalance(known.allMethods) && cards.cards.all { it.counts == null } && cards.totals.promised == null) null       // a bill alone also tells what you owe
             else overview(known.allMethods, known, money, month.month, now().day(), ZoneId.systemDefault(), cards.cards, cards.totals.promised)
-        Home(waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }, dao.newestTransactions(RECENT), known,
+        Home(waiting(rows, known), dao.newestTransactions(RECENT), known,
             month, accounts?.have, accounts?.owe, offerShortList = dao.meta(SHORT_LIST) != "no" && shorterList(known.categories) != null, cards = cards)
     }
 
-    /** With the bills that you removed: the app must not work those out again. */
-    private suspend fun cards(known: Known, money: List<Money>): Cards = cardsOf(dao.everyReminder().map { it.toCore() }, money, known, now().day(), ZoneId.systemDefault(),
-        dao.everyCommitment().map { it.toCore() })
+    private suspend fun waiting(rows: List<TransactionRow>, known: Known): List<Review> {
+        // The same amount is all that is compared, so that hundreds of them stay quick
+        val waiting = dao.waiting().map { Read(it, known) }
+        val saved = if (waiting.isEmpty()) emptyMap() else rows.map { it to it.trace(known) }.groupBy { it.second.amountPaise }
+        val others = waiting.groupBy { it.trace.amountPaise }
+        return waiting.map { compare(it, saved[it.trace.amountPaise].orEmpty(), others.getValue(it.trace.amountPaise), known) }
+    }
+
+    /** With the bills that you removed: the app must not work those out again. [deleted] and [waiting] are only to say why a bill is off. */
+    private suspend fun cards(known: Known, money: List<Money>, deleted: List<Money> = emptyList(), waiting: List<Waiting> = emptyList()): Cards =
+        cardsOf(dao.everyReminder().map { it.toCore() }, money, known, now().day(), ZoneId.systemDefault(), dao.everyCommitment().map { it.toCore() }, deleted, waiting)
+
+    /** The same, and what a bill that does not add up may have. What waits is read only when there is one: that takes a moment. */
+    private suspend fun cardsWithReasons(known: Known, rows: List<TransactionRow>): Cards {
+        val money = rows.map { it.toMoney() }
+        val deleted = dao.deletedTransactions().filter { t -> at(t.deletedAt)?.let { takenBack(at(t.createdAt), it) } != true }.map { it.toMoney() }
+        val cards = cards(known, money, deleted)
+        if (cards.cards.none { c -> c.bills.any { it.gap?.ok == false } }) return cards
+        val waiting = waiting(rows, known).filter { it.duplicate == null }.mapNotNull { r -> r.draft.sms.amountPaise?.let { Waiting(r.draft.date, r.draft.sms.direction, it, r.draft.methodId) } }
+        return if (waiting.isEmpty()) cards else cards(known, money, deleted, waiting)
+    }
 
     /** Every bill as it is now, also for the alerts. */
     suspend fun cards(): Cards = db.withTransaction { cards(known(), dao.transactions().map { it.toMoney() }) }
@@ -241,7 +263,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     suspend fun entries(): Entries = db.withTransaction {
         val rows = dao.transactions().sortedWith(compareByDescending<TransactionRow> { it.occurredOn }.thenByDescending { it.createdAt })
         val known = known()
-        Entries(rows, known, budgets(), cards(known, rows.map { it.toMoney() }))
+        Entries(rows, known, budgets(), cardsWithReasons(known, rows))
     }
 
     suspend fun known(): Known = db.withTransaction {
@@ -574,12 +596,15 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     }
 
     /** The category of money that you borrow and lend: neither spent nor received. */
-    suspend fun lendingCategory(): String = db.withTransaction {
+    suspend fun lendingCategory(): String = categoryFor(LENDING, "transfer")
+
+    /** A category that is there only once you need it. */
+    private suspend fun categoryFor(role: String, kind: String): String = db.withTransaction {
         ensureSeed()
-        dao.categories().firstOrNull { it.toCore().hasRole(LENDING) }?.let { return@withTransaction it.id }
-        val key = ":cat:$LENDING"
+        dao.categories().firstOrNull { it.toCore().hasRole(role) }?.let { return@withTransaction it.id }
+        val key = ":cat:$role"
         val id = stableId(owner() + key)
-        dao.put(CategoryRow(id, LENDING, "transfer", icon = LENDING, sortOrder = 99, sync = Sync.edited(dao.category(id)?.sync, key)))
+        dao.put(CategoryRow(id, role, kind, icon = role, sortOrder = 99, sync = Sync.edited(dao.category(id)?.sync, key)))
         rememberLocalRows()
         id
     }
@@ -802,6 +827,31 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         val card = bill.cardId ?: return markPaid(bill.reminder.id)
         return bill.leftPaise?.takeIf { it > 0 }?.let { payCard(card, it) }
     }
+
+    // ---- What a bill has and the entries do not: js/ui/gaps.js -------------------------------
+
+    /** What a card costs you, on the day of the bill. */
+    suspend fun saveFees(bill: Due, paise: Long): Undo = onBill(bill, paise, "debit", "Interest and fees", merchantKey("Interest and fees")) { categoryFor(CHARGES, "expense") }
+
+    /** Money that came back for a purchase. */
+    suspend fun saveRefund(bill: Due, id: String): Undo = db.withTransaction {
+        val bought = entry(id) ?: return@withTransaction Undo()
+        onBill(bill, bought.amountPaise, "credit", bought.merchant, bought.merchantKey) { bought.categoryId ?: categoryFor(REFUNDS, "income") }
+    }
+
+    private suspend fun onBill(bill: Due, paise: Long, direction: String, merchant: String?, key: String?, category: suspend () -> String): Undo = db.withTransaction {
+        val card = bill.cardId?.let { dao.method(it) } ?: return@withTransaction Undo()
+        val row = TransactionRow(UUID.randomUUID().toString(), paise, direction, bill.made.toString(), merchant, key, card.id, category(), source = "manual", createdAt = ISO_MILLIS.format(now()), sync = Sync.edited(null))
+        dao.put(row)
+        Undo(entries = mapOf(row.id to null))
+    }
+
+    /** It was paid with this card. */
+    suspend fun moveEntry(id: String, methodId: String): Undo = db.withTransaction { Changes().apply { entry(id) { it.copy(paymentMethodId = methodId) } }.undo }
+    /** You deleted it, but the bill has it. */
+    suspend fun bringBack(id: String): Undo = db.withTransaction { Changes().apply { entry(id) { it.copy(deletedAt = null) } }.undo }
+    /** These bills need not add up. When one is off by another sum later, it is told of again. */
+    suspend fun leaveGaps(bills: List<Due>, leave: Boolean = true): Undo = db.withTransaction { bills.fold(Undo()) { all, b -> all + change(b.reminder.id) { it.copy(gapOkPaise = if (leave) b.gap?.paise else null) } } }
 
     // ---- Rent, loans, purchases on EMI and money borrowed or lent: js/ui/commitments.js ---------
 

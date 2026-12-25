@@ -453,6 +453,29 @@ class SyncTest {
         assertEquals(0, a.replica.toSend.first())
     }
 
+    @Test fun aBillThatMayStayAsItIsGoesAlong() = test {
+        server.sql = 3
+        val a = Phone("a"); val b = Phone("b")
+        a.enterCards()
+        val card = a.ledger.cards().cards.first { it.card.last4 == "1046" }.card.id!!
+        a.ledger.saveBill(card, null, 9_000_00, null, LocalDate.of(2026, 9, 20), LocalDate.of(2026, 10, 9))
+        a.ledger.saveBill(card, null, 800_00, null, LocalDate.of(2026, 8, 20), LocalDate.of(2026, 9, 9))
+        suspend fun Phone.off() = ledger.cards().cards.first { it.card.last4 == "1046" }.bills.filter { it.gap != null }.map { it.made.toString() to it.gap!!.let { g -> g.paise to g.ok } }
+        val left = a.ledger.cards().cards.first { it.card.last4 == "1046" }.bills.first { it.made == LocalDate.of(2026, 9, 20) }
+        a.ledger.leaveGaps(listOf(left))
+        val off = listOf("2026-10-20" to (3_000_00L to false), "2026-09-20" to (8_200_00L to true))
+        assertEquals(off, a.off())
+        assertEquals("Everything is synced except which bills may stay as they are. For those, run supabase/update.sql once in your project: Supabase, SQL Editor", (a.signIn() as SyncStatus.Failed).why)
+        assertEquals("every bill is there", 3, server.live("reminders").size)
+        b.signIn()
+        assertEquals("only that you left it is not", listOf(3_000_00L to false, 8_200_00L to false), b.off().map { it.second })
+        a.syncer.sync(); assertEquals("nor lost", off, a.off())
+
+        server.sql = NEWEST
+        a.sync(); b.sync()
+        assertEquals(off, b.off()); assertEquals(0, a.replica.toSend.first())
+    }
+
     private suspend fun Phone.due() = ledger.entries().due.map { it.title + if (it.isOpen) "" else ", paid" }
 
     @Test fun remindersGoAlong() = test {

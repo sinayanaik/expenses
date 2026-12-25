@@ -35489,6 +35489,33 @@
     "left": null
    }
   ],
+  "takenBack": [
+   {
+    "created_at": "2026-12-05T10:00:00.000Z",
+    "deleted_at": "2026-12-05T10:00:06.000Z",
+    "yes": true
+   },
+   {
+    "created_at": "2026-12-05T10:00:00.000Z",
+    "deleted_at": "2026-12-05T10:09:59.999Z",
+    "yes": true
+   },
+   {
+    "created_at": "2026-12-05T10:00:00.000Z",
+    "deleted_at": "2026-12-05T10:10:00.000Z",
+    "yes": false
+   },
+   {
+    "created_at": "2026-12-05T10:00:00.000Z",
+    "deleted_at": "2026-12-09T10:00:00.000Z",
+    "yes": false
+   },
+   {
+    "created_at": null,
+    "deleted_at": "2026-12-05T10:00:00.000Z",
+    "yes": false
+   }
+  ],
   "days": [
    {
     "card": {

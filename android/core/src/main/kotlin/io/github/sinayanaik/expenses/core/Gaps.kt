@@ -1,5 +1,6 @@
 package io.github.sinayanaik.expenses.core
 
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.util.Collections
@@ -172,6 +173,10 @@ internal fun reasonsFor(paise: Long, from: LocalDate, made: LocalDate, own: List
     }
     return reasons to if (rest >= TINY) rest else 0
 }
+
+/** An entry that was gone again within minutes: you took it back. That one is not to be suggested. */
+fun takenBack(createdAt: Instant?, deletedAt: Instant) = createdAt != null && Duration.between(createdAt, deletedAt) < SOON
+private val SOON = Duration.ofMinutes(10)
 
 /** How far back something that is not accounted for is counted. */
 fun isRecent(made: LocalDate, today: LocalDate) = made >= today.minusDays(365)

@@ -69,3 +69,7 @@ export const LIMIT_SMS = [
   ['Rs 200 spent on your card. Available Credit Limit: Rs. 10,000', 10000], ['Rs 200 spent. Avl Cr Lmt Rs.99', 99], ['Avl.\nLmt INR -120.50', -120.5],
   ['Your credit limit is Rs.2,00,000', null], ['Avl bal INR 32,196.36', null], ['Set a limit of Rs 500', null], ['', null], [null, null],
 ];
+
+// [saved, deleted, whether you took it back]
+export const TAKEN_BACK = [['2026-12-05T10:00:00.000Z', '2026-12-05T10:00:06.000Z', true], ['2026-12-05T10:00:00.000Z', '2026-12-05T10:09:59.999Z', true], ['2026-12-05T10:00:00.000Z', '2026-12-05T10:10:00.000Z', false],
+  ['2026-12-05T10:00:00.000Z', '2026-12-09T10:00:00.000Z', false], [null, '2026-12-05T10:00:00.000Z', false]];

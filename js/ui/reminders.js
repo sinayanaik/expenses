@@ -5,6 +5,7 @@ import { owner } from '../supabase.js';
 import { merchantKey } from '../parser/parse.js';
 import { titleOf, addDays, daysBetween, alreadyAsked, newerWords, reminderKey } from '../reminders.js';
 import { cardsOf, dueAfter } from '../cards.js';
+import { takenBack } from '../gaps.js';
 import { hasRole, CARD_BILL } from '../parser/resolve.js';
 import { h, money, fromPaise, today, shortDate, plural, toast, formDialog } from './dom.js';
 import { swipeable } from './swipe.js';
@@ -14,7 +15,7 @@ import { payOldest, skipMonth } from './commitments.js';
 // All bills, cards and commitments, worked out in one go: { due, cards, commitments, totals } and the rows they come from. rows: what you have read already
 export async function cardData(rows = {}) {
   const [transactions, methods, categories, commitments, reminders, deleted] = await Promise.all([...['transactions', 'payment_methods', 'categories', 'commitments'].map(t => rows[t] ?? liveRows(t)),
-    db.reminders.toArray(), db.transactions.filter(t => !!t.deleted_at).toArray()]);                     // also removed ones
+    db.reminders.toArray(), db.transactions.filter(t => !!t.deleted_at && !takenBack(t)).toArray()]);                     // also removed ones
   return { methods, categories, rows: transactions, ...cardsOf({ reminders, rows: transactions, methods, categories, commitments, deleted, today: today() }) };
 }
 export const dueList = async rows => (await cardData(rows)).due;

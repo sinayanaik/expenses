@@ -513,7 +513,7 @@ class ScreensTest {
             assertEquals(7_845_00L, state().owed)
             tap("Undo"); until("not undone") { state().owed == 12_845_00L }
 
-            scrollTo("See how it adds up"); tap("See how it adds up"); see("There is nothing to compare it with yet")
+            scrollTo("See how it adds up"); tap("See how it adds up"); see("Enter the bill before this one")
             scrollTo("Change"); tap("Change"); see("Change the bill"); type("Total due", "12,400"); type("Minimum due", ""); picture("bill-form"); tap("Save")
             see("Bill saved"); see("₹12,400.00"); until("not changed") { state().bill!!.let { b -> b.totalPaise == 12_400_00L && b.reminder.minPaise == null } }
             until("the message stays") { ui.mainClock.advanceTimeBy(1_000); !has("Bill saved") }      // it covers what is at the bottom
@@ -526,6 +526,63 @@ class ScreensTest {
         assertEquals(listOf(12_400_00L, 500_00L), everything().map { it.amountPaise }.sortedDescending())
         assertEquals(500_00L, state().owed)
         assertEquals(card, state().card.id)
+    }
+
+    /** Two bills, the first one paid late. Of the second one the entries have ₹34,770, and ₹7,000 are missing. */
+    private fun aBillThatIsOff(): String = runBlocking {
+        val day = LocalDate.now()
+        val card = app.ledger.saveMethod(Method(null, "ICICI Card", "credit_card", "ICICI", "9012", limitPaise = 2_00_000_00))
+        fun words(back: Long) = day.minusDays(back).format(DateTimeFormatter.ofPattern("dd-MMM-yy", java.util.Locale.ENGLISH))
+        for ((back, amount, limit) in listOf(Triple(30L, "30,000", "1,50,000"), Triple(25L, "2,000", "1,43,001"))) app.ledger.addWaiting("INR $amount spent using ICICI Bank Card XX9012 on ${words(back)} on IND*AMAZON. Avl Limit: INR $limit.00.").let { r ->
+            app.ledger.saveAsShown(r.id, app.ledger.known().categories.first { it.name == "Shopping" }.id)
+        }
+        app.ledger.save(Target.Manual, EntryForm("2770", date = day.minusDays(20), merchant = "Croma", categoryId = app.ledger.known().categories.first { it.name == "Shopping" }.id, methodId = card))
+        app.ledger.saveBill(card, null, 5_000_00, null, day.minusDays(35), day.minusDays(15))
+        app.ledger.payCard(card, 5_000_00, day.minusDays(10))
+        app.ledger.saveBill(card, null, 41_770_00, null, day.minusDays(5), day.plusDays(15))
+        card
+    }
+
+    @Test fun whatABillHasAndTheEntriesDoNot() {
+        val card = aBillThatIsOff()
+        fun missing() = runBlocking { app.ledger.cards().totals.missing }
+        val bill = "Bill of ${shortDate(LocalDate.now().minusDays(5))}"
+        assertEquals(7_000_00L, missing())
+        main {
+            tab("Credit"); see("₹7,000.00 not accounted for"); see("in 1 bill"); picture("gaps-tab")
+            row("in 1 bill").performClick(); see("In the last 12 months"); see("$bill · 2 hints"); picture("gaps-list")
+            row("2 hints").performClick(); see(bill); scrollTo("What it may be"); see("Your entries say ₹34,770.00 of ₹41,770.00, 83%."); picture("gaps-bill")
+            see("The bill before was paid late."); see("The limit went down by this, and no entry says why."); see("₹4,999.00")
+
+            scrollAndTap("Save as fees"); see("Saved as fees and interest"); until("not saved") { missing() == 4_999_00L }
+            tap("Undo"); until("not undone") { missing() == 7_000_00L }; noMessage()
+
+            scrollTo("Spent between"); ui.onNodeWithText("Add").performScrollTo().performClick(); ui.waitForIdle()
+            until("the new entry does not open") { shadowOf(app).peekNextStartedActivity() != null }
+            ActivityScenario.launch<ReviewActivity>(shadowOf(app).nextStartedActivity).use {
+                see("New entry"); ui.onNode(hasText("4999.00") and hasSetTextAction()).assertExists(); see("ICICI Card"); picture("gaps-new-entry")
+                tap("Save"); until("no entry") { missing() == 2_001_00L }
+            }
+            assertEquals(listOf(LocalDate.now().minusDays(25).toString(), card, "debit"), everything().first { it.amountPaise == 4_999_00L }.let { listOf(it.occurredOn, it.paymentMethodId, it.direction) })
+
+            until("the limit still says so") { !has("Spent between") }
+            scrollTo("Look in old SMS"); scrollAndTap("Look in old SMS"); see("How far back?"); see("From a date"); see(shortDate(LocalDate.now().minusDays(34))); picture("gaps-scan"); back(it)
+            scrollTo("Leave it"); scrollAndTap("Leave it"); see("You left it as it is."); until("not left") { missing() == 0L }; noMessage()
+            back(it); see("Every bill adds up."); scrollAndTap("Show 1 left as they are"); see(bill)
+            row(bill).performClick(); scrollTo("Count it again"); scrollAndTap("Count it again"); until("not counted") { missing() == 2_001_00L }; noMessage()
+            back(it); back(it); see("₹2,001.00 not accounted for"); back(it); see("Recently saved")
+        }
+    }
+
+    @Test fun theFirstBillAsksForTheOneBefore() {
+        aCardWithABill()
+        runBlocking { app.ledger.save(Target.Manual, EntryForm(amount = "300", date = LocalDate.now().minusDays(20), merchant = "Zepto", methodId = app.ledger.known().methods.first().id)) }
+        main {
+            tab("Credit"); row("in 5 days").performClick(); scrollTo("See how it adds up"); tap("See how it adds up")
+            scrollTo("Enter the bill before"); see("From before, or not in the app"); see("₹12,045.00"); picture("gaps-first-bill")
+            scrollAndTap("Enter the bill before"); see("Bill of SBI Credit Card"); type("Total due", "0"); tap("Save"); see("Bill saved")
+            until("not compared") { runBlocking { app.ledger.cards().totals.missing } == 12_045_00L }; scrollTo("Add what is missing")
+        }
     }
 
     @Test fun enterABillThatNoMessageToldOf() {
