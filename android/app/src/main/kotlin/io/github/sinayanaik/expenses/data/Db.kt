@@ -251,7 +251,7 @@ abstract class Db : RoomDatabase() {
 
     companion object {
         // Without a way to upgrade, a new version must refuse to open an old database rather than empty it
-        fun open(context: Context): Db = Room.databaseBuilder(context, Db::class.java, "expenses.db").build()
+        fun open(context: Context, name: String = "expenses.db"): Db = Room.databaseBuilder(context, Db::class.java, name).build()
         fun inMemory(context: Context): Db = Room.inMemoryDatabaseBuilder(context, Db::class.java).build()
     }
 }

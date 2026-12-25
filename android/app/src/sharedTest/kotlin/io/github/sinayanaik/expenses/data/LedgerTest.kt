@@ -622,10 +622,10 @@ class LedgerTest {
     }
 
     @Test fun survivesClosingTheApp() = test {
-        val name = "expenses.db"
+        val name = "closing.db"                                  // the app itself has the other one open
         context.deleteDatabase(name)
-        Db.open(context).run { Ledger(this).run { addWaiting(ZEPTO); saveAsShown(addWaiting(CHAI).id, null) }; close() }
-        Db.open(context).run {
+        Db.open(context, name).run { Ledger(this).run { addWaiting(ZEPTO); saveAsShown(addWaiting(CHAI).id, null) }; close() }
+        Db.open(context, name).run {
             val home = Ledger(this).home()
             assertEquals(listOf("₹1,002.00 at Zepto"), home.waiting.map { it.title })
             assertEquals(listOf("CHAI POINT"), home.recent.map { it.merchant })

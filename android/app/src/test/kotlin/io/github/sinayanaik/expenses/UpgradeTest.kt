@@ -1,5 +1,6 @@
 package io.github.sinayanaik.expenses
 
+import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
@@ -21,7 +22,7 @@ import java.time.LocalDate
 
 /** A new version of the app opens the database of an older one, with everything still in it. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = Application::class)           // not our own: that one opens the same database to see which bills are due
 class UpgradeTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val name = "expenses.db"

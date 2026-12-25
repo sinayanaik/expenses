@@ -20,7 +20,6 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -541,8 +540,8 @@ class ScreensTest {
         fun plans() = runBlocking { app.ledger.alertPlans() }
         // The page has to show a change before the next one builds on it
         fun switch(label: String, to: Boolean) {
-            scrollTo(label); ui.onNode(isToggleable() and hasAnySibling(hasText(label))).performClick()
-            until("\"$label\" did not change") { ui.onAllNodes((if (to) isOn() else isOff()) and hasAnySibling(hasText(label))).fetchSemanticsNodes().isNotEmpty() }
+            scrollTo(label); ui.onNode(isToggleable() and hasText(label)).performClick()
+            until("\"$label\" did not change") { ui.onAllNodes((if (to) isOn() else isOff()) and hasText(label)).fetchSemanticsNodes().isNotEmpty() }
         }
         fun chip(label: String, to: Boolean) { tap(label); until("\"$label\" did not change") { ui.onAllNodes((if (to) isSelected() else isNotSelected()) and hasText(label)).fetchSemanticsNodes().isNotEmpty() } }
         main {
@@ -635,7 +634,7 @@ class ScreensTest {
             see("0 of 2 ticked")
             it.onActivity { a -> a.onBackPressedDispatcher.onBackPressed() }
             see("Scan old SMS"); tap("Scan old SMS")
-            see("Bring back skipped"); ui.onNode(isToggleable() and hasAnySibling(hasText("Bring back skipped and deleted ones"))).performClick()
+            see("Bring back skipped"); ui.onNode(isToggleable() and hasText("Bring back skipped and deleted ones")).performClick()
             tap("Scan"); see("2 payments: 1 new, 1 you already have.")
         }
     }
@@ -938,7 +937,7 @@ class ScreensTest {
 
     @Test fun preferencesAndTester() = main {
         settings()
-        scrollTo("Keep the original SMS"); ui.onNode(isToggleable() and hasAnySibling(hasText("Keep the original SMS with each entry"))).performClick()
+        scrollTo("Keep the original SMS"); ui.onNode(isToggleable() and hasText("Keep the original SMS with each entry")).performClick()
         until("no change") { !runBlocking { app.ledger.lists() }.keepSms }
         scrollTo("Test an SMS"); tap("Test an SMS")
         see("Nothing is saved.")

@@ -13,6 +13,7 @@ import io.github.sinayanaik.expenses.sync.Http
 import io.github.sinayanaik.expenses.sync.RealHttp
 import io.github.sinayanaik.expenses.sync.SyncJob
 import io.github.sinayanaik.expenses.sync.Syncer
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -45,7 +46,7 @@ class App : Application() {
         watching = background.launch {
             ledger.billsChanged.conflate().collect {
                 delay(SETTLE)
-                try { BillAlerts(this@App).check() } catch (e: IllegalStateException) { Log.w("Expenses", "The reminders could not be set", e) }     // no reason for the app to stop
+                try { BillAlerts(this@App).check() } catch (e: CancellationException) { throw e } catch (e: RuntimeException) { Log.w("Expenses", "The reminders could not be set", e) }     // no reason for the app to stop
             }
         }
     }
