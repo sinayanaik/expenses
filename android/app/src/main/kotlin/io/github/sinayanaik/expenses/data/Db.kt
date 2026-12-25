@@ -70,10 +70,12 @@ data class MethodRow(
     @ColumnInfo(name = "due_after") val dueAfter: Int? = null,
     /** The card whose limit this one shares. */
     @ColumnInfo(name = "limit_from") val limitFrom: String? = null,
+    /** A pay later app: to everything else it is a credit card. True or null: a project without this column then only has to wait for the rows that need it. */
+    @ColumnInfo(name = "pay_later") val payLater: Boolean? = null,
 ) : Row {
-    val hasDetails get() = balancePaise != null || limitPaise != null || billDay != null || paysFrom != null || dueDay != null || dueAfter != null || limitFrom != null
+    val hasDetails get() = payLater == true || balancePaise != null || limitPaise != null || billDay != null || paysFrom != null || dueDay != null || dueAfter != null || limitFrom != null
     fun withDetailsOf(o: MethodRow) = copy(balancePaise = o.balancePaise, balanceAt = o.balanceAt, limitPaise = o.limitPaise, billDay = o.billDay, paysFrom = o.paysFrom,
-        dueDay = o.dueDay, dueAfter = o.dueAfter, limitFrom = o.limitFrom)
+        dueDay = o.dueDay, dueAfter = o.dueAfter, limitFrom = o.limitFrom, payLater = o.payLater)
 }
 
 @Entity(tableName = "categories", indices = [Index("dirty")])
@@ -120,6 +122,33 @@ data class TransactionRow(
     @ColumnInfo(name = "created_at") val createdAt: String,
     @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
     @Embedded override val sync: Sync = Sync(),
+    /** The rent, loan or person that it is for. */
+    @ColumnInfo(name = "commitment_id") val commitmentId: String? = null,
+) : Row
+
+/** What you have promised to pay besides card bills, and what you lent. Which months are paid is not stored: cardsOf() works it out. The columns are explained at Commitment. */
+@Entity(tableName = "commitments", indices = [Index("dirty")])
+data class CommitmentRow(
+    @PrimaryKey override val id: String,
+    val kind: String,
+    val name: String,
+    @ColumnInfo(name = "amount_paise") val amountPaise: Long,
+    @ColumnInfo(name = "created_at") val createdAt: String,
+    val payee: String? = null,
+    @ColumnInfo(name = "payee_key") val payeeKey: String? = null,
+    @ColumnInfo(name = "price_paise") val pricePaise: Long? = null,
+    val every: Int = 1,
+    @ColumnInfo(name = "starts_on") val startsOn: String? = null,
+    @ColumnInfo(name = "due_day") val dueDay: Int? = null,
+    val times: Int? = null,
+    @ColumnInfo(name = "times_all") val timesAll: Int? = null,
+    @ColumnInfo(name = "counts_from") val countsFrom: String? = null,
+    @ColumnInfo(name = "made_on") val madeOn: String? = null,
+    @ColumnInfo(name = "payment_method_id") val paymentMethodId: String? = null,
+    @ColumnInfo(name = "category_id") val categoryId: String? = null,
+    @ColumnInfo(name = "done_at") val doneAt: String? = null,
+    @ColumnInfo(name = "deleted_at") override val deletedAt: String? = null,
+    @Embedded override val sync: Sync = Sync(),
 ) : Row
 
 /** A bill, an instalment or autopay that is still to be paid. Whether an entry has paid it is not stored: cardsOf() works it out. */
@@ -144,6 +173,8 @@ data class ReminderRow(
     @ColumnInfo(name = "payment_method_id") val paymentMethodId: String? = null,
     /** The day a card bill was made. */
     @ColumnInfo(name = "billed_on") val billedOn: String? = null,
+    /** The rent or loan that this is one month of: one that you changed or skipped, or said is paid. */
+    @ColumnInfo(name = "commitment_id") val commitmentId: String? = null,
 ) : Row
 
 /** Settings and sync positions, as in js/db.js. */
@@ -181,6 +212,7 @@ interface LedgerDao {
     @Query("SELECT * FROM merchant_rules WHERE deleted_at IS NULL") suspend fun rules(): List<RuleRow>
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL") suspend fun transactions(): List<TransactionRow>
     @Query("SELECT * FROM reminders WHERE deleted_at IS NULL") suspend fun reminders(): List<ReminderRow>
+    @Query("SELECT * FROM commitments WHERE deleted_at IS NULL") suspend fun commitments(): List<CommitmentRow>
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL ORDER BY created_at DESC LIMIT :n") suspend fun newestTransactions(n: Int): List<TransactionRow>
 
     @Query("SELECT * FROM payment_methods WHERE id = :id") suspend fun method(id: String): MethodRow?
@@ -188,6 +220,7 @@ interface LedgerDao {
     @Query("SELECT * FROM merchant_rules WHERE id = :id") suspend fun rule(id: String): RuleRow?
     @Query("SELECT * FROM transactions WHERE id = :id") suspend fun transaction(id: String): TransactionRow?
     @Query("SELECT * FROM reminders WHERE id = :id") suspend fun reminder(id: String): ReminderRow?
+    @Query("SELECT * FROM commitments WHERE id = :id") suspend fun commitment(id: String): CommitmentRow?
     @Query("SELECT * FROM transactions WHERE fingerprint = :fingerprint AND deleted_at IS NULL LIMIT 1") suspend fun withFingerprint(fingerprint: String): TransactionRow?
     /** Also those whose amount was changed since: the fingerprint has what the SMS said. */
     @Query("SELECT * FROM transactions WHERE deleted_at IS NULL AND (amount_paise = :paise OR fingerprint LIKE '%|' || :amount || '|%')")
@@ -203,6 +236,7 @@ interface LedgerDao {
     @Query("SELECT * FROM merchant_rules") suspend fun everyRule(): List<RuleRow>
     @Query("SELECT * FROM transactions") suspend fun everyTransaction(): List<TransactionRow>
     @Query("SELECT * FROM reminders") suspend fun everyReminder(): List<ReminderRow>
+    @Query("SELECT * FROM commitments") suspend fun everyCommitment(): List<CommitmentRow>
 
     /** What another row refers to comes before it: a card whose limit others share, then those cards, then what pays from any of them. */
     @Query("SELECT * FROM payment_methods WHERE dirty ORDER BY pays_from IS NOT NULL, limit_from IS NOT NULL") suspend fun methodsToSend(): List<MethodRow>
@@ -210,7 +244,8 @@ interface LedgerDao {
     @Query("SELECT * FROM merchant_rules WHERE dirty") suspend fun rulesToSend(): List<RuleRow>
     @Query("SELECT * FROM transactions WHERE dirty") suspend fun transactionsToSend(): List<TransactionRow>
     @Query("SELECT * FROM reminders WHERE dirty") suspend fun remindersToSend(): List<ReminderRow>
-    @Query("SELECT (SELECT COUNT(*) FROM payment_methods WHERE dirty) + (SELECT COUNT(*) FROM categories WHERE dirty) + (SELECT COUNT(*) FROM merchant_rules WHERE dirty) + (SELECT COUNT(*) FROM transactions WHERE dirty) + (SELECT COUNT(*) FROM reminders WHERE dirty)")
+    @Query("SELECT * FROM commitments WHERE dirty") suspend fun commitmentsToSend(): List<CommitmentRow>
+    @Query("SELECT (SELECT COUNT(*) FROM payment_methods WHERE dirty) + (SELECT COUNT(*) FROM categories WHERE dirty) + (SELECT COUNT(*) FROM merchant_rules WHERE dirty) + (SELECT COUNT(*) FROM transactions WHERE dirty) + (SELECT COUNT(*) FROM reminders WHERE dirty) + (SELECT COUNT(*) FROM commitments WHERE dirty)")
     fun toSend(): Flow<Int>
 
     // Only for a row that gets another id. To delete one, set deleted_at.
@@ -219,12 +254,14 @@ interface LedgerDao {
     @Query("DELETE FROM merchant_rules WHERE id = :id") suspend fun dropRule(id: String)
     @Query("DELETE FROM transactions WHERE id = :id") suspend fun dropTransaction(id: String)
     @Query("DELETE FROM reminders WHERE id = :id") suspend fun dropReminder(id: String)
+    @Query("DELETE FROM commitments WHERE id = :id") suspend fun dropCommitment(id: String)
 
     @Upsert suspend fun put(row: MethodRow)
     @Upsert suspend fun put(row: CategoryRow)
     @Upsert suspend fun put(row: RuleRow)
     @Upsert suspend fun put(row: TransactionRow)
     @Upsert suspend fun put(row: ReminderRow)
+    @Upsert suspend fun put(row: CommitmentRow)
 
     @Query("SELECT value FROM meta WHERE `key` = :key") suspend fun meta(key: String): String?
     @Query("SELECT * FROM meta WHERE substr(`key`, 1, length(:prefix)) = :prefix") suspend fun metaStarting(prefix: String): List<MetaRow>
@@ -242,9 +279,10 @@ interface LedgerDao {
     @Query("UPDATE pending_sms SET body = NULL, fingerprint = NULL, payee = NULL, note = NULL, doubt = NULL WHERE id = :id") suspend fun finish(id: Long)
 }
 
-// 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders. 4: receipts that wait. 5: due date and shared limit of a card, the card and date of a bill
-@Database(version = 5, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5)])
+// 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders. 4: receipts that wait. 5: due date and shared limit of a card, the card and date of a bill.
+// 6: commitments, what an entry or a reminder is a part of, and pay later apps
+@Database(version = 6, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, CommitmentRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)])
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): LedgerDao

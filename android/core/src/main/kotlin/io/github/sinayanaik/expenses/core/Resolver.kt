@@ -24,6 +24,7 @@ data class Method(
     val dueDay: Int? = null,                // a card's bill is due on this day of the month, ...
     val dueAfter: Int? = null,              // ... or so many days after it was made
     val limitFrom: String? = null,          // the card whose limit this one shares
+    val payLater: Boolean = false,          // LazyPay, Simpl and the like: works as a credit card
 )
 
 data class Category(
@@ -53,7 +54,10 @@ fun matchPaymentMethod(p: ParsedSms, methods: List<Method>): MethodMatch {
         var score = 0
         if (p.last4 != null && m.last4 == p.last4) score += 4
         if (p.bank != null && m.bank != null && m.bank.lower() == p.bank.lower()) score += 2
-        if (m.keywords.any { it.lower() in raw }) score += 3
+        val word = m.keywords.firstOrNull { it.lower() in raw }?.ifEmpty { null }
+        if (word != null) score += 3
+        // A pay later account has no number, so its name is enough. Unless the money goes there: that pays its bill
+        if (word != null && m.payLater && p.merchant?.lower()?.contains(word.lower()) != true) score += 1
         if (p.instrumentType != null && m.type == p.instrumentType) score += 1
         if (score > bestScore) { best = m; bestScore = score }
     }
@@ -74,6 +78,8 @@ const val REFUNDS = "Refunds"
 const val CARD_BILL = "Card bill payment"
 const val PEOPLE = "From people"
 const val SALARY = "Salary"
+/** What you borrow, lend, and pay or get back: neither spent nor received. Made when you first need it. */
+const val LENDING = "Borrowed & lent"
 
 /** The shorter list: where the detailed starter categories went. */
 val HOME_OF = mapOf(
@@ -83,7 +89,7 @@ val HOME_OF = mapOf(
 val SHORT_LIST = listOf("Groceries", "Food & dining", "Shopping", "Transport", "Travel", "Bills", "Health", "Other", "Transfers",
     SALARY, PEOPLE, REFUNDS, CASHBACK, CARD_BILL)
 
-/** Whether a category is one of those four. The starter rows carry it in their icon, so that you can rename them. */
+/** Whether a category is one of those with a purpose. The starter rows carry it in their icon, so that you can rename them. */
 fun Category?.hasRole(role: String) = this != null && (this.role == role || name.lower() == role.lower())
 
 private fun i(pattern: String) = js(pattern, ignoreCase = true)

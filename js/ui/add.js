@@ -1,9 +1,9 @@
 // Add screen: paste one or many SMS -> one draft card each -> check -> save. Several at once show as one line each.
 // The same card, filled from a saved row, is the editor the List screen opens.
-import { db, saveRow, saveStable, stableId, softDelete, undo, liveRows, live, getMeta } from '../db.js';
+import { db, saveRow, saveMany, saveStable, stableId, softDelete, undo, liveRows, live, getMeta } from '../db.js';
 import { owner } from '../supabase.js';
 import { parseSms, splitMessages, merchantKey } from '../parser/parse.js';
-import { matchPaymentMethod, suggestCategory, ruleFor, ruleKey, fingerprint, hasRole, tellsOfCardBill, CARD_BILL, CASHBACK, REFUNDS } from '../parser/resolve.js';
+import { matchPaymentMethod, suggestCategory, ruleFor, ruleKey, fingerprint, hasRole, tellsOfCardBill, CARD_BILL, CASHBACK, REFUNDS, LENDING } from '../parser/resolve.js';
 import { paise } from '../accounts.js';
 import { h, $, mount, money, today, shortDate, toast } from './dom.js';
 import { installCard } from './install.js';
@@ -12,21 +12,24 @@ import { pickCategory, categoryField, tagInput, editMethod } from './pickers.js'
 import { swipeable } from './swipe.js';
 import { shorterListCard } from './tidy.js';
 import { readReminder, draftReminder, daysBetween } from '../reminders.js';
+import { isPersonal, isRegular } from '../commitments.js';
+import { addToCredit, lendingCategory } from './commitments.js';
 import { dueList, dueSection, keepReminder, askReminder, isKept, reminderText } from './reminders.js';
 
 let drafts = [];                             // cards waiting on the Add screen
-let ctx = { methods: [], categories: [], rules: [], history: buildHistory([]) };
+let ctx = { methods: [], categories: [], rules: [], commitments: [], history: buildHistory([]) };
 const OTHER = '__other__';                 // the "Other… (type a name)" payment method option
 const NEW = '__new__';                     // the card or account that the SMS names and that is not in the list yet
 
 async function loadContext() {
-  const [methods, categories, rules, txs] = await Promise.all(
-    ['payment_methods', 'categories', 'merchant_rules', 'transactions'].map(liveRows));
+  const [methods, categories, rules, commitments, txs] = await Promise.all(
+    ['payment_methods', 'categories', 'merchant_rules', 'commitments', 'transactions'].map(liveRows));
   ctx = {
     history: buildHistory(txs),
     methods: methods.filter(m => !m.archived),
     categories: categories.sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)),
     rules,
+    commitments: commitments.sort((a, b) => a.name.localeCompare(b.name)),
   };
   return ctx;
 }
@@ -116,10 +119,9 @@ async function findDuplicate(fp, p) {
   if (saved) return { tx: saved, where: 'already saved' };
   const queued = drafts.find(d => d.d.tx?.fingerprint === fp && parseSms(d.d.tx.raw_sms).direction === direction);
   if (queued) return { tx: queued.d.tx, where: 'also in this paste' };
-  // You said that a card bill is paid, and days later its SMS comes
-  if (!tellsOfCardBill(p)) return null;
-  const bills = new Set(ctx.categories.filter(c => hasRole(c, CARD_BILL)).map(c => c.id));
-  const typed = (await liveRows('transactions')).find(t => t.source === 'manual' && t.direction === direction && bills.has(t.category_id) && paise(t.amount) === paise(p.amount) && Math.abs(daysBetween(t.occurred_on, p.date ?? today())) <= PAID_BEFORE);
+  // You said that a card bill or the rent is paid, and days later its SMS comes
+  const bills = new Set(tellsOfCardBill(p) ? ctx.categories.filter(c => hasRole(c, CARD_BILL)).map(c => c.id) : []);
+  const typed = (await liveRows('transactions')).find(t => t.source === 'manual' && t.direction === direction && (t.commitment_id || bills.has(t.category_id)) && paise(t.amount) === paise(p.amount) && Math.abs(daysBetween(t.occurred_on, p.date ?? today())) <= PAID_BEFORE);
   return typed ? { tx: typed, where: 'which you entered' } : null;
 }
 const PAID_BEFORE = 5;                       // days
@@ -343,6 +345,9 @@ function draftCard(d, { editing = false, onDone }) {
   category.value = tx.category_id || '';
 
   const notes = h('input', { type: 'text', value: tx.notes || '', placeholder: 'Optional' });
+  // The rent, loan or person that this is for. Only there once you have one
+  const partOf = h('select', { onchange: onPartOf });
+  const partField = h('label', { class: 'wide' }, h('span', {}, 'Part of'), partOf);
   const tags = tagInput({ initial: tx.tags || [], tagUse: () => ctx.history.tagUse, onChange: updateSuggestion });
 
   const methodField = h('div', { class: 'field wide' },
@@ -364,10 +369,12 @@ function draftCard(d, { editing = false, onDone }) {
       methodField,
       categoryFieldEl,
       h('label', {}, h('span', {}, 'Notes'), notes),
+      partField,
       tagsFieldEl),
     tx.raw_sms && h('details', { class: 'sms' }, h('summary', {}, 'Original SMS'), h('p', {}, tx.raw_sms)),
     h('div', { class: 'actions' },
       editing && h('button', { class: 'danger', onclick: remove }, 'Delete'),
+      editing && !tx.commitment_id && h('button', { onclick: async () => { onDone(null); await toCredit(tx); } }, 'Add to Credit…'),
       h('button', { onclick: () => onDone(null) }, editing ? 'Cancel' : 'Skip'),
       saveBtn));
 
@@ -400,7 +407,27 @@ function draftCard(d, { editing = false, onDone }) {
     method.append(h('option', { value: OTHER }, 'Other… (type a name)'));
     if (other || m === NEW) method.value = other ? OTHER : NEW;
     category.paint();
+    fillPartOf();
     syncMethodButtons();
+    mark();
+    updateSuggestion();
+  }
+
+  function fillPartOf() {
+    const chosen = partOf.options.length ? partOf.value : tx.commitment_id;
+    const some = ctx.commitments.filter(c => c.id === chosen || c.id === tx.commitment_id || (!c.done_at && c.kind !== 'card_emi'));
+    fill(partOf, some, chosen, 'Nothing');
+    partField.hidden = !some.length;
+  }
+
+  // Money between friends is neither spent nor received, so it has a category of its own
+  async function onPartOf() {
+    const c = ctx.commitments.find(c => c.id === partOf.value);
+    if (!c || !isPersonal(c)) return;
+    const { id } = await lendingCategory();
+    await loadContext();
+    category.set(id);
+    categoryTouched = true;
     mark();
     updateSuggestion();
   }
@@ -558,6 +585,7 @@ function draftCard(d, { editing = false, onDone }) {
       payment_method_id: methodId, category_id: category.value || null,
       notes: notes.value.trim() || null,
       tags: tags.get(),
+      commitment_id: partOf.value || null,
       deleted_at: null,
     };
     let saved, before = null;
@@ -576,7 +604,7 @@ function draftCard(d, { editing = false, onDone }) {
         saved = await saveRow('transactions', row);
       }
     }
-    return { row: saved, steps: [{ table: 'transactions', id: saved.id, before }, ...await learn(saved, d.suggestedCategoryId, own)] };
+    return { row: saved, steps: [{ table: 'transactions', id: saved.id, before }, ...await learn(saved, d.suggestedCategoryId, own), ...await learnPayee(saved, before)] };
   }
 
   async function remove() {
@@ -617,7 +645,7 @@ async function namedInSms(m) {
 async function learn(tx, suggestedId, own) {
   if (!tx.merchant_key || !tx.category_id) return [];
   const category = await db.categories.get(tx.category_id);
-  if (hasRole(category, CASHBACK) || hasRole(category, REFUNDS)) return [];     // says nothing about the next purchase there
+  if ([CASHBACK, REFUNDS, LENDING].some(role => hasRole(category, role))) return [];     // says nothing about the next purchase there, or the next payment to a friend
   const key = ruleKey(tx.merchant_key, tx.direction);        // money in and money out are learned apart
   const rule = live(await db.merchant_rules.where('merchant_key').equals(key).toArray())[0];
   if (rule && rule.category_id === tx.category_id && tx.category_id === suggestedId
@@ -631,7 +659,19 @@ async function learn(tx, suggestedId, own) {
   return [{ table: 'merchant_rules', id, before }];
 }
 
+// You said that this SMS is the rent: next month its name is enough
+async function learnPayee(tx, before) {
+  const was = before?.deleted_at ? null : before?.commitment_id;                // undone, and now saved again
+  const c = tx.commitment_id && tx.commitment_id !== was && tx.source === 'sms' && tx.direction === 'debit' && tx.merchant_key ? await db.commitments.get(tx.commitment_id) : null;
+  return c && isRegular(c) && c.payee_key !== tx.merchant_key ? saveMany([{ table: 'commitments', row: { id: c.id, payee: tx.merchant, payee_key: tx.merchant_key } }]) : [];
+}
+
 // ---- Saved entries, for the List screen -------------------------------------------
+
+async function toCredit(tx) {
+  const steps = await addToCredit(tx);
+  if (steps) toast('Added to Credit', { undo: () => undo(steps) });
+}
 
 export async function deleteEntry(tx) {
   const before = await db.transactions.get(tx.id);

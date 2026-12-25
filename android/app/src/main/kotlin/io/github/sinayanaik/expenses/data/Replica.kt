@@ -49,7 +49,7 @@ class Replica(private val db: Db) {
         rows.lastOrNull()?.let { dao.put(MetaRow(PULLED + table.name, it.getString("updated_at"))) }
     }
 
-    /** Signing out: nothing of the account stays. How you want SMS to be kept, and when to remind you of card bills, is about this phone, so that does. */
+    /** Signing out: nothing of the account stays. How you want SMS to be kept, and when to remind you of what is due, is about this phone, so that does. */
     suspend fun forget() = withContext(Dispatchers.IO) {
         val own = listOf(Ledger.KEEP_SMS, Ledger.ALERT + Ledger.ALL_CARDS).mapNotNull { key -> dao.meta(key)?.let { MetaRow(key, it) } }
         db.clearAllTables()
@@ -68,7 +68,7 @@ class Replica(private val db: Db) {
         check(user().let { it == null || it == user }) { "This phone has the entries of another account" }
         if (user() == user) return@withTransaction
 
-        val methods = dao.everyMethod(); val categories = dao.everyCategory(); val rules = dao.everyRule(); val entries = dao.everyTransaction(); val reminders = dao.everyReminder()
+        val methods = dao.everyMethod(); val categories = dao.everyCategory(); val rules = dao.everyRule(); val entries = dao.everyTransaction(); val reminders = dao.everyReminder(); val commitments = dao.everyCommitment()
         val theirMethods = server.of(METHODS); val theirCategories = server.of(CATEGORIES); val theirRules = server.of(RULES); val theirEntries = server.of(TRANSACTIONS); val theirReminders = server.of(REMINDERS)
 
         // Ids made for "local" become those the account has on every device
@@ -77,7 +77,7 @@ class Replica(private val db: Db) {
         fun to(id: String): String = ids[id] ?: id
 
         // The same thing under another id
-        val used = entries.filter { it.deletedAt == null }.flatMapTo(HashSet()) { listOfNotNull(it.categoryId, it.paymentMethodId) }
+        val used = entries.filter { it.deletedAt == null }.flatMapTo(HashSet()) { listOfNotNull(it.categoryId, it.paymentMethodId) } + commitments.filter { it.deletedAt == null }.flatMap { listOfNotNull(it.categoryId, it.paymentMethodId) }
         fun <T : Row> pair(ours: List<T>, theirs: List<T>, same: (T, T) -> Boolean) {
             val known = theirs.mapTo(HashSet()) { it.id }
             for (row in ours) if (row.deletedAt == null && to(row.id) !in known) theirs.firstOrNull { it.deletedAt == null && same(row, it) }?.let { ids[row.id] = it.id }
@@ -110,6 +110,7 @@ class Replica(private val db: Db) {
         merge(METHODS, methods, theirMethods, add = { their, our -> their.withDetailsOf(our).takeIf { our.hasDetails && !their.hasDetails } }) { if (theyHaveADefault) it.copy(isDefault = false) else it }
         merge(CATEGORIES, categories, theirCategories)
         merge(RULES, rules, theirRules)
+        merge(COMMITMENTS, commitments, server.of(COMMITMENTS))
         // The server allows a fingerprint once, also when the entry that has it was deleted
         val taken = theirEntries.filter { it.fingerprint != null }.associate { it.fingerprint to it.id }
         merge(TRANSACTIONS, entries, theirEntries) { if (taken[it.fingerprint].let { id -> id == null || id == it.id }) it else it.copy(fingerprint = "${it.fingerprint}#${UUID.randomUUID().toString().take(8)}") }

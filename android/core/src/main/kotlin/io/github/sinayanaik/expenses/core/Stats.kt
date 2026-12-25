@@ -23,6 +23,10 @@ data class Money(
     val refNo: String? = null,
     /** The SMS it came from. */
     val sms: String? = null,
+    /** Also when the text of the message was not kept. */
+    val fromSms: Boolean = sms != null,
+    /** The rent, loan or person that this payment is for: you said so. */
+    val commitmentId: String? = null,
 )
 
 /** A month or a year. Compares with the one before it. */

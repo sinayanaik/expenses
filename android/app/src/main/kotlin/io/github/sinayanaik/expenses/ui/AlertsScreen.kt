@@ -40,8 +40,11 @@ import io.github.sinayanaik.expenses.Access
 import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.core.AlertPlan
 import io.github.sinayanaik.expenses.core.AlertPlans
+import io.github.sinayanaik.expenses.core.CommitmentKind
+import io.github.sinayanaik.expenses.core.CommitmentState
 import io.github.sinayanaik.expenses.core.MOST_DAYS
 import io.github.sinayanaik.expenses.core.MOST_TIMES
+import io.github.sinayanaik.expenses.core.alertKey
 import io.github.sinayanaik.expenses.core.nextAlert
 import io.github.sinayanaik.expenses.data.Entries
 import java.time.LocalDate
@@ -65,7 +68,7 @@ internal fun planWords(p: AlertPlan): String {
     return if (before.isEmpty()) "Every day after the due date until it is paid, $at" else "$before, $at".replaceFirstChar { it.uppercase() } + if (p.afterDue) ". After that every day until it is paid" else ""
 }
 
-/** On the Cards tab: when it reminds you. A tap changes it. [own]: this card has times of its own. */
+/** On the Credit tab: when it reminds you. A tap changes it. [own]: this card or commitment has times of its own. */
 @Composable
 internal fun Remind(plan: AlertPlan?, own: Boolean = false, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
     Row(Modifier.heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -78,42 +81,42 @@ internal fun Remind(plan: AlertPlan?, own: Boolean = false, onClick: () -> Unit)
     }
 }
 
-/** When to remind you of card bills: for all cards ([card] is null) or for one. What you change counts at once. */
+/** When to remind you of card bills, rent, instalments and what you borrowed: for all ([of] is null), or for one card or commitment. What you change counts at once. */
 @Composable
-fun AlertsScreen(entries: Entries?, plans: AlertPlans?, card: String?, access: Access, onPlan: (String?, AlertPlan?) -> Unit, onCard: (String) -> Unit, onAllow: () -> Unit, onExact: () -> Unit, onSample: () -> Unit, onBack: () -> Unit) = Scaffold { inner ->
+fun AlertsScreen(entries: Entries?, plans: AlertPlans?, of: String?, access: Access, onPlan: (String?, AlertPlan?) -> Unit, onOne: (String) -> Unit, onAllow: () -> Unit, onExact: () -> Unit, onSample: () -> Unit, onBack: () -> Unit) = Scaffold { inner ->
     Column(Modifier.padding(inner).fillMaxSize()) {
-        PageTitle(if (card == null) "Reminders" else entries?.known?.methodName(card) ?: "Reminders", onBack)
+        PageTitle(of?.let { entries?.known?.run { methodName(it) ?: commitment(it)?.name } } ?: "Reminders", onBack)
         if (entries == null || plans == null) return@Column
-        val own = card?.let { plans.own[it] }
+        val own = of?.let { plans.own[it] }
         val plan = own ?: plans.all
         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (!access.notifications || !access.bills) item(key = "off") {
                 Section("This phone does not show them") {
-                    Text("Notifications of card bills are turned off for this app.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Notifications of what is due are turned off for this app.", style = MaterialTheme.typography.bodyMedium)
                     Button(onAllow) { Text("Allow notifications") }
                 }
             }
-            if (card != null) item(key = "own") {
-                Section("For this card") {
-                    Toggle("Times of its own", own != null) { onPlan(card, if (it) plans.all else null) }
-                    if (own == null) Note("Now as for all cards: ${planWords(plans.all).replaceFirstChar { it.lowercase() }}.")
+            if (of != null) item(key = "own") {
+                Section("Only for this") {
+                    Toggle("Times of its own", own != null) { onPlan(of, if (it) plans.all else null) }
+                    if (own == null) Note("Now as for all: ${planWords(plans.all).replaceFirstChar { it.lowercase() }}.")
                 }
             }
-            if (card == null || own != null) item(key = "plan") { Plan(plan) { onPlan(card, it) } }
+            if (of == null || own != null) item(key = "plan") { Plan(plan) { onPlan(of, it) } }
             item(key = "next") {
-                val next = nextAlert(if (card == null) entries.due else entries.due.filter { it.cardId == card }, plans, LocalDateTime.now())
+                val next = nextAlert(entries.cards.ahead.filter { of == null || it.alertKey == of }, plans, LocalDateTime.now())
                 Section("Next") {
                     Text(if (next == null) "Nothing to remind you of now." else "${dayWords(next.toLocalDate())}, ${clock(next.toLocalTime())}", style = MaterialTheme.typography.bodyLarge)
                     Note("A bill that is paid is not announced, and its alert goes away. It counts as paid with the bank's SMS, or when you say so.")
                     OutlinedButton(onSample) { Text("Show a sample", color = MaterialTheme.colorScheme.primary) }
                 }
             }
-            if (card == null) {
-                val cards = entries.cards.cards.filterNot { it.card.archived }
-                if (cards.isNotEmpty()) item(key = "cards") {
-                    Section("For one card") {
-                        for (c in cards) Row(Modifier.clickable { onCard(c.card.id!!) }.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(c.card.name, style = MaterialTheme.typography.bodyMedium); Note(plans.own[c.card.id]?.let(::planWords) ?: "As for all cards") }
+            if (of == null) {
+                val some = entries.cards.cards.filterNot { it.card.archived }.map { it.card.id!! to it.card.name } + entries.cards.commitments.filter(::canRemindOf).map { it.commitment.id to it.commitment.name }
+                if (some.isNotEmpty()) item(key = "one") {
+                    Section("For one of them") {
+                        for ((id, name) in some) Row(Modifier.clickable { onOne(id) }.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f).padding(end = 12.dp)) { Text(name, style = MaterialTheme.typography.bodyMedium); Note(plans.own[id]?.let(::planWords) ?: "As for all") }
                             Arrow()
                         }
                     }
@@ -132,6 +135,9 @@ fun AlertsScreen(entries: Entries?, plans: AlertPlans?, card: String?, access: A
     }
 }
 
+/** Rent, a loan that goes on, and what you borrowed until a day. */
+internal fun canRemindOf(s: CommitmentState) = !s.finished && (s.commitment.kind.isRegular || s.commitment.kind == CommitmentKind.BORROWED && s.commitment.startsOn != null)
+
 private fun dayWords(day: LocalDate, today: LocalDate = LocalDate.now()) = when (day) { today -> "Today"; today.plusDays(1) -> "Tomorrow"; else -> shortDate(day, today) }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -139,7 +145,7 @@ private fun dayWords(day: LocalDate, today: LocalDate = LocalDate.now()) = when 
 private fun Plan(plan: AlertPlan, onChange: (AlertPlan) -> Unit) {
     var time by rememberSaveable { mutableStateOf<String?>(null) }           // the one that is being changed, or NEW
     Section("When") {
-        Toggle("Remind me of card bills", plan.on) { onChange(plan.copy(on = it)) }
+        Toggle("Remind me of bills, rent and loans", plan.on) { onChange(plan.copy(on = it)) }
         if (!plan.on) return@Section
         Text("Days before it is due", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

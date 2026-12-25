@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-// When to remind you of card bills. Only this app can: a web page cannot wake a phone at a time that you choose.
+// When to remind you of card bills, rent, instalments and money you borrowed. Only this app can: a web page cannot wake a phone at a time that you choose.
 // Nothing here knows about Android, so all of it can be tested. alerts/BillAlerts.kt sets the alarms.
 
 const val MOST_DAYS = 10
@@ -30,16 +30,16 @@ data class AlertPlan(val on: Boolean = true, val days: Set<Int> = setOf(3, 0), v
     }
 }
 
-/** What belongs together: a card has one bill at a time that is still to be paid. A bill of a card that is not in the app stands for itself. */
-val Due.alertKey: String get() = cardId ?: reminder.id
+/** What belongs together, and has one alert at a time: a card, rent, a loan. A bill of a card that is not in the app stands for itself. */
+val Due.alertKey: String get() = commitment?.id ?: cardId ?: reminder.id
 
-/** Every plan by [alertKey], and [all] for the cards without one of their own. */
+/** Every plan by [alertKey], and [all] for those without one of their own. */
 class AlertPlans(val all: AlertPlan = AlertPlan(), val own: Map<String, AlertPlan> = emptyMap()) {
     fun of(due: Due) = own[due.alertKey] ?: all
 }
 
-/** The card bills among these that are still to be paid. */
-fun List<Due>.toRemindOf() = filter { it.reminder.kind == "card" && it.isOpen && it.due != null }
+/** Those that are still to be paid and that this app reminds of: bills of cards, and what you promised. Of other bills their company does. Nobody is reminded to ask for money. */
+fun List<Due>.toRemindOf() = filter { (it.reminder.kind == "card" || it.commitment != null && it.commitment.kind != CommitmentKind.LENT) && it.isOpen && it.due != null }
 
 private fun remindsOn(day: LocalDate, bill: Due, plan: AlertPlan): Boolean {
     val before = daysBetween(day, bill.due!!)
@@ -47,6 +47,9 @@ private fun remindsOn(day: LocalDate, bill: Due, plan: AlertPlan): Boolean {
         // Nobody knows whether there was anything to pay: no need to go on about it
         else plan.afterDue && -before <= STOP_AFTER && !(bill.estimated && bill.totalPaise == null)
 }
+
+/** Whether the first of its days has come, or it is overdue. */
+fun AlertPlan.hasBegun(bill: Due, today: LocalDate) = daysBetween(today, bill.due!!) <= (days.maxOrNull() ?: 0)
 
 /** The first time after [now] at which you want to hear of one of these [bills], as things are now. */
 fun nextAlert(bills: List<Due>, plans: AlertPlans, now: LocalDateTime): LocalDateTime? = bills.toRemindOf().mapNotNull { bill ->

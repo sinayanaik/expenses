@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.Connection
+import io.github.sinayanaik.expenses.core.CommitmentForm
+import io.github.sinayanaik.expenses.core.CommitmentKind
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.readReminder
@@ -23,6 +25,7 @@ import io.github.sinayanaik.expenses.sync.SyncStatus
 import io.github.sinayanaik.expenses.sync.Syncer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -392,6 +395,61 @@ class SyncTest {
         server.sql = NEWEST
         a.sync(); b.sync()
         assertEquals(entered, b.cards())
+        assertEquals(0, a.replica.toSend.first())
+    }
+
+    /** Rent with one month that is different, a loan, money from a friend with its entry, and a pay later app. */
+    private suspend fun Phone.enterCredit() {
+        val bank = ledger.saveMethod(Method(null, "HDFC", "bank_account", "HDFC", "4321"))
+        ledger.saveCommitment(CommitmentForm(CommitmentKind.FIXED, "House rent", "15000", LocalDate.of(2026, 10, 5), payee = "Ravi Kumar", methodId = bank, categoryId = id("Bills")))
+        ledger.saveCommitment(CommitmentForm(CommitmentKind.LOAN, "Car loan", "8500.50", LocalDate.of(2026, 11, 7), times = "9", timesAll = "36"))
+        ledger.saveCommitment(CommitmentForm(CommitmentKind.BORROWED, "Rahul", "2000", madeOn = LocalDate.of(2026, 10, 20), account = bank))
+        ledger.saveMonth(ledger.cards().commitments.first { it.commitment.name == "House rent" }.due!!, 14_000_00, LocalDate.of(2026, 10, 6))
+        ledger.saveMethod(Method(null, "LazyPay", "credit_card", payLater = true, billDay = 1))
+    }
+    private suspend fun Phone.credit() = ledger.cards().commitments.map { s -> listOf(s.commitment.name, s.counts, s.timesLeft, s.open?.due, s.open?.totalPaise, s.payments.map { it.amountPaise }, ledger.known().let { k -> k.methodName(s.commitment.methodId) to k.category(s.commitment.categoryId)?.name }) } +
+        listOf(ledger.known().methods.filter { it.payLater }.map { it.name }, entries().map { ledger.known().commitment(it.commitmentId)?.name to ledger.known().category(it.categoryId)?.name })
+
+    private val credit = listOf(listOf("Car loan", 76_504_50L, 9, LocalDate.of(2026, 11, 7), 8_500_50L, emptyList<Long>(), null to null),
+        listOf("House rent", 14_000_00L, null, LocalDate.of(2026, 10, 6), 14_000_00L, emptyList<Long>(), "HDFC" to "Bills"),
+        listOf("Rahul", 2_000_00L, null, null, null, listOf(2_000_00L), null to null), listOf("LazyPay"), listOf("Rahul" to "Borrowed & lent"))
+
+    @Test fun rentLoansAndFriendsGoAlong() = test {
+        val a = Phone("a"); val b = Phone("b")
+        a.enterCredit()
+        assertEquals(credit, a.credit())
+        a.signIn(); b.signIn()
+        assertEquals("the ids changed with the account, and everything still belongs together", credit, a.credit())
+        assertEquals(credit, b.credit())
+        assertEquals(listOf(15000.0, 1, "2026-10-05", 5, "Ravi Kumar", "ravi kumar"), server.live("commitments").first { it.getString("kind") == "fixed" }.let { listOf(it.getDouble("amount"), it.getInt("every"), it.getString("starts_on"), it.getInt("due_day"), it.getString("payee"), it.getString("payee_key")) })
+        assertEquals("true or nothing, never false", setOf(true, JSONObject.NULL), server.live("payment_methods").map { it.get("pay_later") }.toSet())
+
+        val rent = b.ledger.cards().commitments.first { it.commitment.name == "House rent" }.commitment.id
+        b.ledger.payOldest(rent)
+        b.sync(); a.sync()
+        assertEquals("paid there, paid here", listOf(0L, listOf(14_000_00L)), a.ledger.cards().commitments.first { it.commitment.id == rent }.let { s -> listOf(s.counts, s.payments.map { it.amountPaise }) })
+        a.ledger.removeCommitment(rent)
+        a.sync(); b.sync()
+        assertEquals(listOf("Car loan", "Rahul"), b.ledger.cards().commitments.map { it.commitment.name })
+        assertEquals("its entry stays", setOf("Ravi Kumar", "Rahul"), b.entries().map { it.merchant }.toSet())
+    }
+
+    @Test fun aProjectWithoutCommitmentsSyncsTheRest() = test {
+        server.sql = 2
+        val a = Phone("a"); val b = Phone("b")
+        a.enterCredit(); a.enterCards(); a.sms(ZEPTO)
+        val status = a.signIn() as SyncStatus.Failed
+        assertEquals("Everything is synced except which accounts are pay later, rent, loans and other commitments, what an entry is a part of and single months of rent and loans. For those, run supabase/update.sql once in your project: Supabase, SQL Editor", status.why)
+        assertEquals("the entries are there, without what they are a part of", setOf("Zepto", "Rahul"), server.live("transactions").mapNotNull { if (it.isNull("merchant")) null else it.getString("merchant") }.toSet())
+        assertEquals("so are the pay later app, as a card, and the bill", 1 to 12000.0, server.live("payment_methods").count { it.getString("name") == "LazyPay" } to server.live("reminders").first { it.getString("kind") == "card" }.getDouble("amount"))
+        assertEquals("the app, three commitments, an entry and a month wait", 6, a.replica.toSend.first())
+        assertEquals("nothing to tell, so nothing to say", SyncStatus.Done, b.signIn())
+        a.syncer.sync()
+        assertEquals("nothing entered here is lost", credit.take(4), a.credit().take(4))
+
+        server.sql = NEWEST
+        a.sync(); b.sync()
+        assertEquals(a.credit(), b.credit())
         assertEquals(0, a.replica.toSend.first())
     }
 

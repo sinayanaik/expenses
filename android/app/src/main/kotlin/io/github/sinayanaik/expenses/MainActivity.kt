@@ -44,6 +44,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.sinayanaik.expenses.alerts.BillAlerts
 import io.github.sinayanaik.expenses.alerts.BillNotifier
 import io.github.sinayanaik.expenses.core.Filter
+import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Target
@@ -64,7 +65,10 @@ import io.github.sinayanaik.expenses.ui.HomeActions
 import io.github.sinayanaik.expenses.ui.HomeScreen
 import io.github.sinayanaik.expenses.ui.ImproveScreen
 import io.github.sinayanaik.expenses.ui.MethodsScreen
+import io.github.sinayanaik.expenses.ui.MonthForm
+import io.github.sinayanaik.expenses.ui.PaidForm
 import io.github.sinayanaik.expenses.ui.PaymentForm
+import io.github.sinayanaik.expenses.ui.PromiseForm
 import io.github.sinayanaik.expenses.ui.ReminderForm
 import io.github.sinayanaik.expenses.ui.RulesScreen
 import io.github.sinayanaik.expenses.ui.ScanScreen
@@ -73,17 +77,17 @@ import io.github.sinayanaik.expenses.ui.StatsScreen
 import io.github.sinayanaik.expenses.ui.SyncScreen
 import io.github.sinayanaik.expenses.ui.Tabs
 import io.github.sinayanaik.expenses.ui.TesterScreen
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import kotlin.time.Duration
+import kotlinx.coroutines.launch
 
 /** What Android lets the app do. */
 data class Access(
     val sms: Boolean = true,
     val notifications: Boolean = true,
-    /** Its alerts for card bills are not turned off by themselves. */
+    /** Its alerts for what is due are not turned off by themselves. */
     val bills: Boolean = true,
     /** Alerts come at the minute. */
     val exact: Boolean = true,
@@ -159,6 +163,9 @@ class MainActivity : ComponentActivity(), HomeActions {
                         when (cardForm) {
                             is CardForm.Bill -> BillForm(cardForm, model::saveBill, back)
                             is CardForm.Payment -> PaymentForm(cardForm, home?.known, model::savePayment, back)
+                            is CardForm.Promise -> PromiseForm(cardForm.form, cardForm.state, entry = false, home?.known ?: Known(), model::typed, model::promiseCategory, model::savePromise, back)
+                            is CardForm.Paid -> PaidForm(cardForm, home?.known ?: Known(), model::savePaid, back)
+                            is CardForm.Month -> MonthForm(cardForm.due, cardForm.of, model::saveMonth, model::skipMonth, model::markMonth, back)
                         }
                     }
                 } else screens.SaveableStateProvider(shown) { when (model.screen) {
@@ -170,7 +177,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                         onCategory = { row, known -> model.chooseCategory(row, known) }, messages, tabs)
                     Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::see, onMerge = model::merge, onCards = { model.openCards(CardPlace(it)) }, onBack = back, dues = model, messages, tabs)
                     Screen.Cards -> CardsScreen(model.entries.collectAsState().value, model.place, model.alertPlans.collectAsState().value, actions = model, dues = model, onSave = settings::saveMethod, onBack = back, messages, tabs)
-                    Screen.Alerts -> AlertsScreen(model.entries.collectAsState().value, model.alertPlans.collectAsState().value, model.alertsOf, access, model::setAlertPlan, onCard = model::openAlerts, onAllow = ::allowBillAlerts, onExact = ::allowExactAlarms,
+                    Screen.Alerts -> AlertsScreen(model.entries.collectAsState().value, model.alertPlans.collectAsState().value, model.alertsOf, access, model::setAlertPlan, onOne = model::openAlerts, onAllow = ::allowBillAlerts, onExact = ::allowExactAlarms,
                         onSample = { BillNotifier(this).showSample() }, onBack = back)
                     Screen.Stats -> StatsScreen(model.entries.collectAsState().value, model.period, { model.period = it }, onSee = model::see, onBudgets = model::budgets, tabs)
                     Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, onBack = back, messages)
@@ -202,8 +209,11 @@ class MainActivity : ComponentActivity(), HomeActions {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); openFrom(intent) }
 
-    /** From an alert: the card it is about. */
-    private fun openFrom(intent: Intent) { intent.data?.takeIf { it.scheme == "expenses" }?.let { model.startCards(it.schemeSpecificPart.removePrefix(CARDS).ifEmpty { null }) } }
+    /** From an alert: the card or commitment it is about. */
+    private fun openFrom(intent: Intent) {
+        val address = intent.data?.takeIf { it.scheme == "expenses" }?.schemeSpecificPart ?: return
+        model.startCards(if (address.startsWith(PROMISES)) CardPlace(commitment = address.removePrefix(PROMISES)) else CardPlace(address.removePrefix(CARDS).ifEmpty { null }))
+    }
 
     /** What the other devices changed shows up when you open the app. */
     override fun onStart() {
@@ -283,10 +293,14 @@ class MainActivity : ComponentActivity(), HomeActions {
         private const val CSV = "csv"
         private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"      // Android 13+
         private const val CARDS = "cards/"
+        private const val PROMISES = "commitments/"
         private const val TOTAL = "total"
 
         /** Opens a card, or all of them. What to open is in the address: expenses:cards/<id> */
-        fun card(context: Context, id: String?): Intent = Intent(context, MainActivity::class.java).setData(Uri.fromParts("expenses", CARDS + id.orEmpty(), null))
+        fun card(context: Context, id: String?): Intent = at(context, CARDS + id.orEmpty())
+        /** Opens rent, a loan and so on: expenses:commitments/<id> */
+        fun commitment(context: Context, id: String): Intent = at(context, PROMISES + id)
+        private fun at(context: Context, address: String) = Intent(context, MainActivity::class.java).setData(Uri.fromParts("expenses", address, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 }

@@ -11,12 +11,15 @@ class Known(
     categories: List<Category> = emptyList(),
     rules: List<Rule> = emptyList(),
     entries: List<PastEntry> = emptyList(),
+    commitments: List<Commitment> = emptyList(),
 ) {
     private val everyMethod = methods
     val methods = methods.filterNot { it.deleted || it.archived }
     val categories = categories.filterNot { it.deleted }.sortedWith(compareBy<Category> { it.sortOrder }.thenBy { it.name.lowercase() })
     val rules = rules.filterNot { it.deleted }
     val history = buildHistory(entries)
+    /** What an entry can be a part of: rent, a loan, money borrowed or lent. */
+    val commitments = commitments.filterNot { it.deleted }.sortedWith(compareBy({ it.name.lowercase() }, { it.id }))
 
     fun method(id: String?) = id?.let { methods.firstOrNull { m -> m.id == it } }
     /** Also of an archived method, which old entries still show. */
@@ -24,6 +27,7 @@ class Known(
     fun anyMethod(id: String?) = id?.let { everyMethod.firstOrNull { m -> m.id == it && !m.deleted } }
     /** Every payment method that is not deleted, archived ones too: old entries belong to their accounts. */
     val allMethods get() = everyMethod.filterNot { it.deleted }
+    fun commitment(id: String?) = id?.let { commitments.firstOrNull { c -> c.id == it } }
     fun category(id: String?) = id?.let { categories.firstOrNull { c -> c.id == it } }
 }
 

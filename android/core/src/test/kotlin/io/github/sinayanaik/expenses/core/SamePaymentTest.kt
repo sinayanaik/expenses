@@ -25,6 +25,15 @@ class SamePaymentTest {
         assertEquals("no", verdict(typed.copy(cardBill = false), card(day.plusDays(2))), "a refund, say")
     }
 
+    /** You said that the rent is paid, and the bank tells of it some days later, with a name that you did not give it. */
+    @Test fun rentToldDaysLater() {
+        val typed = Trace(349_00, "debit", day, null, "zomato", promised = true)
+        for (days in listOf(0L, 1, 5)) assertEquals("maybe", verdict(typed, trace(bank.replace("26-10", "${26 + days}-10"), day.plusDays(days))), "$days days")
+        assertEquals("no", verdict(typed.copy(date = day.minusDays(6)), trace(bank)))
+        assertEquals("no", verdict(typed.copy(promised = false, date = day.minusDays(2)), trace(bank)))
+        assertEquals("no", verdict(typed.copy(direction = "credit"), trace(bank)), "money that came back")
+    }
+
     @Test fun oneUpiPaymentToldByBankAndApp() {
         assertEquals("sure", verdict(trace(bank), trace(app)))
         assertEquals("sure", verdict(trace(bank), trace(app, day.plusDays(1))), "just after midnight")

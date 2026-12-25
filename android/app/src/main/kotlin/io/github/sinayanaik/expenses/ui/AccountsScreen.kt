@@ -62,7 +62,7 @@ fun AccountsScreen(entries: Entries?, open: String?, onOpen: (String?) -> Unit, 
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     val today = LocalDate.now()
     val shown = if (open == null) YearMonth.from(today) else month
-    val o = remember(entries, shown, today) { entries?.let { overview(it.known.allMethods, it.known, it.money, shown, today, ZoneId.systemDefault(), it.cards.cards) } }
+    val o = remember(entries, shown, today) { entries?.let { overview(it.known.allMethods, it.known, it.money, shown, today, ZoneId.systemDefault(), it.cards.cards, it.cards.totals.promised) } }
     val state = o?.accounts?.firstOrNull { it.account.id == open }
 
     if (editing != null && entries != null && o != null) {
@@ -99,7 +99,7 @@ private fun All(o: Overview, due: List<Due>, dues: DueActions, onOpen: (String?)
         item {
             Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Tile("Money you have", o.have?.let(::rupees) ?: "—", Modifier.weight(1f))
-                Tile("You owe on cards", o.owe?.let(::owedWords) ?: "—", Modifier.weight(1f), onCards, "See your cards")
+                Tile("You owe", o.owe?.let(::owedWords) ?: "—", Modifier.weight(1f), onCards, "See what you owe")
             }
         }
         if (o.have == null && o.owe == null) item { Note("Enter what each account has, and what you owe on each card, once. The app then keeps count with every entry.") }
@@ -162,7 +162,7 @@ private fun One(a: AccountState, state: CardState?, known: Known, month: YearMon
                 val linked = known.allMethods.filter { it.paysFrom == account.id && it.id != account.id }.map { it.name }
                 if (linked.isNotEmpty()) Note("Also has what you pay with ${linked.joinToString(", ")}.")
                 if (a.side == null) Note("Set under Edit which account it takes money from.")
-                Note(listOfNotNull(METHOD_TYPES.firstOrNull { it.first == account.type }?.second, account.bank, account.last4, "archived".takeIf { account.archived }).joinToString(" · "))
+                Note(listOfNotNull(typeLabel(account), account.bank, account.last4, "archived".takeIf { account.archived }).joinToString(" · "))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onEdit) { Text("Edit", color = MaterialTheme.colorScheme.primary) }
                     if (card) OutlinedButton(onBills) { Text("Its bills", color = MaterialTheme.colorScheme.primary) }

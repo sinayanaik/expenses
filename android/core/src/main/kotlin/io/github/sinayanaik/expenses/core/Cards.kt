@@ -27,10 +27,12 @@ enum class DueState { OPEN, PART, PAID }
  * A bill, an instalment or autopay, and how far it is paid. [leftPaise] is null when only a minimum is known, or nothing at all.
  * Of a card bill: [made], [due] (null when neither a message nor the card's settings say), [estimated]: worked out from your entries, no bill was
  * seen; [interest]: the minimum is paid and the day has passed, so it is not overdue, but the rest costs interest; [paidOn]: the day it was paid in full.
+ * One month of a [commitment]: [day] is when its schedule has it, [stored]: there is a row for that month, [skipped]: you said that it is not to be paid, [now]: its month has come.
  */
 data class Due(val reminder: Reminder, val account: Method?, val state: DueState, val paidPaise: Long, val leftPaise: Long?, val overdue: Boolean,
     val made: LocalDate? = null, val due: LocalDate? = reminder.dueOn, val estimated: Boolean = false, val interest: Boolean = false, val paidOn: LocalDate? = null, val late: Boolean = false,
-    val payments: List<Money> = emptyList(), val check: BillCheck? = null) {
+    val payments: List<Money> = emptyList(), val check: BillCheck? = null,
+    val commitment: Commitment? = null, val day: LocalDate? = null, val stored: Boolean = true, val skipped: Boolean = false, val now: Boolean = true) {
     val isOpen get() = state != DueState.PAID
     val totalPaise get() = reminder.amountPaise
     /** The id of the credit card in the app that this is a bill of, or null. */
@@ -43,31 +45,40 @@ data class Due(val reminder: Reminder, val account: Method?, val state: DueState
 
 /**
  * What a bill should be: the figure before it (a bill, or what you typed) and everything since. The rest, [difference], is fees, interest, or
- * entries you do not have. [from]: the first day that [sums] cover. [bankPaise]: payments that only your bank or you told of, not the card.
+ * entries you do not have. [from]: the first day that [sums] cover. [emi]: instalments, less the price of what was turned into them.
+ * [bankPaise]: payments that only your bank or you told of, not the card.
  */
 data class BillCheck(val beforePaise: Long, val beforeDay: LocalDate, val beforeBill: String?, val beforeEstimated: Boolean, val from: LocalDate, val sums: Flows, val bankPaise: Long,
-    val expected: Long, val difference: Long?)
+    val expected: Long, val difference: Long?, val emi: Long = 0)
 
 data class NextBill(val made: LocalDate, val due: LocalDate?)
 
-/** [knownOn]: the day of the last figure that you or the bank gave, and [knownBill] the bill it is from, or null when you typed it. [bills]: the newest first. */
+/** [knownOn]: the day of the last figure that you or the bank gave, and [knownBill] the bill it is from, or null when you typed it. [bills]: the newest first.
+ * [emi]: what is still to come into its bills, of purchases that it takes in instalments. [sinceEmi]: what of that came since the last bill, less what was turned into it. */
 data class CardState(val card: Method, val entries: List<Money>, val owed: Long?, val knownOn: LocalDate?, val knownBill: String?, val bills: List<Due>, val sinceDay: LocalDate?, val since: Flows,
-    val next: NextBill?, val limit: Long? = null, val left: Long? = null, val shares: List<Method> = emptyList()) {
+    val next: NextBill?, val emi: Long = 0, val sinceEmi: Long = 0, val limit: Long? = null, val left: Long? = null, val shares: List<Method> = emptyList()) {
     val bill get() = bills.firstOrNull()
     /** What the totals add up: all you owe on it, or the bill alone while the day it was made is not known. */
     val counts: Long? get() = owed ?: bill?.takeIf { it.isOpen }?.leftPaise
 }
 
-/** All cards together. [minimum] leaves out [noMinimum] bills, [due] leaves out [noAmount], and [owed] the cards in [notKnown]. Of those in [billOnly] it has only the bill. */
-data class CardTotals(val due: Long, val bills: Int, val noAmount: Int, val overdue: Int, val minimum: Long, val noMinimum: Int, val owed: Long?, val notKnown: Int, val limit: Long?, val used: Long?, val billOnly: Int)
+/**
+ * Everything together. [minimum] is of cards only and leaves out [noMinimum] bills, [due] leaves out [noAmount], and [owed] the cards in [notKnown]. Of those in [billOnly] it has only the bill.
+ * [cardBills]: how many of the [bills] are of cards. [promised]: how much of [owed] is no card's. [lent]: what others owe you.
+ */
+data class CardTotals(val due: Long, val bills: Int, val noAmount: Int, val overdue: Int, val minimum: Long, val noMinimum: Int, val owed: Long?, val notKnown: Int, val limit: Long?, val used: Long?, val billOnly: Int,
+    val cardBills: Int = bills, val promised: Long? = null, val lent: Long? = null)
 
-/** [due]: what is still to be paid or was just paid, the next one first. */
-data class Cards(val due: List<Due> = emptyList(), val cards: List<CardState> = emptyList(), val totals: CardTotals = CardTotals(0, 0, 0, 0, 0, 0, null, 0, null, null, 0))
+/** [due]: what is still to be paid or was just paid, the next one first. [commitments]: rent, loans and the others. Their months are in [due] too. */
+data class Cards(val due: List<Due> = emptyList(), val cards: List<CardState> = emptyList(), val totals: CardTotals = CardTotals(0, 0, 0, 0, 0, 0, null, 0, null, null, 0), val commitments: List<CommitmentState> = emptyList()) {
+    /** What an alert can be about: also the next month of a commitment, which is not due before its first day. */
+    val ahead: List<Due> get() = due + commitments.mapNotNull { it.next }
+}
 
 // ---- The days of a card ----------------------------------------------------------
 
 /** [day] in the month of [date], or [shift] months later. A shorter month ends earlier. */
-private fun inMonth(date: LocalDate, day: Int, shift: Long = 0): LocalDate = YearMonth.from(date).plusMonths(shift).let { it.atDay(min(day, it.lengthOfMonth())) }
+fun inMonth(date: LocalDate, day: Int, shift: Long = 0): LocalDate = YearMonth.from(date).plusMonths(shift).let { it.atDay(min(day, it.lengthOfMonth())) }
 
 /** When a bill that is due then was made, as far as the card's settings say: on its last bill day at least a week earlier. */
 fun madeBefore(card: Method, due: LocalDate): LocalDate? {
@@ -98,11 +109,12 @@ fun limitOf(card: Method, methods: List<Method>): Method {
 
 private class Figure(val day: LocalDate, val at: Instant, val paise: Long, val bill: Work?)
 /** Something that changes what you owe: [owe] is what it adds. */
-private class Move(val day: LocalDate, val at: Instant, val owe: Long, val t: Money?)
+internal class Move(val day: LocalDate, val at: Instant, val owe: Long, val t: Money?)
 private fun Move.isAfter(f: Figure) = day > f.day || (day == f.day && at > f.at)
 
 private class CardWork(val card: Method, val entries: List<Money>, start: Start?) {
-    val moves = entries.map { Move(it.date, it.addedAt ?: Instant.MIN, if (it.direction == "credit") -it.amountPaise else it.amountPaise, it) }
+    val moves = entries.mapTo(mutableListOf()) { Move(it.date, it.addedAt ?: Instant.MIN, if (it.direction == "credit") -it.amountPaise else it.amountPaise, it) }
+    val emis = mutableListOf<Emi>()
     /** Payments that only your bank or you told of, not the card. */
     val fromBank = mutableListOf<Move>()
     val figures = start?.let { mutableListOf(Figure(it.day, it.at, it.paise, null)) } ?: mutableListOf()
@@ -131,11 +143,11 @@ private class Near(val t: Money, val flow: Flow)
 
 // ---- The pass -------------------------------------------------------------------------
 
-fun cardsOf(reminders: List<Reminder>, rows: List<Money>, known: Known, today: LocalDate, zone: ZoneId): Cards {
+fun cardsOf(reminders: List<Reminder>, rows: List<Money>, known: Known, today: LocalDate, zone: ZoneId, commitments: List<Commitment> = emptyList()): Cards {
     val live = known.allMethods
     fun day(at: Instant) = at.atZone(zone).toLocalDate()
     val cards = live.filter { it.type == "credit_card" }.map { card -> entriesOf(card, live, rows).let { CardWork(card, it, startOf(card, it, zone)) } }
-    if (cards.isEmpty() && reminders.isEmpty()) return Cards()
+    if (cards.isEmpty() && reminders.isEmpty() && commitments.isEmpty()) return Cards()
 
     fun made(r: Reminder, card: CardWork?): LocalDate? {
         if (r.kind != "card") return null
@@ -143,16 +155,24 @@ fun cardsOf(reminders: List<Reminder>, rows: List<Money>, known: Known, today: L
         val made = card?.let { madeBefore(it.card, r.dueOn) } ?: return null
         return minOf(made, r.createdAt?.let(::day) ?: made)      // it cannot be made after it came
     }
-    val told = reminders.map { r ->
+    val promised = commitmentsOf(commitments, reminders, rows, today, ::day) { flowOf(it, known) == Flow.BILL }
+    val told = reminders.filter { it.id !in promised.joined }.map { r ->
         val account = accountOf(r, live)
         val card = if (r.kind == "card") cards.firstOrNull { it.card.id == account?.id } else null
         Work(r, account, card, made(r, card), r.dueOn, false)
     }
     val list = (onlyOnce(told.filter { !it.r.deleted }) + cards.flatMap { withoutMessage(it, told, today) }).sortedWith(compareBy({ it.r.dueOn }, { it.r.id }))
+    for (c in commitments.filter { it.kind == CommitmentKind.CARD_EMI && !it.deleted }) {
+        val on = cards.firstOrNull { it.card.id == c.methodId }
+        val emi = emiOf(c, on?.card, rows, if (on == null) emptyList() else list.filter { it.card === on && it.made != null && !it.estimated }.map { it.made!! }, today, ::day)
+        promised.states += emi.state
+        if (on != null) { on.moves += emi.moves; on.emis += emi }
+    }
 
     val oldest = list.minOfOrNull { minOf(it.r.dueOn, it.made ?: it.r.dueOn) }?.let { minOf(it, today) } ?: today
     val near = rows.filter { it.date >= oldest.minusDays(LATE) }.map { Near(it, flowOf(it, known)) }
-    val used = bothSides(near, cards.mapTo(HashSet()) { it.card.id })                     // one payment ticks off one bill
+    val used = promised.used                                                              // one payment ticks off one bill
+    used += bothSides(near, cards.mapTo(HashSet()) { it.card.id })
 
     fun first(b: Work) = b.made?.plusDays(1) ?: minOf(b.r.createdAt?.let(::day) ?: b.r.dueOn, b.r.dueOn.minusDays(EARLY[b.r.kind] ?: 10))
     // The next bill of a card, or of a shop, has in it what was left of this one
@@ -177,12 +197,14 @@ fun cardsOf(reminders: List<Reminder>, rows: List<Money>, known: Known, today: L
         card?.bills?.add(0, b)
     }
 
+    val blocked = cards.associate { c -> c.card.id to c.emis.sumOf { it.blocked } }
     val states = cards.map { finish(it, known, today) }.filter { !it.card.archived || it.bill?.run { !estimated && isOpen } == true }
     val shown = states.map { s ->
         val home = limitOf(s.card, live)
         val group = states.filter { !it.card.archived && limitOf(it.card, live).id == home.id }
         s.copy(limit = home.limitPaise, shares = group.filter { it !== s }.map { it.card },
-            left = if (home.limitPaise == null || s.card.archived || group.any { it.owed == null }) null else home.limitPaise - group.sumOf { it.owed!! })
+            // The limit is taken up by the whole price of a purchase on EMI, and given back with each instalment
+            left = if (home.limitPaise == null || s.card.archived || group.any { it.owed == null }) null else home.limitPaise - group.sumOf { it.owed!! + blocked.getValue(it.card.id) })
     }.sortedWith(compareBy({ s -> s.bill?.takeIf { it.isOpen && it.due != null }?.let { "0${it.due}" } ?: s.next?.let { "1${it.made}" } ?: "2" }, { it.card.name.lowercase(Locale.ROOT) }, { it.card.id }))
 
     val due = list.filter { b ->
@@ -194,10 +216,16 @@ fun cardsOf(reminders: List<Reminder>, rows: List<Money>, known: Known, today: L
             else -> b.state == DueState.PAID || next[b] == null
         }
     }.map { it.result }
-    return Cards(due, shown, totals(shown, due, live))
+    // Of a commitment every month that is not paid stays: the next one has nothing of it in it
+    val months = promised.states.filter { it.commitment.kind != CommitmentKind.LENT }.flatMap { s -> s.dues.filter { it.now && (it.isOpen || daysBetween(it.due!!, today) <= LATE) } }
+    val all = promised.states.sortedWith(compareBy({ it.commitment.name.lowercase(Locale.ROOT) }, { it.commitment.id }))
+    return Cards((due + months).sortedWith(compareBy({ it.reminder.dueOn }, { it.reminder.id })), shown, totals(shown, due, live, months, all), all)
 }
 
 fun comingUp(reminders: List<Reminder>, rows: List<Money>, known: Known, today: LocalDate, zone: ZoneId): List<Due> = cardsOf(reminders, rows, known, today, zone).due
+
+/** Instalments that came into a bill, less the price of what was turned into them. */
+private fun List<Move>.emi() = filter { it.t == null }.sumOf { it.owe }
 
 /** Two devices may each have a bill of their own for one month. The one with an SMS counts, or else the one that came last. */
 private fun onlyOnce(bills: List<Work>): List<Work> {
@@ -280,7 +308,7 @@ private fun check(b: Work, known: Known): BillCheck? {
     val expected = c.owed(before, made)
     fun List<Move>.since() = filter { it.isAfter(before) && it.day <= made }
     return BillCheck(before.paise, before.day, before.bill?.r?.id, before.bill?.estimated == true, if (before.bill != null) before.day.plusDays(1) else before.day,
-        flows(c.moves.since().mapNotNull { it.t }, known), -c.fromBank.since().sumOf { it.owe }, expected, if (b.estimated) null else b.total?.minus(expected))
+        flows(c.moves.since().mapNotNull { it.t }, known), -c.fromBank.since().sumOf { it.owe }, expected, if (b.estimated) null else b.total?.minus(expected), c.moves.since().emi())
 }
 
 /** What follows once all bills of a card are known. */
@@ -304,17 +332,23 @@ private fun finish(c: CardWork, known: Known, today: LocalDate): CardState {
     val from = last?.plusDays(1) ?: cycle?.from
     val next = cycle?.bill?.let { if (last != null && daysBetween(last, it) <= SAME_BILL) billCycle(card.billDay, it.plusDays(1)).bill else it }       // this month's was made already
     return CardState(card, c.entries, owed, given?.day, given?.bill?.r?.id, c.bills.map { it.result }, from, if (from == null) Flows() else flows(c.entries.filter { it.date >= from }, known),
-        next?.let { NextBill(it, dueAfter(card, it)) })
+        next?.let { NextBill(it, dueAfter(card, it)) }, c.emis.sumOf { it.state.left }, if (from == null) 0 else c.moves.filter { it.day >= from }.emi())
 }
 
-private fun totals(cards: List<CardState>, due: List<Due>, methods: List<Method>): CardTotals {
+private fun totals(cards: List<CardState>, due: List<Due>, methods: List<Method>, months: List<Due>, states: List<CommitmentState>): CardTotals {
     val now = cards.filter { !it.card.archived }
     // Also bills of cards that are not in the app
     val ids = methods.filter { it.type == "credit_card" }.mapTo(HashSet()) { it.id }
     val open = (cards.mapNotNull { it.bill } + due.filter { it.reminder.kind == "card" && it.account?.id !in ids }).filter { it.isOpen }
     val limits = now.filter { it.left != null }.associateBy { limitOf(it.card, methods).id }.values
-    return CardTotals(open.sumOf { it.leftPaise ?: 0 }, open.size, open.count { it.leftPaise == null }, open.count { it.overdue },
+    val dues = months.filter { it.isOpen }
+    val owing = states.filter { it.commitment.kind != CommitmentKind.LENT && !it.finished }
+    val lent = states.filter { it.commitment.kind == CommitmentKind.LENT && !it.finished }
+    val promised = if (owing.isEmpty()) null else owing.sumOf { it.counts }
+    val counted = now.mapNotNull { it.counts }
+    return CardTotals((open + dues).sumOf { it.leftPaise ?: 0 }, open.size + dues.size, open.count { it.leftPaise == null }, (open + dues).count { it.overdue },
         open.sumOf { b -> b.reminder.minPaise?.let { min(max(0, it - b.paidPaise), b.leftPaise ?: Long.MAX_VALUE) } ?: 0 }, open.count { it.reminder.minPaise == null },
-        now.mapNotNull { it.counts }.takeIf { it.isNotEmpty() }?.sum(), now.count { it.counts == null },
-        limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! }, limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! - it.left!! }, now.count { it.owed == null && it.counts != null })
+        if (counted.isEmpty() && promised == null) null else counted.sum() + (promised ?: 0), now.size - counted.size,
+        limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! }, limits.takeIf { it.isNotEmpty() }?.sumOf { it.limit!! - it.left!! }, now.count { it.owed == null && it.counts != null },
+        cardBills = open.size, promised = promised, lent = if (lent.isEmpty()) null else lent.sumOf { it.left })
 }

@@ -23,6 +23,8 @@ data class EntryForm(
     val categoryTouched: Boolean = false,
     val suggestedCategoryId: String? = null,
     val raw: String? = null,
+    /** The rent, loan or person that it is for. */
+    val commitmentId: String? = null,
 ) {
     /** Null unless it is a number above zero. */
     val amountPaise: Long? get() = parsePaise(amount)?.takeIf { it > 0 }
@@ -38,6 +40,9 @@ data class EntryForm(
     fun withMethod(id: String?) = copy(methodId = id, useNewMethod = false, filledBy = touched(Field.METHOD))
     fun withNewMethod() = copy(methodId = null, useNewMethod = newMethod != null)
     fun withCategory(id: String?) = copy(categoryId = id, categoryTouched = true, filledBy = touched(Field.CATEGORY))
+
+    /** [lending]: the category of money between friends, which is neither spent nor received. For anything else null: then the category stays. */
+    fun withCommitment(id: String?, lending: String? = null) = copy(commitmentId = id).let { if (lending == null) it else it.withCategory(lending) }
 
     fun withTag(tag: String) = copy(tags = addTag(tags, tag), tagText = "", filledBy = touched(Field.TAGS))
     fun withoutTag(tag: String) = copy(tags = tags - tag, filledBy = touched(Field.TAGS))

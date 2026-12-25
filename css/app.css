@@ -208,6 +208,7 @@ details.sms p, .notice .sms { white-space: pre-wrap; word-break: break-word; mar
 .tx.credit .tx-amt { color: var(--credit); }
 
 .hint { font-size: 13px; margin: 0; }
+button + .hint, .actions + .hint { margin-top: 8px; }
 
 /* A row you can push aside: what lies behind it says what happens when you let go */
 .swipe { position: relative; overflow: hidden; }
@@ -414,6 +415,11 @@ label.improve > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: any
 .sum-line.late .sum-value, .sum-line.late small { color: var(--danger); }
 .sum-line + .actions { margin-top: 12px; }
 .card > .limit { margin: 8px 0; }
+.card h3.both { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.card h3.both span { font-weight: 400; font-size: 14px; }
+details.accounts > summary { cursor: pointer; color: var(--muted); }
+dialog.kinds[open] { height: fit-content; }
+.kinds .opt .tx-main { gap: 2px; }
 .sms { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
 .stat > .muted { margin: 8px 0; font-size: 14px; }
 

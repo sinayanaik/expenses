@@ -8,12 +8,13 @@ import { cardsOf, dueAfter } from '../cards.js';
 import { hasRole, CARD_BILL } from '../parser/resolve.js';
 import { h, money, fromPaise, today, shortDate, plural, toast, formDialog } from './dom.js';
 import { swipeable } from './swipe.js';
-import { seeBill } from './cards.js';
+import { seeBill, seeCommitment } from './cards.js';
+import { payOldest, skipMonth } from './commitments.js';
 
-// All bills and cards, worked out in one go: { due, cards, totals } and the rows they come from. rows: what you have read already
+// All bills, cards and commitments, worked out in one go: { due, cards, commitments, totals } and the rows they come from. rows: what you have read already
 export async function cardData(rows = {}) {
-  const [transactions, methods, categories, reminders] = await Promise.all([...['transactions', 'payment_methods', 'categories'].map(t => rows[t] ?? liveRows(t)), db.reminders.toArray()]);     // also removed ones
-  return { methods, categories, rows: transactions, ...cardsOf({ reminders, rows: transactions, methods, categories, today: today() }) };
+  const [transactions, methods, categories, commitments, reminders] = await Promise.all([...['transactions', 'payment_methods', 'categories', 'commitments'].map(t => rows[t] ?? liveRows(t)), db.reminders.toArray()]);     // also removed ones
+  return { methods, categories, rows: transactions, ...cardsOf({ reminders, rows: transactions, methods, categories, commitments, today: today() }) };
 }
 export const dueList = async rows => (await cardData(rows)).due;
 
@@ -29,6 +30,7 @@ export function dueNote(c, now = today()) {
   if (c.interest) return `Was due ${on} · minimum paid, interest runs on the rest`;
   const day = r.due_on === now ? 'today' : r.due_on === addDays(now, 1) ? 'tomorrow' : null;
   return [
+    r.kind === 'borrowed' && 'Borrowed',
     auto ? `Autopay ${day ?? 'on ' + on}${c.account ? ` from ${c.account.name}` : ''}` : c.overdue ? `Overdue since ${on}` : `Due ${day ?? on}`,
     c.state === 'part' && `${fromPaise(c.paid)} paid`,
     r.amount == null ? (least(c) == null ? 'amount not known' : 'minimum') : least(c) > c.paid && `minimum ${fromPaise(least(c))}`,
@@ -81,8 +83,8 @@ export async function keepReminder({ sure, ...r }) {
 export const isKept = async r => { const same = alreadyAsked(r, live(await db.reminders.toArray()), await liveRows('payment_methods')); return !!same && !same.done_at; };
 
 const KINDS = [['bill', 'Bill'], ['card', 'Card bill'], ['loan', 'Loan'], ['autopay', 'Autopay']];
-const AMOUNT = '₹?[\\d,]+(\\.\\d{1,2})?';
-const sum = text => (text ? Number(text.replace(/[₹,]/g, '')) || null : null);
+export const AMOUNT = '₹?[\\d,]+(\\.\\d{1,2})?';
+export const sum = text => (text ? Number(text.replace(/[₹,]/g, '')) || null : null);
 
 // Opens the form. Gives { action: 'save', values } or the other button you chose, or null.
 async function ask(title, r, { isNew = false, buttons = [] } = {}) {
@@ -108,7 +110,7 @@ export async function askReminder(r) {
 // ---- A card bill ------------------------------------------------------------------
 
 // A row that is new: taking it back must leave nothing that stands for a bill
-const newBill = async row => {
+export const newBill = async row => {
   const saved = await saveRow('reminders', row);
   return [{ table: 'reminders', id: saved.id, before: { ...saved, due_on: '1970-01-01', billed_on: null, deleted_at: new Date().toISOString() } }];
 };
@@ -158,7 +160,7 @@ export async function askPayment(c) {
 
 // ---- The list ------------------------------------------------------------------
 
-export const DUE_HINT = 'Swipe right when it is paid, left to remove it. The payment’s own SMS ticks it off too. Not counted as spent.';
+export const DUE_HINT = 'Swipe right when it is paid, left to remove or skip it. The payment’s own SMS ticks it off too. Not counted as spent.';
 
 // One line. While it is open you can push it aside. redraw: shows the list again
 export function dueRow(c, redraw) {
@@ -175,9 +177,12 @@ export function dueRow(c, redraw) {
     await redraw();
     toast(`${text}: ${titleOf(c)}`, { undo: async () => { await undo(steps); await redraw(); } });
   };
-  const paid = async () => c.card ? done('Paid', c.left > 0 ? await savePayment(c.account, { amount: c.left / 100, day: today() }) : await askPayment({ card: c.account, bill: c })) : change('Paid', { done_at: now() });
+  // Money that you promised is paid with an entry too, for the oldest month that is open
+  const payNow = async () => { const p = await payOldest(c); if (!p) return false; await done(`Paid for ${shortDate(p.due.due)}`, p.steps); };
+  const paid = async () => c.commitment ? payNow() : c.card ? done('Paid', c.left > 0 ? await savePayment(c.account, { amount: c.left / 100, day: today() }) : await askPayment({ card: c.account, bill: c })) : change('Paid', { done_at: now() });
   const remove = async () => c.card ? done('Removed', await removeBill(c)) : change('Removed', { deleted_at: now() });
   const open = async () => {
+    if (c.commitment) return seeCommitment(c.commitment.id);
     if (c.card) return seeBill(c);
     const buttons = [['remove', 'Remove', 'danger'], isOpen(c) ? ['paid', 'Paid'] : c.reminder.done_at && ['unpaid', 'Not paid yet']].filter(Boolean);
     const answer = await ask('Reminder', c.reminder, { buttons });
@@ -189,7 +194,10 @@ export function dueRow(c, redraw) {
   const row = h('button', { type: 'button', class: `tx due ${c.overdue ? 'late' : ''} ${isOpen(c) ? '' : 'paid'}`, onclick: open },
     h('span', { class: 'tx-main' }, h('span', { class: 'tx-title' }, titleOf(c)), h('span', { class: 'tx-sub' }, dueNote(c))),
     h('span', { class: 'tx-amt' }, isOpen(c) && whole(c) == null ? 'Enter bill' : fromPaise(isOpen(c) ? toPay(c) : whole(c))));
-  return isOpen(c) ? swipeable(row, { right: { label: 'Paid', className: 'good', run: paid }, left: { label: 'Remove', className: 'bad', run: remove } }) : row;
+  if (!isOpen(c)) return row;
+  // A month of rent can be skipped, but a loan or what you borrowed does not go away
+  const left = !c.commitment ? { label: 'Remove', className: 'bad', run: remove } : c.commitment.kind === 'fixed' ? { label: 'Skip', className: 'bad', run: async () => done('Skipped', await skipMonth(c)) } : null;
+  return swipeable(row, { right: { label: 'Paid', className: 'good', run: paid }, left });
 }
 
 // max: how many before "See all". Without it, also what is paid.

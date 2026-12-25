@@ -582,7 +582,7 @@ def budget_and_stats():
 def accounts():
     """A balance entered once goes on with every entry"""
     open_app()
-    tap("Cards")
+    tap("Credit")
     tap("SBI Credit Card")
     tap("Enter what you owe")
     tap("What you owe on it now")
@@ -601,7 +601,7 @@ def accounts():
     tap("Accounts")
     see("₹5,100.00")
     screenshot("18-accounts")
-    tap("You owe on cards")
+    tap("You owe")
     see("You owe ₹5,100.00")
     screenshot("18-cards")
     check_app_is_healthy()
@@ -645,12 +645,12 @@ def card_alert():
     card = "HDFC Credit Card ••4321"
     open_app()
     sms(f"Your HDFC Bank Credit Card ending 4321 statement is generated. Total Amount Due: Rs.4,321.00, Minimum Amount Due: Rs.216.00. Due date: {day(4)}.")
-    tap("Cards")
+    tap("Credit")
     see("₹4,321.00")
     see("in 4 days")
     screenshot("18-card-bill")
     tap("Reminders")
-    see("Remind me of card bills")
+    see("Remind me of bills, rent and loans")
     if find("ring at the minute"):
         fail("the phone does not let it ring on time")
     screenshot("18-reminders")
@@ -672,12 +672,48 @@ def card_alert():
         wait("it says so", lambda: notified(f"Paid: {card}: ₹4,321.00, saved as a payment on the card"))
         wait("the alert is gone", lambda: not notified(f"{card} · "))
         open_app()
-        tap("Cards")
+        tap("Credit")
         wait("nothing is due any more", lambda: find("You owe in all") and not find("₹4,321.00"))
         tap("Home")
         see("₹4,321.00")                             # the payment, under Recently saved
     finally:
         set_clock()
+    check_app_is_healthy()
+
+
+@scenario
+def rent():
+    """Rent that you enter yourself is owed until it is paid, and a swipe saves the payment"""
+    open_app()
+    tap("Credit")
+    reach("+ Add what you owe")
+    see("What do you want to add?")
+    screenshot("18-what-to-add")
+    tap("Fixed payment")
+    tap("Name")
+    shell("input text House%srent")
+    tap("Amount each time")
+    shell("input text 15000")
+    shell("input keyevent KEYCODE_BACK")             # the keyboard
+    tap("Next one due on")
+    tap("OK")                                        # today
+    screenshot("18-rent-form")
+    tap("Save")
+    see("Added House rent")
+    see("You owe in all")
+    screenshot("18-credit")
+    reach("House rent")
+    see("Every payment that was due")
+    see("Record payment")
+    tap("Home")
+    see("Coming up (1)")
+    swipe("House rent", 600)
+    see("Paid for ")
+    see("₹15,000.00 at House rent")
+    tap("Credit")
+    reach("House rent")
+    see("Paid. The next one is due")
+    screenshot("18-rent-paid")
     check_app_is_healthy()
 
 

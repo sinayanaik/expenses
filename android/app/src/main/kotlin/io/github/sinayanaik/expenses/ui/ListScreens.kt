@@ -88,7 +88,7 @@ fun MethodsScreen(model: SettingsViewModel, onBack: () -> Unit) {
     val row = methods.firstOrNull { it.id == editing }
     if (editing == null || (row == null && editing != ADD)) ListPage("Payment methods", onBack, at) {
         items(methods, key = { it.id }) { m ->
-            Line(m.name, listOfNotNull(METHOD_TYPES.firstOrNull { it.first == m.type }?.second, m.bank, m.last4?.let { "••$it" }, "default".takeIf { m.isDefault }, "archived".takeIf { m.archived }).joinToString(" · "), { editing = m.id })
+            Line(m.name, listOfNotNull(typeLabel(m.toCore()), m.bank, m.last4?.let { "••$it" }, "default".takeIf { m.isDefault }, "archived".takeIf { m.archived }).joinToString(" · "), { editing = m.id })
         }
         item { Add("Add payment method") { editing = ADD } }
     } else {

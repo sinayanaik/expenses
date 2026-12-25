@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.AlertPlan
+import io.github.sinayanaik.expenses.core.CommitmentForm
+import io.github.sinayanaik.expenses.core.CommitmentKind
 import io.github.sinayanaik.expenses.core.EVERYTHING
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Method
@@ -74,6 +76,24 @@ class BackupTest {
         assertEquals(old.shown(), new.shown())
     }
 
+    @Test fun rentAndLoansAreInTheFile() = test {
+        val old = Phone(); val new = Phone()
+        val bank = old.ledger.saveMethod(Method(null, "HDFC", "bank_account", "HDFC", "4321"))
+        old.ledger.saveMethod(Method(null, "LazyPay", "credit_card", payLater = true))
+        old.ledger.saveCommitment(CommitmentForm(CommitmentKind.FIXED, "House rent", "15000", LocalDate.of(2026, 10, 5), methodId = bank))
+        old.ledger.saveCommitment(CommitmentForm(CommitmentKind.LENT, "Meera", "700", madeOn = LocalDate.of(2026, 10, 20), account = bank))
+        val rent = old.ledger.cards().commitments.first { it.commitment.name == "House rent" }
+        old.ledger.skipMonth(rent.due!!)
+        old.ledger.setAlertPlan(rent.commitment.id, AlertPlan(on = false))
+        suspend fun Phone.credit() = ledger.cards().run { commitments.map { s -> listOf(s.commitment.name, s.counts, s.dues.size, s.payments.map { it.amountPaise }, ledger.known().methodName(s.commitment.methodId)) } to totals.lent }
+        assertEquals(listOf(listOf("House rent", 0L, 0, emptyList<Long>(), "HDFC"), listOf("Meera", 700_00L, 1, listOf(700_00L), null)) to 700_00L, old.credit())
+        new.backup.import(old.backup.export())
+        assertEquals(old.credit(), new.credit())
+        assertEquals(listOf(listOf("LazyPay"), old.ledger.alertPlans().own, 1), listOf(new.ledger.known().methods.filter { it.payLater }.map { it.name }, new.ledger.alertPlans().own, new.ledger.known().categories.count { it.name == "Borrowed & lent" }))
+        new.backup.import(old.backup.export())
+        assertEquals("a second time adds nothing", old.credit(), new.credit())
+    }
+
     @Test fun addsToWhatIsHereAlready() = test {
         val old = full(); val file = old.backup.export()
         val here = Phone()
@@ -113,7 +133,7 @@ class BackupTest {
         val file = JSONObject(full().backup.export())
         assertEquals("expense-pwa", file.getString("app"))
         val tables = file.getJSONObject("tables")
-        assertEquals(setOf("payment_methods", "categories", "merchant_rules", "transactions", "reminders"), tables.keys().asSequence().toSet())
+        assertEquals(setOf("payment_methods", "categories", "merchant_rules", "commitments", "transactions", "reminders"), tables.keys().asSequence().toSet())
         val vet = tables.getJSONArray("transactions").let { a -> (0 until a.length()).map(a::getJSONObject) }.first { it.getString("merchant") == "Vet" }
         assertEquals(500.5, vet.getDouble("amount"), 0.0)
         assertEquals("""["cat"]""", vet.getJSONArray("tags").toString())

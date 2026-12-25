@@ -22,15 +22,17 @@ python3 -m http.server 8000      # any static server works
   right changes the category and left deletes. Every step has **Undo**, and **No category** shows what still needs one.
 - **Accounts.** Enter once what each account has. Every entry then moves the balance, and you can correct it at any time. A
   debit card or UPI can *take money from* an account, so that its balance stays right.
-- **Credit cards** have their own tab: what is due on all of them, the least you must pay, what you owe, and how much of your
-  limits is used. [More about it](#credit-cards).
+- **Credit** shows everything you owe on one tab: your cards with their bills and limits, pay later apps, rent and other fixed
+  payments, loans, purchases on EMI, and money you borrowed. One figure for what is due now, one for all of it.
+  More about [cards](#credit-cards) and [the others](#rent-loans-and-money-you-borrowed).
 - **Every total opens its entries.** Tap *Income*, *Refunds*, a category, a budget or a bar on Stats, and the list shows exactly
   the entries behind it, what counts and how it compares with the month before. Back leads to where you were.
 - **Cashback, refunds and card bills** are told apart from income. Paying a card bill is not spending: the purchases on the
   card are. Stats shows what you spent after refunds and cashback, and the cashback of each card.
 - **Bills and autopay under *Coming up*.** An SMS about a card bill, another bill, a loan instalment or autopay that is still to
   come is not a payment. It is kept apart with its due date and amount, and never counted as spent. When the payment's own SMS is
-  saved, the bill is ticked off or shows what is left. Swipe right if you paid it another way, left to remove it.
+  saved, the bill is ticked off or shows what is left. Swipe right if you paid it another way, left to remove it, or to skip
+  a month of rent.
 - **Money from people is not income.** A transfer from a person goes to *From people*. *Salary* is only guessed when the SMS says
   so, or for a NEFT credit from a company. What you teach it is remembered for money in and money out apart.
 - **Balances from the bank.** "Avl bal" in an SMS sets the account's balance, and later entries go on from it. Not for credit cards.
@@ -58,8 +60,35 @@ and its limit. Cards that share one limit are counted once. After that:
 - **Does it add up?** Tap a bill to compare it with the one before, plus purchases, less refunds and payments. A difference is
   fees, interest, or an entry that is missing or here twice.
 
-The app does not work out interest, card instalments (EMI) or reward points. The web app shows what is due when you open it; the
-Android app also [reminds you](#reminders-of-card-bills).
+The app does not work out interest or reward points. The web app shows what is due when you open it; the Android app also
+[reminds you](#reminders).
+
+### Rent, loans and money you borrowed
+
+Tap **+ Add what you owe** on the **Credit** tab, or **Add to Credit…** on an entry that is saved. You name each one yourself; the
+app never makes one up.
+
+| What | Counts in *You owe in all* |
+|---|---|
+| **Fixed payment:** rent, school fees, insurance. Every 1, 2, 3, 4, 6 or 12 months | From the first of the month it is due in until it is paid. A missed month stays, so two can count |
+| **Loan or EMI** | All instalments that are left. Without their number, the unpaid months only |
+| **Pay later app:** LazyPay, Simpl, Amazon Pay Later | As a credit card |
+| **Card purchase on EMI** | The instalments that are not in a bill yet. Those in a bill are part of that bill |
+| **Money you borrowed** | What you have not paid back |
+| **Money you lent** | Never. It has a total of its own, *Others owe you* |
+
+- **Paid** is worked out from your entries. The payment's SMS ticks off the oldest unpaid month when the name fits what you entered
+  under *Paid to*, or when the amount fits and it comes within a week of the due date.
+- **No SMS?** Swipe right under *Coming up*, or tap **Record payment** for another amount or a part. That saves an entry.
+- **Part of** on an entry says what it was for. For rent and loans the app then also knows the name for the next month. Money to or
+  from a friend is never guessed: it counts when you say so there.
+- **One month is different?** Tap it to change its amount or day, to skip it, or to say that it is paid without an entry. A new
+  amount under **Edit** counts from the next unpaid month on.
+- **Spending stays right.** Rent and instalments are spent when you pay them. Borrowing, lending and paying back are neither spent
+  nor received. A purchase on EMI is spent once, on the day you bought it. Its price comes off what you owe on the card, and each
+  bill then has one instalment. Until then it takes up the limit.
+
+Interest, the cost of paying a loan off early and reminders to ask for money that you lent are not included.
 
 The app runs **local-only** until you connect it to Supabase in **Settings → Connect sync**.
 Parsing, saving, the List and Stats screens and export all work without an account.
@@ -82,8 +111,8 @@ Parser tests: open `http://localhost:8000/tests/parser.html`, or run
 6. After you have created your account, turn off **Allow new users to sign up**
    in Supabase Auth settings.
 
-**Already have a project from before the Cards tab?** Run [`supabase/update.sql`](supabase/update.sql) once more in the SQL Editor,
-also if you ran it or `accounts.sql` before. It only adds the columns and the table that are missing, and changes nothing else.
+**Already have a project from before the Credit tab?** Run [`supabase/update.sql`](supabase/update.sql) once more in the SQL Editor,
+also if you ran it or `accounts.sql` before. It only adds the columns and tables that are missing, and changes nothing else.
 Until then everything your project knows keeps syncing, the rest stays on each device, and both apps say what that is.
 
 You can check Row Level Security by signing in with a second email: its list should be empty.
@@ -144,9 +173,10 @@ It does everything the web app does, and more. Use it alone, or let both share o
   - The receipt shows only the end of your card or account number. It is filled in when one of yours, and only one, ends like that.
   - When the bank does write about the same payment, its number gives it away and it is not added twice.
   - When something is hard to read, above all the amount, the card says so. Failed and pending payments are not added.
-- **Bills and autopay** are listed under **Coming up**, without a banner, as in the web app. Of credit card bills it also
-  [reminds you](#reminders-of-card-bills).
-- **Cards** shows what is due, what you owe and every bill of each [credit card](#credit-cards), as in the web app.
+- **Bills and autopay** are listed under **Coming up**, without a banner, as in the web app. Of card bills, rent and
+  loans it also [reminds you](#reminders).
+- **Credit** shows what is due and what you owe: every bill of each [credit card](#credit-cards), and
+  [rent, loans and the others](#rent-loans-and-money-you-borrowed), as in the web app.
 - **The same payment is not added twice:**
   - Scanning again leaves out what you saved, skipped or have waiting. A switch brings back what you skipped or deleted.
   - When the bank and the UPI app both write about one payment, the UPI reference number gives it away and it is asked
@@ -169,14 +199,15 @@ It does everything the web app does, and more. Use it alone, or let both share o
   on the phone and the images are not kept. The reader is Google's ML Kit, which can send Google statistics about its use, but not
   the image or its text.
 
-### Reminders of card bills
+### Reminders
 
-Three days before a credit card bill is due and on the day itself, at 9:00 am and 7:00 pm, an alert says what is to be paid. After
-the due date it comes on every day until the bill is paid. The bell on the **Cards** tab changes this, for all cards or for one:
+Three days before a card bill, rent, an instalment or money you borrowed is due and on the day itself, at 9:00 am and 7:00 pm, an
+alert says what is to be paid. After the due date it comes on every day until it is paid. The bell on the **Credit** tab changes
+this, for all of them or for one:
 
 - how many days before (0 to 10, as many as you like) and up to four times a day,
 - whether it goes on after the due date, for up to 45 days,
-- whether it also tells you when the SMS of a new bill comes. This is off at first.
+- whether it also tells you when the SMS of a new card bill comes. This is off at first.
 
 **Paid** on the alert saves the payment, and **In 3 hours** brings it back later. A bill that is paid is not announced, and its
 alert goes away. The bank's SMS about the payment is enough for that.
@@ -287,8 +318,8 @@ cd android
 ```
 
 `android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them. The
-rules for accounts, cards, totals, reminders, tidying up and the CSV are ported from `js/accounts.js`, `js/cards.js`, `js/filter.js`,
-`js/stats.js`, `js/reminders.js`, `js/tidy.js` and `js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
+rules for accounts, cards, commitments, totals, reminders, tidying up and the CSV are ported from `js/accounts.js`, `js/cards.js`,
+`js/commitments.js`, `js/filter.js`, `js/stats.js`, `js/reminders.js`, `js/tidy.js` and `js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
 Android tests to compare against. `android/app` holds the screens and the database, with the same tables as the web app.
 The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which refuses what `supabase/schema.sql` refuses.
 `android/phone_test.py` sends real SMS to an emulator and taps through the app.
@@ -296,7 +327,7 @@ The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which ref
 ## How it works
 
 ```
-index.html, css/app.css      app shell + bottom tabs (Add, List, Cards, Accounts, Stats), Settings at the top
+index.html, css/app.css      app shell + bottom tabs (Add, List, Credit, Accounts, Stats), Settings at the top
 manifest.webmanifest         install + Android share target (opens ./?text=…)
 sw.js                        offline cache
 js/app.js                    boot, tab routing, share / Ctrl+V paste handling
@@ -309,13 +340,14 @@ js/parser/resolve.js         fields -> payment method, category, fingerprint
 js/parser/brands.js          one name for each known shop, however the bank writes it
 js/parser/first.js           how the first version read an SMS. The ids of saved entries depend on it, so it never changes
 js/accounts.js               spent, income, refund, cashback or card bill; balances and bill days (pure functions)
-js/cards.js                  card bills, what is paid of them, and what you owe on each card (pure functions)
+js/cards.js                  card bills, what is paid of them, and what you owe on each card and in all (pure functions)
+js/commitments.js            rent, loans, purchases on EMI, money borrowed or lent: which months are paid and what counts (pure functions)
 js/reminders.js              bills and autopay: reading them, and which are still to be paid (pure functions)
 js/filter.js, js/stats.js    which entries a total is made of, and the totals (pure functions)
 js/tidy.js                   the shorter list of categories, merging accounts, reading saved SMS again (pure functions)
 js/csv.js                    the spreadsheet export (pure function)
 js/history.js                most-used categories and tags, last entry per merchant (pure functions)
-js/ui/                       add.js, list.js, cards.js, accounts.js, reminders.js, tidy.js, stats.js, nav.js, settings.js, dom.js, pickers.js, swipe.js, install.js
+js/ui/                       add.js, list.js, cards.js, commitments.js, accounts.js, reminders.js, tidy.js, stats.js, nav.js, settings.js, dom.js, pickers.js, swipe.js, install.js
 tests/fixtures.js            SMS samples + expected fields
 tests/*-cases.js, *-check.js samples and checks for the other rules
 tests/parser.html, run.mjs   test runners (browser / Node)

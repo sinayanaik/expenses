@@ -140,7 +140,7 @@ private fun Month(month: ThisMonth, onSee: (Filter) -> Unit, onClick: () -> Unit
 private fun Balances(have: Long?, owe: Long?, onHave: () -> Unit, onOwe: () -> Unit) = Card(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         if (have != null) Fact("Money you have", rupees(have), onClick = onHave)
-        if (owe != null) Fact("You owe on cards", owedWords(owe), onClick = onOwe)
+        if (owe != null) Fact("You owe", owedWords(owe), onClick = onOwe)
     }
 }
 

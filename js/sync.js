@@ -8,7 +8,7 @@ const NO_SUCH_TABLE = ['PGRST205', '42P01'];
 let running = null, timer = null;
 const waits = new Set();                       // what the project has no place for yet
 const listOf = words => new Intl.ListFormat('en-GB').format(words);      // "a, b and c"
-const missing = (table, error) => LATER_TABLES.includes(table) && NO_SUCH_TABLE.includes(error?.code);
+const missing = (table, error) => table in LATER_TABLES && NO_SUCH_TABLE.includes(error?.code);
 
 export function queueSync(delay = 1500) {
   clearTimeout(timer);
@@ -48,7 +48,7 @@ const toServer = (r, without) => Object.fromEntries(Object.entries(r).filter(([k
 async function send(table, rows, opts) {
   const upsert = without => supabase.from(table).upsert(rows.map(r => toServer(r, without)), opts);
   let { error } = await upsert([]);
-  if (missing(table, error)) { waits.add('reminders'); return null; }
+  if (missing(table, error)) { waits.add(LATER_TABLES[table]); return null; }
   // The project has not had the newest supabase/update.sql: leave out the last columns that came, then those before them.
   // The rest goes, and a row that has something in them waits
   const left = [...(LATER[table] ?? [])], without = [];

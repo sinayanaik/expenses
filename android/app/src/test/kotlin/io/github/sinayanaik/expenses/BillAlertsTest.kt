@@ -1,5 +1,11 @@
 package io.github.sinayanaik.expenses
 
+import io.github.sinayanaik.expenses.core.CommitmentForm
+import io.github.sinayanaik.expenses.core.CommitmentKind
+import io.github.sinayanaik.expenses.core.DueState
+import io.github.sinayanaik.expenses.core.Reminder
+import io.github.sinayanaik.expenses.ui.shortDate
+import java.time.temporal.ChronoUnit
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -188,6 +194,68 @@ class BillAlertsTest {
         assertEquals("SBI Credit Card", alert.title())
         assertTrue(alert.text(), alert.text().endsWith("amount not known"))
         assertEquals(listOf("Enter bill", "In 3 hours"), alert.actions.map { it.title })
+    }
+
+    // ---- Rent, loans and what you borrowed ----
+
+    private fun rent(inDays: Long, name: String = "House rent", kind: CommitmentKind = CommitmentKind.FIXED) = runBlocking {
+        app.ledger.saveCommitment(CommitmentForm(kind, name, "15000", today.plusDays(inDays), madeOn = today.minusDays(60)))
+        app.ledger.cards().commitments.first { it.commitment.name == name }.commitment.id
+    }
+    private fun months() = runBlocking { app.ledger.cards().commitments.single() }
+    private fun press(button: String) = shown().single { it.actions != null }.actions.first { it.title == button }.actionIntent.send()
+
+    @Test fun rentIsAnnouncedToo() {
+        val id = rent(3)
+        look(0, "08:00"); assertEquals("also before the first of its month", at(0, "09:00"), alarm())
+        look(0, "09:00")
+        val alert = shown().single()
+        assertEquals(listOf("₹15,000.00 · House rent", "Due ${shortDate(today.plusDays(3))}, in 3 days", "A payment is due"), listOf(alert.title(), alert.text(), alert.publicVersion.title()))
+        assertEquals("expenses:commitments/$id", shadowOf(alert.contentIntent).savedIntent.data!!.run { "$scheme:$schemeSpecificPart" })
+        press("Paid")
+        until("no answer") { shown().any { it.title() == "Paid: House rent" && it.text() == "₹15,000.00, saved for ${shortDate(today.plusDays(3))}" } }
+        until("still there") { shown().size == 1 }
+        assertEquals(listOf(id), runBlocking { app.ledger.entries().rows }.map { it.commitmentId })
+        until("not for the next month") { alarm() == at(ChronoUnit.DAYS.between(today, months().next!!.due!!.minusDays(3)), "09:00") }
+    }
+
+    /** The next month is open all the time, and must neither keep the alert nor be put off in place of this one. */
+    @Test fun paidInTheAppWhileItsAlertIsThere() {
+        val id = rent(0)
+        look(0, "08:00"); look(0, "09:00"); assertEquals(1, shown().size)
+        runBlocking { alerts().later(id) }
+        assertTrue(shown().isEmpty()); assertEquals(at(0, "12:00"), alarm())
+        runBlocking { app.ledger.payOldest(id) }
+        look(0, "12:00"); assertTrue("nothing about the next month yet", shown().isEmpty())
+        rent(0, "Maid"); look(0, "18:00"); look(0, "19:00"); assertEquals("₹15,000.00 · Maid", shown().single().title())
+        runBlocking { app.ledger.payOldest(app.ledger.cards().commitments.first { it.commitment.name == "Maid" }.commitment.id) }
+        look(0, "19:01"); assertTrue(shown().isEmpty())
+    }
+
+    @Test fun theOldestMonthFirst() {
+        val id = rent(-40)
+        look(0, "08:00"); look(0, "09:00")
+        val (old, new) = months().dues.map { it.due!! }
+        assertEquals("one alert for all of them", "Overdue since ${shortDate(old)}", shown().single().text())
+        press("Paid"); until("not paid") { months().dues.first().state == DueState.PAID }
+        until("the other one stays") { shown().none { it.text().startsWith("Overdue since ${shortDate(old)}") } }
+        look(0, "10:00"); look(0, "19:00")
+        assertTrue(shown().any { it.text() == "Overdue since ${shortDate(new)}" })
+        // A press on the alert of a month that is paid by now pays nothing
+        runBlocking { alerts().paid(id, old) }
+        assertEquals(1, runBlocking { app.ledger.entries().rows }.size)
+    }
+
+    @Test fun onlyWhatYouOwe() {
+        rent(3, "Meera", CommitmentKind.LENT)
+        look(0, "08:00"); assertNull("nobody is reminded to ask for money", alarm())
+        val rahul = rent(3, "Rahul", CommitmentKind.BORROWED)
+        look(0, "08:00"); assertEquals(at(0, "09:00"), alarm())
+        runBlocking { app.ledger.setAlertPlan(rahul, AlertPlan(days = setOf(1))) }
+        look(0, "08:00"); assertEquals("its own days", at(2, "09:00"), alarm())
+        // The bank writes of another bill on that day
+        runBlocking { app.ledger.setAlertPlan(null, AlertPlan(onBill = true)); alerts().arrived(Reminder("bill", "Airtel", "airtel", 999_00, null, today.plusDays(3))) }
+        assertTrue(shown().isEmpty())
     }
 
     @Test fun aPaymentToReviewIsNotMixedUpWithABill() {

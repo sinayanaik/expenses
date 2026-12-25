@@ -15,7 +15,7 @@ function moved(column, rows, from, to, tag) {
   const of = table => rows[table].filter(r => r[column] === from);
   return [
     ...of('transactions').map(t => ({ table: 'transactions', row: { id: t.id, [column]: to, ...(tag && { tags: addTag(t.tags ?? [], tag) }) } })),
-    ...of('merchant_rules').map(r => ({ table: 'merchant_rules', row: { id: r.id, [column]: to } })),
+    ...['merchant_rules', 'commitments'].flatMap(table => of(table).map(r => ({ table, row: { id: r.id, [column]: to } }))),
   ];
 }
 
@@ -47,7 +47,7 @@ export async function shorterListCard({ onDone, always = false }) {
 }
 
 async function useShorterList(after) {
-  const rows = await read('categories', 'transactions', 'merchant_rules');
+  const rows = await read('categories', 'transactions', 'merchant_rules', 'commitments');
   const plan = shorterList(rows.categories);
   if (!plan) return;
   const steps = await saveMany([
@@ -67,7 +67,7 @@ export async function mergeAccounts(from, others) {
   ]);
   const into = v && others.find(m => m.id === v.into);
   if (!into) return null;
-  const rows = await read('transactions', 'merchant_rules', 'payment_methods', 'reminders');
+  const rows = await read('transactions', 'merchant_rules', 'payment_methods', 'commitments', 'reminders');
   const moves = moved('payment_method_id', rows, from.id, into.id);
   const steps = await saveMany([
     { table: 'payment_methods', row: { id: into.id, ...mergedMethod(from, into) } },

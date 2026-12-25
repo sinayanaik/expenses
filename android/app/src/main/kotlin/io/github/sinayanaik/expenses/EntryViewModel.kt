@@ -5,15 +5,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.sinayanaik.expenses.core.Commitment
+import io.github.sinayanaik.expenses.core.CommitmentForm
+import io.github.sinayanaik.expenses.core.CommitmentKind
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.core.Money
 import io.github.sinayanaik.expenses.core.plainAmount
 import io.github.sinayanaik.expenses.data.Duplicate
 import io.github.sinayanaik.expenses.data.Ledger
 import io.github.sinayanaik.expenses.data.SaveResult
 import io.github.sinayanaik.expenses.data.Target
 import io.github.sinayanaik.expenses.data.TransactionRow
+import io.github.sinayanaik.expenses.data.toMoney
 import io.github.sinayanaik.expenses.ui.budgetNote
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -25,6 +30,11 @@ sealed interface Page {
     data object Methods : Page
     /** [balance]: what the account has now, if you ever entered it. */
     data class EditMethod(val method: Method?, val balance: Long?) : Page
+    /** What the payment is a part of: rent, a loan, money borrowed or lent. */
+    data object PartOf : Page
+    /** What to make of it on the Credit tab. */
+    data class Kinds(val entry: Money) : Page
+    data class Promise(val form: CommitmentForm, val entry: Money) : Page
 }
 
 /** The card's state. Outlives turning the phone. */
@@ -74,7 +84,7 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
     private fun formOf(row: TransactionRow) = EntryForm(
         amount = plainAmount(row.amountPaise), direction = row.direction, date = LocalDate.parse(row.occurredOn), merchant = row.merchant.orEmpty(),
         methodId = row.paymentMethodId, categoryId = row.categoryId, notes = row.notes.orEmpty(), tags = row.tags,
-        suggestedCategoryId = row.categoryId, raw = row.rawSms,
+        suggestedCategoryId = row.categoryId, raw = row.rawSms, commitmentId = row.commitmentId,
     )
 
     fun change(edit: EntryForm.() -> EntryForm) {
@@ -118,6 +128,23 @@ class EntryViewModel(private val ledger: Ledger) : ViewModel() {
     fun editMethod(m: Method?) = once { page = Page.EditMethod(m, m?.id?.let { ledger.lists().balances[it] }) }
     fun addMethod(name: String) = once { val id = ledger.methodNamed(name); known = ledger.known(); pickMethod(id) }
     fun saveMethod(m: Method) = once { val id = ledger.saveMethod(m); known = ledger.known(); pickMethod(known.method(id)?.id) }
+
+    /** What it can be a part of. What is settled is left out, unless it is that already. */
+    val commitments get() = known.commitments.filter { it.id == form?.commitmentId || it.id == original?.commitmentId || it.doneAt == null && it.kind != CommitmentKind.CARD_EMI }
+    fun pickCommitment(c: Commitment?) = once {
+        // Money between friends is neither spent nor received, so it has a category of its own
+        val lending = if (c?.kind?.isPersonal == true) ledger.lendingCategory().also { known = ledger.known() } else null
+        change { withCommitment(c?.id, lending) }
+        page = Page.Card
+    }
+
+    /** Not while something else is changed: that would be lost. */
+    val canAddToCredit get() = target is Target.Saved && original?.commitmentId == null && form == original
+    fun addToCredit() = once { (target as? Target.Saved)?.let { ledger.entry(it.id) }?.let { page = Page.Kinds(it.toMoney()) } }
+    fun pickKind(kind: CommitmentKind) { (page as? Page.Kinds)?.let { page = Page.Promise(CommitmentForm.new(kind, known, LocalDate.now(), it.entry), it.entry) } }
+    fun typed(form: CommitmentForm) { (page as? Page.Promise)?.let { page = it.copy(form = form) } }
+    fun promiseCategory(name: String) = once { val id = ledger.category(name, "expense"); known = ledger.known(); (page as? Page.Promise)?.let { typed(it.form.copy(categoryId = id)) } }
+    fun savePromise() = once { (page as? Page.Promise)?.let { ledger.saveCommitment(it.form, entryId = it.entry.id); done = "Added to Credit" } }
 
     /** Ignores a second tap while the first one is still being handled. */
     private fun once(work: suspend () -> Unit) {

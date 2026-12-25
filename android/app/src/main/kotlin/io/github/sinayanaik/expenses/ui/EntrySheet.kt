@@ -52,6 +52,7 @@ import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Field
 import io.github.sinayanaik.expenses.core.Suggestion
 import io.github.sinayanaik.expenses.core.isReceipt
+import io.github.sinayanaik.expenses.core.kindsFor
 import io.github.sinayanaik.expenses.core.topTags
 import io.github.sinayanaik.expenses.data.Target
 
@@ -66,6 +67,9 @@ fun EntrySheet(entry: EntryViewModel, onClose: () -> Unit) {
             Page.Methods -> MethodPage(entry.known, form.methodId, onPick = entry::pickMethod, onAdd = entry::addMethod,
                 onEdit = entry::editMethod, onBack = { entry.page = Page.Card })
             is Page.EditMethod -> MethodForm(page.method, entry.known, page.balance, onSave = entry::saveMethod, onBack = { entry.page = Page.Methods })
+            Page.PartOf -> PartOfPage(entry.commitments, form.commitmentId, entry::pickCommitment, onBack = { entry.page = Page.Card })
+            is Page.Kinds -> EntryKindPage(kindsFor(page.entry, entry.known), entry::pickKind, onBack = { entry.page = Page.Card })
+            is Page.Promise -> PromiseForm(page.form, here = null, entry = true, entry.known, entry::typed, entry::promiseCategory, entry::savePromise, onBack = { entry.page = Page.Kinds(page.entry) })
         }
     }
 }
@@ -121,6 +125,7 @@ private fun ColumnScope.EntryCard(entry: EntryViewModel, form: EntryForm, onClos
             SuggestionChip({ entry.change { withNewMethod() } }, { Text("Add ${newMethod.name}") })
 
         DateField(label("Date", Field.DATE), form.date) { entry.change { withDate(it) } }
+        if (entry.commitments.isNotEmpty()) PickField("Part of", known.commitment(form.commitmentId)?.name, "Nothing") { entry.page = Page.PartOf }
         Tags(entry, form, label("Tags", Field.TAGS))
         OutlinedTextField(form.notes, { entry.change { copy(notes = it) } }, Modifier.fillMaxWidth(), label = { Text("Notes") },
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences))
@@ -130,6 +135,7 @@ private fun ColumnScope.EntryCard(entry: EntryViewModel, form: EntryForm, onClos
             TextButton({ shown = !shown }) { Text("${if (shown) "Hide" else "Show"} $what") }
             if (shown) Note(sms)
         }
+        if (entry.canAddToCredit) TextButton(entry::addToCredit) { Text("Add to Credit…") }
     }
 
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {

@@ -58,6 +58,7 @@ fun parityDifferences(goldenJson: String): List<String> {
     tidy(g.getValue("tidy").jsonObject, ::check)
     reminders(g.getValue("reminders").jsonObject, ::check)
     cards(g.getValue("cards").jsonObject, ::check)
+    commitments(g.getValue("commitments").jsonObject, ::check)
     for (row in g.rows("stableIds")) check("stableId(${row.text("text")})", row.text("id"), stableId(row.text("text")!!))
     return out
 }
@@ -170,58 +171,100 @@ private fun tidy(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
 private fun instant(text: String?) = text?.let { OffsetDateTime.parse(it).toInstant() }
 private fun JsonObject.reminder() = Reminder(text("kind")!!, text("payee"), text("payee_key"), text("amount")?.let(::parsePaise), text("min_amount")?.let(::parsePaise), LocalDate.parse(text("due_on")!!),
     text("bank"), text("last4"), text("raw_sms"), maybe("sure") != "false", id = maybe("id").orEmpty(), doneAt = instant(maybe("done_at")), createdAt = instant(maybe("created_at")), deleted = maybe("deleted_at") != null,
-    methodId = maybe("payment_method_id"), billedOn = maybe("billed_on")?.let(LocalDate::parse))
+    methodId = maybe("payment_method_id"), billedOn = maybe("billed_on")?.let(LocalDate::parse), commitmentId = maybe("commitment_id"))
 /** The one that was here, with the changes that the web app makes in it. */
 private fun JsonObject.changed(by: JsonObject?) = by?.let { JsonObject(this + it).reminder() }
+
+// Balances can be below zero, which parsePaise() does not read
+private fun JsonObject.paise(key: String) = maybe(key)?.let { java.math.BigDecimal(it).movePointRight(2).longValueExact() }
+private fun JsonObject.day(key: String) = maybe(key)?.let(LocalDate::parse)
+private fun JsonObject.account() = Method(maybe("id"), maybe("name").orEmpty(), maybe("type") ?: "credit_card", maybe("bank"), maybe("last4"), (this["keywords"] as? JsonArray)?.map { it.jsonPrimitive.content }.orEmpty(),
+    archived = maybe("archived") == "true", deleted = maybe("deleted_at") != null, balancePaise = paise("balance"), balanceAt = instant(maybe("balance_at")), limitPaise = paise("credit_limit"), billDay = maybe("bill_day")?.toInt(),
+    paysFrom = maybe("pays_from"), dueDay = maybe("due_day")?.toInt(), dueAfter = maybe("due_after")?.toInt(), limitFrom = maybe("limit_from"), payLater = maybe("pay_later") == "true")
+private fun JsonObject.commitment() = Commitment(CommitmentKind.of(text("kind")!!), text("name")!!, paise("amount")!!, day("starts_on"), text("payee"), text("payee_key"), paise("price"), text("every")!!.toInt(), text("due_day")?.toInt(),
+    text("times")?.toInt(), text("times_all")?.toInt(), instant(text("counts_from")), day("made_on"), text("payment_method_id"), text("category_id"), instant(text("done_at")), text("id")!!, text("deleted_at") != null)
+private fun Flows.sums() = mapOf("spent" to spent, "income" to income, "people" to people, "refund" to refund, "cashback" to cashback, "billIn" to billIn, "billOut" to billOut, "movedIn" to movedIn, "movedOut" to movedOut, "in" to into, "out" to out)
+private fun JsonObject.sums() = filterKeys { it != "from" && it != "emi" }.mapValues { it.value.jsonPrimitive.content.toLong() }
+private fun row(of: List<Any?>) = of.map { it?.toString() }
+
+private fun answer(c: JsonObject, categories: List<Category>, zone: ZoneId): Cards {
+    val rows = c.rows("rows").map { r -> Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), r.text("merchant"), r.text("merchant_key"), r.text("category_id"), r.text("payment_method_id"),
+        addedAt = instant(r.text("created_at")), id = r.text("id")!!, refNo = r.text("ref_no"), sms = r.text("raw_sms"), fromSms = r.maybe("source") == "sms", commitmentId = r.maybe("commitment_id")) }
+    return cardsOf(c.rows("reminders").map { it.reminder() }, rows, Known(c.rows("methods").map { it.account() }, categories), LocalDate.parse(c.text("today")!!), zone, (c["commitments"] as? JsonArray)?.map { it.jsonObject.commitment() }.orEmpty())
+}
 
 /** js/cards.js */
 private fun cards(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
     val zone = ZoneId.of(g.text("zone")!!)
     val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!, role = it.text("icon")) }
-    // Balances can be below zero, which parsePaise() does not read
-    fun JsonObject.paise(key: String) = maybe(key)?.let { java.math.BigDecimal(it).movePointRight(2).longValueExact() }
-    fun JsonObject.method() = Method(maybe("id"), maybe("name").orEmpty(), maybe("type") ?: "credit_card", maybe("bank"), maybe("last4"), archived = maybe("archived") == "true", deleted = maybe("deleted_at") != null,
-        balancePaise = paise("balance"), balanceAt = instant(maybe("balance_at")), limitPaise = paise("credit_limit"), billDay = maybe("bill_day")?.toInt(), paysFrom = maybe("pays_from"),
-        dueDay = maybe("due_day")?.toInt(), dueAfter = maybe("due_after")?.toInt(), limitFrom = maybe("limit_from"))
-    fun Flows.sums() = mapOf("spent" to spent, "income" to income, "people" to people, "refund" to refund, "cashback" to cashback, "billIn" to billIn, "billOut" to billOut, "movedIn" to movedIn, "movedOut" to movedOut, "in" to into, "out" to out)
-    fun JsonObject.sums() = filterKeys { it != "from" }.mapValues { it.value.jsonPrimitive.content.toLong() }
-
-    for (c in g.rows("cases")) {
-        val name = c.text("name")
-        val rows = c.rows("rows").map { r -> Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), r.text("merchant"), r.text("merchant_key"), r.text("category_id"), r.text("payment_method_id"),
-            addedAt = instant(r.text("created_at")), id = r.text("id")!!, refNo = r.text("ref_no"), sms = r.text("raw_sms")) }
-        val ours = cardsOf(c.rows("reminders").map { it.reminder() }, rows, Known(c.rows("methods").map { it.method() }, categories), LocalDate.parse(c.text("today")!!), zone)
-        val web = c.getValue("expect").jsonObject
-        check("$name: due", web.strings("due"), ours.due.map { it.reminder.id })
-        check("$name: totals", listOf("due", "bills", "noAmount", "overdue", "minimum", "noMinimum", "owed", "notKnown", "limit", "used", "billOnly").map { web.getValue("totals").jsonObject.text(it) },
-            ours.totals.run { listOf(due, bills, noAmount, overdue, minimum, noMinimum, owed, notKnown, limit, used, billOnly).map { it?.toString() } })
-        check("$name: cards", web.rows("cards").map { it.text("id") }, ours.cards.map { it.card.id })
-        for ((w, s) in web.rows("cards").zip(ours.cards)) {
-            val known = w["known"] as? JsonObject
-            val next = w["next"] as? JsonObject
-            val since = w["since"] as? JsonObject
-            check("$name: ${s.card.id}", listOf(w.text("owed"), known?.text("day"), known?.text("bill"), w.text("limit"), w.text("left"), "${w.strings("shares")}", next?.text("made"), next?.text("due"), since?.text("from")),
-                listOf(s.owed, s.knownOn, s.knownBill, s.limit, s.left, s.shares.map { it.id }, s.next?.made, s.next?.due, s.sinceDay).map { it?.toString() })
-            if (since != null) check("$name: since the bill of ${s.card.id}", since.sums(), s.since.sums())
-            check("$name: bills of ${s.card.id}", w.rows("bills").map { b -> listOf("id", "account", "state", "paid", "left", "overdue", "interest", "made", "due", "total", "least", "estimated", "paidOn", "late").map(b::text) + "${b.strings("payments")}" },
-                s.bills.map { b -> listOf(b.reminder.id, b.account?.id, b.state.name.lowercase(), b.paidPaise, b.leftPaise, b.overdue, b.interest, b.made, b.due, b.totalPaise, b.reminder.minPaise, b.estimated, b.paidOn, b.late, b.payments.map { it.id }).map { it?.toString() } })
-            for ((x, b) in w.rows("bills").zip(s.bills)) check("$name: what the bill of ${b.made} should be", (x["check"] as? JsonObject)?.let { k ->
-                val before = k.getValue("before").jsonObject
-                listOf(before.text("paise"), before.text("day"), before.text("bill"), before.text("estimated"), k.text("from"), "${k.getValue("sums").jsonObject.sums()}", k.text("bank"), k.text("expected"), k.text("difference")) },
-                b.check?.run { listOf(beforePaise, beforeDay, beforeBill, beforeEstimated, from, sums.sums(), bankPaise, expected, difference).map { it?.toString() } })
-        }
-    }
+    for (c in g.rows("cases")) cardAnswers(c.text("name")!!, c.getValue("expect").jsonObject, answer(c, categories, zone), check)
     for (d in g.rows("days")) {
-        val card = d.getValue("card").jsonObject.method()
+        val card = d.getValue("card").jsonObject.account()
         val day = LocalDate.parse(d.text("day")!!)
         check("made and due, from $day", listOf(d.text("made"), d.text("due")), listOf(madeBefore(card, day), dueAfter(card, day)).map { it?.toString() })
     }
     for ((n, row) in g.rows("asked").withIndex()) {
         val here = row.getValue("here").jsonObject
         val r = row.getValue("r").jsonObject.reminder()
-        check("the same bill $n", listOf(row.text("asked"), row.text("key")), listOf("${alreadyAsked(r, listOf(here.reminder()), row.rows("methods").map { it.method() }) != null}", reminderKey(r)))
+        check("the same bill $n", listOf(row.text("asked"), row.text("key")), listOf("${alreadyAsked(r, listOf(here.reminder()), row.rows("methods").map { it.account() }) != null}", reminderKey(r)))
         check("what its message changes $n", here.changed(row["change"] as? JsonObject), newerWords(here.reminder(), r))
     }
+}
+
+private fun cardAnswers(name: String, web: JsonObject, ours: Cards, check: (String, Any?, Any?) -> Unit) {
+    check("$name: due", web.strings("due"), ours.due.map { it.reminder.id })
+    val totals = web.getValue("totals").jsonObject
+    check("$name: totals", listOf("due", "bills", "noAmount", "overdue", "cardBills", "promised", "lent", "minimum", "noMinimum", "owed", "notKnown", "billOnly", "limit", "used").map(totals::text),
+        ours.totals.run { row(listOf(due, bills, noAmount, overdue, cardBills, promised, lent, minimum, noMinimum, owed, notKnown, billOnly, limit, used)) })
+    check("$name: cards", web.rows("cards").map { it.text("id") }, ours.cards.map { it.card.id })
+    for ((w, s) in web.rows("cards").zip(ours.cards)) {
+        val known = w["known"] as? JsonObject
+        val next = w["next"] as? JsonObject
+        val since = w["since"] as? JsonObject
+        check("$name: ${s.card.id}", listOf(w.text("owed"), known?.text("day"), known?.text("bill"), w.text("limit"), w.text("left"), w.text("emi"), "${w.strings("shares")}", next?.text("made"), next?.text("due"), since?.text("from")),
+            row(listOf(s.owed, s.knownOn, s.knownBill, s.limit, s.left, s.emi, s.shares.map { it.id }, s.next?.made, s.next?.due, s.sinceDay)))
+        if (since != null) check("$name: since the bill of ${s.card.id}", since.text("emi") to since.sums(), "${s.sinceEmi}" to s.since.sums())
+        check("$name: bills of ${s.card.id}", w.rows("bills").map { b -> listOf("id", "account", "state", "paid", "left", "overdue", "interest", "made", "due", "total", "least", "estimated", "paidOn", "late").map(b::text) + "${b.strings("payments")}" },
+            s.bills.map { b -> row(listOf(b.reminder.id, b.account?.id, b.state.name.lowercase(), b.paidPaise, b.leftPaise, b.overdue, b.interest, b.made, b.due, b.totalPaise, b.reminder.minPaise, b.estimated, b.paidOn, b.late, b.payments.map { it.id })) })
+        for ((x, b) in w.rows("bills").zip(s.bills)) check("$name: what the bill of ${b.made} should be", (x["check"] as? JsonObject)?.let { k ->
+            val before = k.getValue("before").jsonObject
+            listOf(before.text("paise"), before.text("day"), before.text("bill"), before.text("estimated"), k.text("from"), "${k.getValue("sums").jsonObject.sums()}", k.text("emi"), k.text("bank"), k.text("expected"), k.text("difference")) },
+            b.check?.run { row(listOf(beforePaise, beforeDay, beforeBill, beforeEstimated, from, sums.sums(), emi, bankPaise, expected, difference)) })
+    }
+}
+
+/** js/commitments.js */
+private fun commitments(g: JsonObject, check: (String, Any?, Any?) -> Unit) {
+    val zone = ZoneId.of(g.text("zone")!!)
+    val changedAt = instant(g.text("now"))!!
+    val categories = g.rows("categories").map { Category(it.text("id")!!, it.text("name")!!, it.text("kind")!!, role = it.text("icon")) }
+    val answers = mutableMapOf<String, Cards>()
+    fun JsonObject.month() = listOf("id", "day", "state", "paid", "left", "overdue", "total", "now", "stored", "paidOn", "late").map(::text) + "${strings("payments")}"
+    fun Due.month() = row(listOf(reminder.id, reminder.dueOn, state.name.lowercase(), paidPaise, leftPaise, overdue, totalPaise, now, stored, paidOn, late, payments.map { it.id }))
+    for (c in g.rows("cases")) {
+        val name = c.text("name")!!
+        val ours = answer(c, categories, zone).also { answers[name] = it }
+        val web = c.getValue("expect").jsonObject
+        cardAnswers(name, web, ours, check)
+        check("$name: commitments", web.rows("commitments").map { it.text("id") }, ours.commitments.map { it.commitment.id })
+        for ((w, s) in web.rows("commitments").zip(ours.commitments)) {
+            check("$name: ${s.commitment.id}", listOf("due", "left", "counts", "timesLeft", "finished", "overdue").map(w::text) + "${w.strings("payments")}",
+                row(listOf(s.due?.reminder?.id, s.left, s.counts, s.timesLeft, s.finished, s.overdue, s.payments.map { it.id })))
+            check("$name: months of ${s.commitment.id}", w.rows("dues").map { it.month() }, s.dues.map { it.month() })
+            check("$name: after them, of ${s.commitment.id}", (w["next"] as? JsonObject)?.month() ?: w["next"]?.jsonPrimitive?.contentOrNull, s.next?.month() ?: s.nextBill?.toString())
+        }
+        // The Accounts screen says the same as the Credit screen
+        val rows = c.rows("rows").map { r -> Money(r.paise("amount")!!, r.text("direction")!!, LocalDate.parse(r.text("occurred_on")!!), categoryId = r.text("category_id"), methodId = r.text("payment_method_id"), addedAt = instant(r.text("created_at")), id = r.text("id")!!, sms = r.text("raw_sms")) }
+        val today = LocalDate.parse(c.text("today")!!)
+        val methods = c.rows("methods").map { it.account() }
+        check("$name: Accounts", ours.totals.owed, overview(methods, Known(methods, categories), rows, YearMonth.from(today), today, zone, ours.cards, ours.totals.promised).owe)
+    }
+    for (w in g.rows("goesOn")) goesOn(answers.getValue(w.text("name")!!).commitments.first(), changedAt).run {
+        check("changed: ${w.text("name")}", listOf(w.text("starts_on"), w.text("due_day"), w.text("times"), instant(w.text("counts_from"))?.toString(), "${w.strings("settled")}"), row(listOf(startsOn, dueDay, times, countsFrom, settled.map { it.due }))) }
+    for (w in g.rows("firstDays")) check("counts from, for ${w.text("day")}", instant(w.text("from")), countsFrom(LocalDate.parse(w.text("day")!!), CommitmentKind.of(w.text("kind")!!), changedAt) { it.atZone(zone).toLocalDate() })
+    for (w in g.rows("monthDays")) check("day ${w.text("day")}, ${w.text("shift")} months after ${w.text("date")}", w.text("is"), "${inMonth(LocalDate.parse(w.text("date")!!), w.text("day")!!.toInt(), w.text("shift")!!.toLong())}")
+    val later = g.getValue("payLater").jsonObject
+    check("pay later", later.texts("methodIds"), later.strings("sms").map { matchPaymentMethod(parseSms(it), later.rows("methods").map { m -> m.account() }).takeIf { m -> !m.isNew }?.method?.id })
 }
 
 /** js/reminders.js */

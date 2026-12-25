@@ -9,7 +9,10 @@ export function matchPaymentMethod(p, methods) {
     let score = 0;
     if (p.last4 && m.last4 === p.last4) score += 4;
     if (p.bank && m.bank && m.bank.toLowerCase() === p.bank.toLowerCase()) score += 2;
-    if ((m.keywords || []).some(k => raw.includes(k.toLowerCase()))) score += 3;
+    const word = (m.keywords || []).find(k => raw.includes(k.toLowerCase()));
+    if (word) score += 3;
+    // A pay later account has no number, so its name is enough. Unless the money goes there: that pays its bill
+    if (word && m.pay_later && !p.merchant?.toLowerCase().includes(word.toLowerCase())) score += 1;
     if (p.instrumentType && m.type === p.instrumentType) score += 1;
     if (score > bestScore) { best = m; bestScore = score; }
   }
@@ -31,8 +34,9 @@ export function matchPaymentMethod(p, methods) {
 
 export const CASHBACK = 'Cashback', REFUNDS = 'Refunds', CARD_BILL = 'Card bill payment', PEOPLE = 'From people';
 export const SALARY = 'Salary';
+export const LENDING = 'Borrowed & lent';                    // what you borrow, lend, and pay or get back: neither spent nor received. Made when you first need it
 
-// Whether a category is one of those four. The starter rows carry it in `icon`, so that you can rename them.
+// Whether a category is one of those with a purpose. The starter rows carry it in `icon`, so that you can rename them.
 export const hasRole = (c, role) => !!c && (c.icon === role || c.name.toLowerCase() === role.toLowerCase());
 
 // The shorter list: where the detailed starter categories went
