@@ -556,7 +556,7 @@ class ScreensTest {
             assertEquals(listOf(LocalTime.of(9, 0), LocalTime.of(19, 0)), plans().all.times)
             switch("Every day after the due date, until it is paid", false); switch("Also when the SMS of a new bill comes", true)
             assertEquals(false to true, plans().all.let { p -> p.afterDue to p.onBill })
-            scrollTo("Show a sample"); tap("Show a sample"); assertTrue(banner()!!.extras.getString("android.title")!!.startsWith("SBI Credit Card"))
+            scrollTo("Show a sample"); tap("Show a sample"); assertEquals("₹12,345.00 · SBI Credit Card", banner()!!.extras.getString("android.title"))
             scrollTo("For one card"); scrollTo("SBI Credit Card"); tap("SBI Credit Card"); see("Now as for all cards: 7 and 3 days before")
             switch("Times of its own", true); see("Remind me of card bills"); switch("Remind me of card bills", false)
             assertEquals(false to true, plans().let { p -> p.own[card]?.on to p.all.on })

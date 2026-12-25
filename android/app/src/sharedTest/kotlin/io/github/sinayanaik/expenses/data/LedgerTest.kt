@@ -720,9 +720,10 @@ class LedgerTest {
     @Test fun aBillWithoutItsDayIsAtLeastWhatYouOwe() = test {
         remind(CARD_BILL)                                        // the bank does not say when it was made, and you did not enter the bill day
         assertEquals("not all of it is known", listOf(null, null, 12_345_00L), sbi().let { listOf(it.bill!!.made, it.owed, it.bill!!.leftPaise) })
-        assertEquals("Home and Cards say the same", listOf(12_345_00L, 12_345_00L, 1, 0), ledger.cards().totals.let { listOf(ledger.home().owe, it.owed, it.billOnly, it.notKnown) })
+        assertEquals("Home and Cards say the same", 12_345_00L to 12_345_00L, ledger.home().owe to ledger.cards().totals.owed)
+        assertEquals("only the bill of one card", 1 to 0, ledger.cards().totals.let { it.billOnly to it.notKnown })
         aCard()
-        assertEquals("with the bill day", listOf(12_345_00L, 0), listOf(sbi().owed, ledger.cards().totals.billOnly))
+        assertEquals("with the bill day", 12_345_00L to 0, sbi().owed to ledger.cards().totals.billOnly)
     }
 
     @Test fun payingABillIsAnEntryLikeAnyOther() = test {
