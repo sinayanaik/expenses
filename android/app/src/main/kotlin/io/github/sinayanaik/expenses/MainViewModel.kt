@@ -10,6 +10,10 @@ import io.github.sinayanaik.expenses.alerts.BillAlerts
 import io.github.sinayanaik.expenses.core.AlertPlan
 import io.github.sinayanaik.expenses.core.AlertPlans
 import io.github.sinayanaik.expenses.core.CardState
+import io.github.sinayanaik.expenses.core.Commitment
+import io.github.sinayanaik.expenses.core.CommitmentForm
+import io.github.sinayanaik.expenses.core.CommitmentKind
+import io.github.sinayanaik.expenses.core.CommitmentState
 import io.github.sinayanaik.expenses.core.Due
 import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Known
@@ -37,6 +41,7 @@ import io.github.sinayanaik.expenses.ui.DueActions
 import io.github.sinayanaik.expenses.ui.asked
 import io.github.sinayanaik.expenses.ui.budgetNote
 import io.github.sinayanaik.expenses.ui.counted
+import io.github.sinayanaik.expenses.ui.shortDate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -58,15 +63,21 @@ enum class Screen(val under: Screen?) {
 /** What the list of entries shows. [linked]: you came from a total, so it says which one, and Back leads there. */
 data class Look(val period: Period = Period.Month(YearMonth.now()), val filter: Filter = Filter(), val linked: Boolean = false)
 
-/** What the Cards tab shows: all cards, one of them, or one of its bills. */
-data class CardPlace(val card: String? = null, val bill: String? = null)
+/** What the Credit tab shows: everything, a card, one of its bills, or one [commitment]: rent, a loan and so on. */
+data class CardPlace(val card: String? = null, val bill: String? = null, val commitment: String? = null)
 
-/** A form about a card is open. */
+/** A form on the Credit tab is open. */
 sealed interface CardForm {
     /** [bill]: the one to correct, or null for the newest. */
     data class Bill(val card: CardState, val bill: Due?) : CardForm
     /** [bill]: what is to be paid, as far as that is known. */
     data class Payment(val card: Method, val bill: Due?) : CardForm
+    /** [state]: the one to change, or null for a new one. */
+    data class Promise(val form: CommitmentForm, val state: CommitmentState? = null) : CardForm
+    /** A payment for a commitment. [more]: money that you borrowed or lent on top. */
+    data class Paid(val state: CommitmentState, val more: Boolean) : CardForm
+    /** One month of a commitment. */
+    data class Month(val due: Due, val of: Commitment) : CardForm
 }
 
 sealed interface Scan {
@@ -123,15 +134,15 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
     var opening by mutableStateOf<Target?>(null)
     /** The account on the Accounts screen, or null for all of them, and the month it shows. */
     var account by mutableStateOf<String?>(null); private set
-    private var accountOfCard = false                           // opened from the Cards tab, where Back leads again
+    private var accountOfCard = false                           // opened from the Credit tab, where Back leads again
     var accountMonth by mutableStateOf<YearMonth>(YearMonth.now())
     var place by mutableStateOf(CardPlace()); private set
-    private val placesBefore = ArrayDeque<CardPlace>()          // on the Cards tab, for Back
+    private val placesBefore = ArrayDeque<CardPlace>()          // on the Credit tab, for Back
     var cardForm by mutableStateOf<CardForm?>(null); private set
     val alertPlans: StateFlow<AlertPlans?> = ledger.alertPlans.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-    /** The card whose reminders are open, or null for those of all cards. */
+    /** The card or commitment whose reminders are open, or null for those of all of them. */
     var alertsOf by mutableStateOf<String?>(null); private set
-    private var alertsUnder = false                             // came there from those of all cards
+    private var alertsUnder = false                             // came there from those of all
 
     fun show(next: Screen) {
         if (screen == Screen.Scan) scanning?.cancel()
@@ -260,12 +271,14 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
 
     /** On a card that is in the app this is a payment like any other: it also lowers what you owe. When nobody knows how much, it asks. */
     override suspend fun paid(due: Due): Boolean = lasting {
+        val promise = due.commitment
+        if (promise != null) return@lasting ledger.payOldest(promise.id)?.also { step = Step("Paid${it.due?.let { day -> " for ${shortDate(day)}" }.orEmpty()}: ${promise.name}", it.undo) } != null
         val undo = ledger.payBill(due)
         if (undo != null) step = Step("Paid: ${due.title}", undo) else due.account?.let { cardForm = CardForm.Payment(it, due) }
         undo != null
     }
-    override suspend fun remove(due: Due): Boolean = lasting { step = Step("Removed: ${due.title}", ledger.removeBill(due)); true }
-    override fun open(due: Due) { if (due.cardId != null) openCards(CardPlace(due.cardId, due.reminder.id)) else reminding = Reminding(due.reminder, due) }
+    override suspend fun remove(due: Due): Boolean = lasting { step = if (due.commitment != null) Step("Skipped: ${due.title}", ledger.skipMonth(due)) else Step("Removed: ${due.title}", ledger.removeBill(due)); true }
+    override fun open(due: Due) { val promise = due.commitment; if (promise != null) openCards(CardPlace(commitment = promise.id)) else if (due.cardId != null) openCards(CardPlace(due.cardId, due.reminder.id)) else reminding = Reminding(due.reminder, due) }
 
     /** The buttons on the form: [work] gets the reminder that is open. */
     private fun closing(work: suspend (Reminding) -> Unit) {
@@ -277,15 +290,15 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
     fun markReminder(paid: Boolean) = closing { it.due?.let { d -> if (paid) paid(d) else step = Step("Not paid yet: ${d.title}", ledger.markPaid(d.reminder.id, false)) } }
     fun removeReminder() = closing { it.due?.let { d -> remove(d) } }
 
-    // ---- Cards ---------------------------------------------------------------------------
+    // ---- Credit --------------------------------------------------------------------------
 
     override fun openCards(to: CardPlace) {
         val from = screen
         if (from == Screen.Cards) placesBefore += place else { placesBefore.clear(); show(Screen.Cards); if (from.ordinal < Screen.Settings.ordinal) cameFrom = from }
         place = to
     }
-    /** All of them, as from the bar at the bottom. [card]: that one, as from an alert. */
-    fun startCards(card: String? = null) { placesBefore.clear(); choosing = null; reminding = null; cardForm = null; show(Screen.Cards); place = CardPlace(card) }
+    /** Everything, as from the bar at the bottom, or [at] a card or commitment, as from an alert. */
+    fun startCards(at: CardPlace = CardPlace()) { placesBefore.clear(); choosing = null; reminding = null; cardForm = null; show(Screen.Cards); place = at }
 
     override fun seeAccount(id: String) { show(Screen.Accounts); openAccount(id); accountOfCard = true }
 
@@ -314,13 +327,50 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
         place = card
     }
 
-    override fun openAlerts(card: String?) {
+    override fun addCommitment(kind: CommitmentKind) = once { cardForm = CardForm.Promise(CommitmentForm.new(kind, ledger.known(), LocalDate.now())) }
+    override fun changeCommitment(state: CommitmentState) { cardForm = CardForm.Promise(CommitmentForm.of(state), state) }
+    override fun payCommitment(state: CommitmentState, more: Boolean) { cardForm = CardForm.Paid(state, more) }
+    override fun changeMonth(due: Due) { due.commitment?.let { cardForm = CardForm.Month(due, it) } }
+    override fun openEntry(id: String) { opening = Target.Saved(id) }
+
+    fun typed(form: CommitmentForm) { (cardForm as? CardForm.Promise)?.let { cardForm = it.copy(form = form) } }
+    fun promiseCategory(name: String) = once { val id = ledger.category(name, "expense"); (cardForm as? CardForm.Promise)?.let { typed(it.form.copy(categoryId = id)) } }
+
+    fun savePromise() = once {
+        val open = cardForm as? CardForm.Promise ?: return@once
+        cardForm = null
+        step = Step("${if (open.state == null) "Added" else "Changed"} ${open.form.name.trim()}", ledger.saveCommitment(open.form, open.state?.commitment?.id))
+    }
+
+    fun savePaid(amount: Long, day: LocalDate, method: String?) = once {
+        val open = cardForm as? CardForm.Paid ?: return@once
+        cardForm = null
+        step = Step(if (open.more) "Saved" else "Payment saved", ledger.payCommitment(open.state.commitment.id, amount, day, method, open.more))
+    }
+
+    /** What you said about one month. */
+    private fun month(text: String, work: suspend (Due) -> Undo) = once {
+        val open = cardForm as? CardForm.Month ?: return@once
+        cardForm = null
+        step = Step("$text: ${open.of.name}", work(open.due))
+    }
+    fun saveMonth(amount: Long, due: LocalDate) = month("Changed") { ledger.saveMonth(it, amount, due) }
+    fun skipMonth() = month("Skipped", ledger::skipMonth)
+    fun markMonth(paid: Boolean) = month(if (paid) "Paid" else "Not paid yet") { ledger.markMonth(it, paid) }
+
+    override fun settle(state: CommitmentState, done: Boolean) = once { step = Step("${if (done) "Settled" else "Open again"}: ${state.commitment.name}", ledger.settle(state.commitment.id, done)) }
+    override fun removeCommitment(state: CommitmentState) = once {
+        step = Step("Removed ${state.commitment.name}", ledger.removeCommitment(state.commitment.id))
+        place = placesBefore.removeLastOrNull() ?: CardPlace()       // it is gone
+    }
+
+    override fun openAlerts(of: String?) {
         alertsUnder = screen == Screen.Alerts
-        alertsOf = card
+        alertsOf = of
         if (!alertsUnder) show(Screen.Alerts)
     }
 
-    fun setAlertPlan(card: String?, plan: AlertPlan?) { viewModelScope.launch { ledger.setAlertPlan(card, plan); BillAlerts(app).check() } }
+    fun setAlertPlan(of: String?, plan: AlertPlan?) { viewModelScope.launch { ledger.setAlertPlan(of, plan); BillAlerts(app).check() } }
 
     // ---- The list with ticks -------------------------------------------------------------
 

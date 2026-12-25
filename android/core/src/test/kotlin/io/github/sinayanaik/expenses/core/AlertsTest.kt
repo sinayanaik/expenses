@@ -37,6 +37,12 @@ class AlertsTest {
         assertNull(nextAlert(listOf(promised(CommitmentKind.BORROWED, null), promised(CommitmentKind.FIXED, "2026-12-28", DueState.PAID)), plans(), at("2026-12-20T12:00")))
     }
 
+    @Test fun anAlertHasItsTime() {
+        val bill = Due(Reminder("bill", "x", null, 1, null, day("2026-12-28")), null, DueState.OPEN, 0, 1, false)
+        assertEquals(listOf(false, true, true), listOf("2026-12-24", "2026-12-25", "2027-01-20").map { AlertPlan().hasBegun(bill, day(it)) })
+        assertEquals(listOf(false, true), listOf("2026-12-27", "2026-12-28").map { AlertPlan(days = emptySet()).hasBegun(bill, day(it)) })
+    }
+
     @Test fun onlyUntilTheDueDate() = assertEquals(listOf("2026-12-25T09:00", "2026-12-25T19:00", "2026-12-28T09:00", "2026-12-28T19:00"), rings(listOf(bill("2026-12-28")), plans(AlertPlan(afterDue = false)), "2026-12-20T12:00"))
 
     @Test fun yourOwnDaysAndTimes() {

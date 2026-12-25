@@ -90,11 +90,11 @@ private val FLICK = 900.dp                                       // per second: 
 private val FLICKED = 40.dp                                      // ... once the row has come this far
 
 /**
- * A row you can push aside: [right] is what a push to the right does. Give [row] the modifier it gets: it has the same
+ * A row you can push aside: [right] is what a push to the right does. Without [left] it does not move that way. Give [row] the modifier it gets: it has the same
  * two steps as actions for screen readers.
  */
 @Composable
-fun SwipeRow(right: Swipe, left: Swipe, modifier: Modifier = Modifier, row: @Composable (Modifier) -> Unit) {
+fun SwipeRow(right: Swipe, left: Swipe?, modifier: Modifier = Modifier, row: @Composable (Modifier) -> Unit) {
     val scope = rememberCoroutineScope()
     var x by remember { mutableFloatStateOf(0f) }                // moves with the finger at once, so that letting go sees where it is
     var width by remember { mutableIntStateOf(0) }
@@ -109,7 +109,7 @@ fun SwipeRow(right: Swipe, left: Swipe, modifier: Modifier = Modifier, row: @Com
         sliding = scope.launch {
             if (width == 0 || !flicked && abs(from) < width * FAR) return@launch slide(0f)
             slide(if (from > 0) width.toFloat() else -width.toFloat())
-            finish(if (from > 0) right else left)
+            (if (from > 0) right else left)?.let { finish(it) }
         }
     }
 
@@ -117,9 +117,9 @@ fun SwipeRow(right: Swipe, left: Swipe, modifier: Modifier = Modifier, row: @Com
         val side = if (x > 0) right else if (x < 0) left else null
         if (side != null) Box(Modifier.matchParentSize().background(if (abs(x) >= width * FAR) side.color else Color.Gray).padding(horizontal = 20.dp).clearAndSetSemantics { },
             contentAlignment = if (side === right) Alignment.CenterStart else Alignment.CenterEnd) { Text(side.label, color = Color.White, style = MaterialTheme.typography.labelLarge) }
-        Box(Modifier.offset { IntOffset(x.roundToInt(), 0) }.draggable(rememberDraggableState { x += it }, Orientation.Horizontal,
+        Box(Modifier.offset { IntOffset(x.roundToInt(), 0) }.draggable(rememberDraggableState { x = if (left == null) (x + it).coerceAtLeast(0f) else x + it }, Orientation.Horizontal,
             onDragStarted = { sliding?.cancel() }, onDragStopped = { letGo(it) })) {
-            row(Modifier.semantics { customActions = listOf(right, left).map { CustomAccessibilityAction(it.label) { scope.launch { finish(it) }; true } } })
+            row(Modifier.semantics { customActions = listOfNotNull(right, left).map { CustomAccessibilityAction(it.label) { scope.launch { finish(it) }; true } } })
         }
     }
 }
@@ -166,9 +166,12 @@ fun PickField(label: String, value: String?, placeholder: String, onClick: () ->
 }
 
 @Composable
-fun Section(title: String, content: @Composable ColumnScope.() -> Unit) = Card(Modifier.fillMaxWidth()) {
+fun Section(title: String, sum: String? = null, content: @Composable ColumnScope.() -> Unit) = Card(Modifier.fillMaxWidth()) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Row {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+            if (sum != null) Text(sum, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         content()
     }
 }

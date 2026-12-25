@@ -48,6 +48,9 @@ private fun remindsOn(day: LocalDate, bill: Due, plan: AlertPlan): Boolean {
         else plan.afterDue && -before <= STOP_AFTER && !(bill.estimated && bill.totalPaise == null)
 }
 
+/** Whether the first of its days has come, or it is overdue. */
+fun AlertPlan.hasBegun(bill: Due, today: LocalDate) = daysBetween(today, bill.due!!) <= (days.maxOrNull() ?: 0)
+
 /** The first time after [now] at which you want to hear of one of these [bills], as things are now. */
 fun nextAlert(bills: List<Due>, plans: AlertPlans, now: LocalDateTime): LocalDateTime? = bills.toRemindOf().mapNotNull { bill ->
     val plan = plans.of(bill)

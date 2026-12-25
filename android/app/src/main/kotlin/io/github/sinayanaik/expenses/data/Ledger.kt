@@ -165,7 +165,7 @@ data class Improvement(val row: TransactionRow, val better: Better)
 data class Pasted(val payments: List<Review>, val reminders: List<Reminder> = emptyList())
 
 /** What was saved for a month of rent or a loan. [due]: the month, which is always the oldest one that is not paid. */
-data class PaidFor(val due: LocalDate?, val undo: Undo)
+data class PaidFor(val due: LocalDate?, val amountPaise: Long, val undo: Undo)
 
 /** Several payments saved in one go. */
 data class SavedAll(val count: Int, val undo: Undo)
@@ -880,7 +880,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     suspend fun payOldest(id: String): PaidFor? = db.withTransaction {
         val state = cards().commitments.firstOrNull { it.commitment.id == id } ?: return@withTransaction null
         val b = state.open ?: return@withTransaction null
-        PaidFor(b.due, entryFor(state.commitment, b.leftPaise!!, now().day(), state.commitment.methodId))
+        PaidFor(b.due, b.leftPaise!!, entryFor(state.commitment, b.leftPaise!!, now().day(), state.commitment.methodId))
     }
 
     /** A month is only kept when something about it is different. */

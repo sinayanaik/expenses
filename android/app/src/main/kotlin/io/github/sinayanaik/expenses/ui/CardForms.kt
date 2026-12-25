@@ -1,5 +1,6 @@
 package io.github.sinayanaik.expenses.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -32,15 +33,15 @@ import io.github.sinayanaik.expenses.core.rupees
 import java.time.LocalDate
 
 @Composable
-private fun Sum(value: String, label: String, note: String? = null, onChange: (String) -> Unit) = OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, prefix = { Text("₹") }, singleLine = true,
+internal fun Sum(value: String, label: String, note: String? = null, onChange: (String) -> Unit) = OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, prefix = { Text("₹") }, singleLine = true,
     isError = value.isNotBlank() && parsePaise(value) == null, supportingText = note?.let { { Text(it) } }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal))
 
 @Composable
-private fun ColumnScope.Fields(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+internal fun ColumnScope.Fields(scroll: ScrollState = rememberScrollState(), content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
 
 @Composable
-private fun SaveButton(enabled: Boolean, onSave: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
+internal fun SaveButton(enabled: Boolean, onSave: () -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp)) {
     Spacer(Modifier.weight(1f))
     Button(onSave, enabled = enabled) { Text("Save") }
 }

@@ -1,5 +1,10 @@
 package io.github.sinayanaik.expenses
 
+import io.github.sinayanaik.expenses.core.CommitmentForm
+import io.github.sinayanaik.expenses.core.CommitmentKind
+import io.github.sinayanaik.expenses.core.Method
+import io.github.sinayanaik.expenses.data.SaveResult
+import androidx.compose.ui.test.assertIsEnabled
 import android.Manifest
 import android.app.NotificationManager
 import android.app.job.JobScheduler
@@ -284,7 +289,7 @@ class ScreensTest {
         add("1002", "Zepto", "Groceries", "SBI Credit Card")
         main {
             tab("Accounts"); see("Enter what each account has, and what you owe on each card, once.")
-            tap("You owe on cards"); see("You owe in all"); see("Enter the day its bill is made"); see("What you owe is not known yet")
+            tap("You owe"); see("You owe in all"); see("Enter the day its bill is made"); see("What you owe is not known yet")
             tap("SBI Credit Card"); see("No bill yet"); see("Add the day its bill is made, when it is due and its limit under Edit.")
             tap("Enter what you owe"); see("Edit payment method")
             type("What you owe on it now", "5,000"); type("Credit limit", "50000"); type("Day the bill is made", "35")
@@ -295,7 +300,7 @@ class ScreensTest {
             picture("account-form")
             tap("Save"); see("₹5,000.00"); see("₹45,000.00 left of ₹50,000.00"); see("This bill")
             back(it); see("You owe in all")
-            back(it); see("You owe on cards"); see("₹5,000.00")
+            back(it); see("You owe"); see("₹5,000.00")
             scrollTo("+ Add account"); tap("+ Add account"); see("New payment method")
             type("Name", "Savings"); type("What is in it now", "20000.50"); tap("Save")
             see("₹20,000.50")
@@ -310,8 +315,8 @@ class ScreensTest {
             add("25", null, "Cashback", "SBI Credit Card", "credit")
             see("₹19,500.00"); see("₹1,975.00")
             picture("accounts")
-            tap("You owe on cards"); see("You owe in all"); see("₹1,975.00"); back(it); see("Money you have")
-            tab("Cards"); tap("SBI Credit Card"); scrollTo("What came and went by month"); tap("What came and went by month")
+            tap("You owe"); see("You owe in all"); see("₹1,975.00"); back(it); see("Money you have")
+            tab("Credit"); tap("SBI Credit Card"); scrollTo("What came and went by month"); tap("What came and went by month")
             see("Bills you paid"); see("+₹3,000.00"); see("₹977.00")
             picture("account")
             tap("Edit"); see("Edit payment method"); type("Name", "SBI Card"); tap("Save")
@@ -498,7 +503,7 @@ class ScreensTest {
         main {
             row("minimum ₹617.00").performClick()              // under Coming up
             scrollTo("How it adds up"); scrollTo("Original SMS"); back(it); see("Recently saved")
-            tab("Cards"); see("Due now"); see("₹12,345.00"); see("in 5 days"); see("You owe ₹12,845.00"); see("₹87,155.00 left of ₹1,00,000.00"); see("3 days before and on the day, at 9:00 am and 7:00 pm")
+            tab("Credit"); see("Due now"); see("₹12,345.00"); see("in 5 days"); see("You owe ₹12,845.00"); see("₹87,155.00 left of ₹1,00,000.00"); see("3 days before and on the day, at 9:00 am and 7:00 pm")
             picture("cards")
             row("in 5 days").performClick(); scrollTo("This bill"); see("5 days left"); see("₹617.00")
             picture("card")
@@ -526,7 +531,7 @@ class ScreensTest {
     @Test fun enterABillThatNoMessageToldOf() {
         runBlocking { app.ledger.known().methods.first().let { app.ledger.saveMethod(it.copy(billDay = LocalDate.now().minusDays(3).dayOfMonth, dueAfter = 18)) } }
         main {
-            tab("Cards"); see("Enter bill"); tap("SBI Credit Card"); see("No message told of its amount")
+            tab("Credit"); see("Enter bill"); tap("SBI Credit Card"); see("No message told of its amount")
             picture("card-without-amount")
             scrollTo("Enter bill"); tap("Enter bill"); see("Bill of SBI Credit Card")
             type("Total due", "8000"); type("Minimum due", "400"); tap("Save")
@@ -546,8 +551,8 @@ class ScreensTest {
         }
         fun chip(label: String, to: Boolean) { tap(label); until("\"$label\" did not change") { ui.onAllNodes((if (to) isSelected() else isNotSelected()) and hasText(label)).fetchSemanticsNodes().isNotEmpty() } }
         main {
-            tab("Cards"); await(hasContentDescription("Reminders")).performClick()
-            see("Remind me of card bills"); see("9:00 am"); picture("reminders")
+            tab("Credit"); await(hasContentDescription("Reminders")).performClick()
+            see("Remind me of bills, rent and loans"); see("9:00 am"); picture("reminders")
             chip("7", true); chip("On the day", false)
             assertEquals(setOf(7, 3), plans().all.days)
             tap("9:00 am"); see("Cancel"); picture("reminder-time"); tap("Remove"); until("still there") { !has("9:00 am") }
@@ -557,13 +562,13 @@ class ScreensTest {
             switch("Every day after the due date, until it is paid", false); switch("Also when the SMS of a new bill comes", true)
             assertEquals(false to true, plans().all.let { p -> p.afterDue to p.onBill })
             scrollTo("Show a sample"); tap("Show a sample"); assertEquals("₹12,345.00 · SBI Credit Card", banner()!!.extras.getString("android.title"))
-            scrollTo("For one card"); scrollTo("SBI Credit Card"); tap("SBI Credit Card"); see("Now as for all cards: 7 and 3 days before")
-            switch("Times of its own", true); see("Remind me of card bills"); switch("Remind me of card bills", false)
+            scrollTo("For one of them"); scrollTo("SBI Credit Card"); tap("SBI Credit Card"); see("Now as for all: 7 and 3 days before")
+            switch("Times of its own", true); see("Remind me of bills, rent and loans"); switch("Remind me of bills, rent and loans", false)
             assertEquals(false to true, plans().let { p -> p.own[card]?.on to p.all.on })
             picture("reminders-of-a-card")
-            back(it); scrollTo("For one card"); see("Off"); back(it); see("You owe in all")
+            back(it); scrollTo("For one of them"); see("Off"); back(it); see("You owe in all")
             tap("SBI Credit Card"); scrollTo("Its own reminders"); tap("Its own reminders"); switch("Times of its own", false)
-            assertTrue("as for all cards again", plans().own.isEmpty())
+            assertTrue("as for all again", plans().own.isEmpty())
         }
     }
 
@@ -571,6 +576,130 @@ class ScreensTest {
         val card = aCardWithABill()
         ActivityScenario.launch<MainActivity>(MainActivity.card(app, card)).use {
             see("This bill"); see("Record payment"); back(it); see("Recently saved")
+        }
+    }
+
+    // ---- Rent, loans and the others --------------------------------------------------------------
+
+    private fun promised(name: String) = runBlocking { app.ledger.cards().commitments.first { it.commitment.name == name } }
+    private fun promise(form: CommitmentForm) = runBlocking { app.ledger.saveCommitment(form); promised(form.name).commitment.id }
+    /** What is being changed is on screen only after it was read again. */
+    private fun soon(what: String, check: () -> Boolean) = until("not $what", check)
+    private val today: LocalDate = LocalDate.now()
+    /** It covers what is at the bottom. */
+    private fun noMessage() = until("the message stays") { ui.mainClock.advanceTimeBy(1_000); !has("Undo") }
+    /** The calendar opens at the day that is there, or today. */
+    private fun day(field: String) { ui.onNode(hasText(field) and hasClickAction()).performScrollTo().performClick(); ui.waitForIdle(); tap("OK") }
+
+    @Test fun rentFromTheFormToThePayment() {
+        main {
+            tab("Credit"); see("Minimum on cards"); scrollTo("+ Add what you owe"); tap("+ Add what you owe")
+            see("What do you want to add?"); see("Card purchase on EMI"); picture("credit-kinds"); tap("Fixed payment")
+            see("Next one due on"); ui.onNodeWithText("Save").assertIsNotEnabled()
+            type("Name", "House rent"); type("Amount each time", "15,000"); day("Next one due on")
+            ui.onNodeWithText("Save").assertIsEnabled()
+            type("How many are left", "601"); ui.onNodeWithText("Save").assertIsNotEnabled(); type("How many are left", "")
+            type("Paid to", "Ravi Kumar"); picture("rent-form")
+            scrollAndTap("Category"); see("Search or add"); see("Bills"); assertTrue("only what you spend on", !has("Salary")); tap("Groceries")
+            see("Next one due on"); tap("Save")
+            see("Added House rent"); see("₹15,000.00"); scrollTo("Fixed payments"); picture("credit")
+            assertEquals(listOf(15_000_00L, today, "Ravi Kumar", "Groceries"), promised("House rent").let { s -> listOf(s.counts, s.due!!.due, s.commitment.payee, runBlocking { app.ledger.known() }.category(s.commitment.categoryId)?.name) })
+            tap("House rent"); see("Due ${shortDate(today)}, today"); see("₹15,000.00 every month on the"); see("Paid to Ravi Kumar."); picture("rent")
+            scrollTo("Every payment that was due"); scrollTo("Due ${shortDate(today.plusMonths(1))}"); see("Counts from the first of its month")
+            row("Due ${shortDate(today)}").performClick(); see("House rent, due ${shortDate(today)}"); picture("month-form"); type("Amount this time", "14000"); tap("Save")
+            see("Changed: House rent"); soon("changed") { promised("House rent").counts == 14_000_00L }
+            tap("Undo"); soon("as before") { promised("House rent").counts == 15_000_00L }
+
+            scrollTo("Record payment"); tap("Record payment"); see("Payment for House rent"); type("Amount", "5000"); picture("commitment-payment"); tap("Save")
+            see("Payment saved"); see("₹5,000.00 paid"); see("₹10,000.00")
+            back(it); see("You owe in all"); tab("Home")
+            see("Coming up (1)"); picture("home-with-rent"); right("House rent"); see("Paid for ${shortDate(today)}: House rent"); soon("paid") { promised("House rent").due == null }
+            see("You owe"); scrollTo("₹10,000.00 at Ravi Kumar")
+            tab("Credit"); tap("House rent"); see("Paid. The next one is due ${shortDate(today.plusMonths(1))}"); scrollTo("Entries that you put here"); scrollTo("₹10,000.00")
+
+            noMessage(); scrollTo("It has ended"); tap("It has ended"); see("Settled: House rent"); see("Open again"); back(it)
+            noMessage(); scrollTo("Show 1 settled"); tap("Show 1 settled"); scrollTo("House rent"); tap("House rent"); scrollTo("Open again"); tap("Open again"); soon("open") { !promised("House rent").finished }
+            noMessage(); scrollTo("Edit"); tap("Edit"); see("Change House rent"); type("Name", "Flat"); tap("Save"); see("Changed Flat")
+            noMessage(); scrollTo("Remove"); tap("Remove"); see("Removed Flat"); see("You owe in all")
+            tap("Undo"); see("Flat")
+        }
+        assertEquals("spent, whatever became of it", listOf(10_000_00L, 5_000_00L), everything().map { it.amountPaise })
+    }
+
+    @Test fun skipAMonthButNotALoan() {
+        promise(CommitmentForm(CommitmentKind.FIXED, "Maid", "3000", today))
+        promise(CommitmentForm(CommitmentKind.LOAN, "Car loan", "8500", today, times = "9", timesAll = "36"))
+        main {
+            see("Coming up (2)")
+            assertEquals("a loan does not go away", listOf(listOf("Paid", "Skip"), listOf("Paid")), listOf("Maid", "Car loan").map { name -> row(name).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { a -> a.label } })
+            left("Car loan"); assertEquals(76_500_00L, promised("Car loan").counts); see("Coming up (2)")
+            left("Maid"); see("Skipped: Maid"); see("Coming up (1)"); assertEquals(0L, promised("Maid").counts)
+            tap("Undo"); see("Coming up (2)")
+            row("Car loan").performClick(); see("9 of 36 instalments are left."); see("₹76,500.00"); picture("loan"); back(it)
+            row("Maid").performClick(); scrollTo("Tap one to change"); row("Due ${shortDate(today)}").performClick(); tap("Paid, no entry"); see("Paid: Maid"); soon("paid") { promised("Maid").due == null }
+            row("Due ${shortDate(today)}").performClick(); tap("Not paid yet"); soon("open") { promised("Maid").due != null }
+        }
+        assertTrue(everything().isEmpty())
+    }
+
+    @Test fun moneyBetweenFriends() {
+        runBlocking { app.ledger.saveMethod(Method(null, "HDFC", "bank_account", "HDFC", "4321", balancePaise = 50_000_00)) }
+        main {
+            tab("Credit"); scrollTo("+ Add what you owe"); tap("+ Add what you owe"); tap("Money you lent")
+            type("To whom", "Meera"); type("How much in all", "700"); scrollAndTap("HDFC"); see("Choose one only when its own SMS is not in the app."); picture("lent-form"); tap("Save")
+            see("Added Meera"); scrollTo("Others owe you"); tap("Meera"); see("Still to come back"); see("Since ${shortDate(today)}")
+            tap("Lent more"); see("Lent Meera more"); type("Amount", "300"); tap("Save"); see("₹1,000.00")
+            tap("Money came back"); see("Meera paid back"); see("Also put it in"); type("Amount", "400"); tap("Save"); see("₹600.00"); see("₹400.00 paid back")
+            scrollTo("What went back and forth"); picture("lent"); scrollTo("+₹400.00")
+        }
+        assertEquals("never what you owe, and not spent", listOf(null, 0L, 600_00L), runBlocking { listOf(app.ledger.home().owe, app.ledger.home().month.spentPaise, app.ledger.cards().totals.lent) })
+    }
+
+    @Test fun anEntryIsPartOfSomething() {
+        val rent = promise(CommitmentForm(CommitmentKind.FIXED, "House rent", "15000", today))
+        promise(CommitmentForm(CommitmentKind.BORROWED, "Rahul", "2000", madeOn = today))
+        val review = waiting("Rs.15,500.00 debited from A/c XX4321 on ${on(0)} to RAVI KUMAR. UPI Ref 512345678901. -HDFC Bank")
+        card(Target.Waiting(review.id)).use {
+            see("Check this payment"); scrollAndTap("Part of"); see("Fixed payments"); see("You borrowed"); picture("part-of")
+            tap("Rahul"); see("Borrowed & lent"); scrollAndTap("Part of"); tap("House rent"); ui.onNode(hasText("House rent") and hasClickAction()).assertExists(); tap("Save"); soon("saved") { everything().isNotEmpty() }
+        }
+        assertEquals(listOf(rent, null, "RAVI KUMAR"), listOf(everything().single().commitmentId, promised("House rent").due, promised("House rent").commitment.payee))
+        card(Target.Saved(everything().single().id)).use { see("Edit entry"); assertTrue("it is one already", !has("Add to Credit…")) }
+    }
+
+    @Test fun fromAnEntryToCredit() {
+        val card = aCardWithABill()
+        runBlocking { app.ledger.saveMethod(app.ledger.known().method(card)!!.copy(billDay = today.minusDays(13).dayOfMonth)) }     // its bill was made then
+        val phone = runBlocking { (app.ledger.save(Target.Manual, EntryForm(amount = "24000", date = today, merchant = "Croma", methodId = card)) as SaveResult.Saved).row.id }
+        card(Target.Saved(phone)).use {
+            see("Edit entry"); scrollAndTap("Add to Credit…"); see("What is it?"); see("It comes again"); see("I lent this money"); picture("entry-to-credit"); tap("The card takes it in instalments")
+            see("Card purchase on EMI"); see("Turned into EMI on"); ui.onNodeWithText("Save").assertIsNotEnabled()
+            type("In each bill", "2150"); type("In how many bills", "12")
+            picture("emi-form"); tap("Save"); soon("added") { runBlocking { app.ledger.cards().commitments.size } == 1 }
+        }
+        assertEquals(listOf(25_800_00L, phone), promised("Croma").let { listOf(it.counts, it.payments.single().id) })
+        main {
+            tab("Credit"); scrollTo("Card purchases on EMI"); picture("credit-with-emi"); scrollTo("Credit cards"); tap("SBI Credit Card"); see("Besides that, ₹25,800.00 is still to come into its bills")
+            scrollTo("Turned into EMI"); see("+₹24,000.00"); scrollTo("On EMI"); picture("card-with-emi"); row("Croma").performClick(); see("12 of 12 still to come"); see("The price was ₹24,000.00.")
+            scrollTo("The purchase"); picture("emi"); tap("See the card"); see("This bill")
+        }
+    }
+
+    @Test fun aPayLaterApp() {
+        main {
+            tab("Credit"); scrollTo("+ Add what you owe"); tap("+ Add what you owe"); tap("Pay later app"); see("New payment method")
+            assertTrue("no number", !has("Last 4 digits")); type("Name", "LazyPay"); type("What you owe on it now", "1200"); type("Day the bill is made", "1"); picture("pay-later-form"); tap("Save")
+            scrollTo("Pay later"); see("LazyPay"); see("You owe ₹1,200.00")
+        }
+        assertEquals(true, runBlocking { app.ledger.known().methods.first { it.name == "LazyPay" }.payLater })
+        settingsOf { tap("Payment methods"); see("LazyPay"); see("Pay later app") }
+    }
+    private fun settingsOf(block: () -> Unit) = main { settings(); block() }
+
+    @Test fun anAlertOpensTheRent() {
+        val rent = promise(CommitmentForm(CommitmentKind.FIXED, "House rent", "15000", today))
+        ActivityScenario.launch<MainActivity>(MainActivity.commitment(app, rent)).use {
+            see("Every payment that was due"); scrollTo("Reminders"); tap("Reminders"); see("Only for this"); see("House rent"); back(it); see("Every payment that was due"); back(it); see("Recently saved")
         }
     }
 
@@ -813,7 +942,7 @@ class ScreensTest {
         main {
             tab("Entries")
             see("8 entries")
-            tap("Credit"); see("1 entry"); see("Received ₹82,000.00")
+            ui.onAllNodes(hasText("Credit")).onFirst().performClick(); see("1 entry"); see("Received ₹82,000.00")
             tap("Debit"); see("7 entries")
             ui.onNode(hasText("Category") and hasClickAction()).performScrollTo().performClick()
             see("All categories")

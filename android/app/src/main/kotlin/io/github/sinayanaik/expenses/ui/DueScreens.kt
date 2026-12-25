@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.Reminding
+import io.github.sinayanaik.expenses.core.CommitmentKind
 import io.github.sinayanaik.expenses.core.Due
 import io.github.sinayanaik.expenses.core.DueState
 import io.github.sinayanaik.expenses.core.Reminder
@@ -46,7 +47,7 @@ interface DueActions {
     fun open(due: Due)
 }
 
-internal const val DUE_HINT = "Swipe right when it is paid, left to remove it. The payment's own SMS ticks it off too. Not counted as spent."
+internal const val DUE_HINT = "Swipe right when it is paid, left to remove or skip it. The payment's own SMS ticks it off too. Not counted as spent."
 
 /** "Due 5 Jan · minimum ₹617.00", "Autopay on 28 Dec from HDFC savings", "Overdue since 5 Jan" */
 fun dueNote(d: Due, today: LocalDate = LocalDate.now()): String {
@@ -57,6 +58,7 @@ fun dueNote(d: Due, today: LocalDate = LocalDate.now()): String {
     if (d.interest) return "Was due $on · minimum paid, interest runs on the rest"
     val least = r.minPaise?.takeIf { it > d.paidPaise && r.amountPaise != null }
     return listOfNotNull(
+        "Borrowed".takeIf { r.kind == "borrowed" },
         if (r.kind == "autopay") "Autopay ${day ?: "on $on"}" + (d.account?.let { " from ${it.name}" } ?: "") else if (d.overdue) "Overdue since $on" else "Due ${day ?: on}",
         if (d.state == DueState.PART) "${rupees(d.paidPaise)} paid" else null,
         least?.let { "minimum ${rupees(it)}" },
@@ -92,7 +94,9 @@ internal fun owedWords(paise: Long) = if (paise < 0) "${rupees(-paise)} in your 
 @Composable
 fun DueRow(due: Due, actions: DueActions, modifier: Modifier = Modifier) {
     val now by rememberUpdatedState(due)
-    if (due.isOpen) SwipeRow(Swipe("Paid", SAVE_COLOR) { actions.paid(now) }, Swipe("Remove", DELETE_COLOR) { actions.remove(now) }, modifier) { DueCard(due, it, actions) }
+    // A month of rent can be skipped, but a loan or what you borrowed does not go away
+    val left = when (due.commitment?.kind) { null -> "Remove"; CommitmentKind.FIXED -> "Skip"; else -> null }
+    if (due.isOpen) SwipeRow(Swipe("Paid", SAVE_COLOR) { actions.paid(now) }, left?.let { Swipe(it, DELETE_COLOR) { actions.remove(now) } }, modifier) { DueCard(due, it, actions) }
     else DueCard(due, modifier, actions)
 }
 

@@ -37,6 +37,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.core.Known
+import io.github.sinayanaik.expenses.core.Commitment
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.Side
 import io.github.sinayanaik.expenses.core.canBePaidFrom
@@ -49,14 +50,19 @@ import io.github.sinayanaik.expenses.core.plainAmount
 import io.github.sinayanaik.expenses.core.rankCategories
 import io.github.sinayanaik.expenses.core.sideOf
 
-val METHOD_TYPES = listOf("credit_card" to "Credit card", "debit_card" to "Debit card", "bank_account" to "Bank account",
+/** To the rest of the app it is a credit card, with [Method.payLater] set. */
+private const val PAY_LATER = "pay_later"
+private const val PAY_LATER_LABEL = "Pay later app"
+private val METHOD_TYPES = listOf("credit_card" to "Credit card", PAY_LATER to PAY_LATER_LABEL, "debit_card" to "Debit card", "bank_account" to "Bank account",
     "upi" to "UPI", "wallet" to "Wallet", "cash" to "Cash")
+fun typeLabel(m: Method): String? = if (m.payLater) PAY_LATER_LABEL else METHOD_TYPES.firstOrNull { it.first == m.type }?.second
 
+/** [only]: those of one kind. */
 @Composable
-fun ColumnScope.CategoryPage(known: Known, current: String?, onPick: (String?) -> Unit, onAdd: (String) -> Unit, onBack: () -> Unit, about: String? = null) {
+fun ColumnScope.CategoryPage(known: Known, current: String?, onPick: (String?) -> Unit, onAdd: (String) -> Unit, onBack: () -> Unit, about: String? = null, only: String? = null) {
     var query by rememberSaveable { mutableStateOf("") }
     val use = known.history.categoryUse
-    val (groups, exact) = rankCategories(known.categories, use, query)
+    val (groups, exact) = rankCategories(if (only == null) known.categories else known.categories.filter { it.kind == only }, use, query)
     val matches = groups.flatMap { it.items }
     SearchPage("Category", query, { query = it }, onBack, onGo = {
         when {
@@ -101,6 +107,19 @@ fun ColumnScope.MethodPage(known: Known, current: String?, onPick: (String?) -> 
     }
 }
 
+/** What a payment is for: rent, a loan, money borrowed or lent. */
+@Composable
+fun ColumnScope.PartOfPage(some: List<Commitment>, current: String?, onPick: (Commitment?) -> Unit, onBack: () -> Unit) {
+    PageTitle("Part of", onBack)
+    LazyColumn(Modifier.weight(1f, fill = false)) {
+        item { Option("Nothing", selected = current == null) { onPick(null) } }
+        for ((kind, of) in some.groupBy { it.kind }.toSortedMap()) {
+            item { GroupLabel(kind.group) }
+            items(of, key = { it.id }) { c -> Option(c.name, selected = c.id == current) { onPick(c) } }
+        }
+    }
+}
+
 @Composable
 private fun ColumnScope.SearchPage(title: String, query: String, onQuery: (String) -> Unit, onBack: () -> Unit, onGo: () -> Unit, about: String? = null, list: LazyListScope.() -> Unit) {
     PageTitle(title, onBack)
@@ -135,7 +154,9 @@ internal fun typed(paise: Long?) = paise?.let(::plainAmount)?.removeSuffix(".00"
 @Composable
 fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave: (Method) -> Unit, onBack: () -> Unit, onDelete: (() -> Unit)? = null, newType: String = "credit_card") {
     var name by rememberSaveable { mutableStateOf(method?.name.orEmpty()) }
-    var type by rememberSaveable { mutableStateOf(method?.type ?: newType) }
+    var chosen by rememberSaveable { mutableStateOf(if (method?.payLater == true) PAY_LATER else method?.type ?: newType) }
+    val later = chosen == PAY_LATER                               // like a credit card, but without a bank or a number
+    val type = if (later) "credit_card" else chosen
     var bank by rememberSaveable { mutableStateOf(method?.bank.orEmpty()) }
     var last4 by rememberSaveable { mutableStateOf(method?.last4.orEmpty()) }
     var keywords by rememberSaveable { mutableStateOf(method?.keywords.orEmpty().joinToString(", ")) }
@@ -170,7 +191,8 @@ fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave
             dueDay = if (card && due == DUE_DAY) dueDay.toIntOrNull() else null,
             dueAfter = if (card && due == DUE_AFTER) dueAfter.toIntOrNull() else null,
             limitFrom = if (sharesLimit) limitFrom else null,
-            paysFrom = if (canPayFrom(type)) paysFrom else null)
+            paysFrom = if (canPayFrom(type)) paysFrom else null,
+            payLater = later)
     }
 
     PageTitle(if (method?.id == null) "New payment method" else "Edit payment method", onBack)
@@ -178,13 +200,15 @@ fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave
         @Composable
         fun TextInput(value: String, label: String, hint: String, onChange: (String) -> Unit) =
             OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, placeholder = { Text(hint) }, singleLine = true)
-        TextInput(name, "Name", "SBI Credit Card") { name = it }
+        TextInput(name, "Name", if (later) "LazyPay" else "SBI Credit Card") { name = it }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((value, label) in METHOD_TYPES) FilterChip(type == value, { type = value }, { Text(label) })
+            for ((value, label) in METHOD_TYPES) FilterChip(chosen == value, { chosen = value }, { Text(label) })
         }
-        TextInput(bank, "Bank", "SBI, HDFC, ICICI, Axis…") { bank = it }
-        OutlinedTextField(last4, { text -> last4 = text.filter { it in '0'..'9' }.take(4) }, Modifier.fillMaxWidth(), label = { Text("Last 4 digits") }, singleLine = true,
-            isError = last4.length in 1..3, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        if (!later) {
+            TextInput(bank, "Bank", "SBI, HDFC, ICICI, Axis…") { bank = it }
+            OutlinedTextField(last4, { text -> last4 = text.filter { it in '0'..'9' }.take(4) }, Modifier.fillMaxWidth(), label = { Text("Last 4 digits") }, singleLine = true,
+                isError = last4.length in 1..3, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        }
         @Composable
         fun Rupees(value: String, label: String, wrong: Boolean, note: String?, onChange: (String) -> Unit) =
             OutlinedTextField(value, onChange, Modifier.fillMaxWidth(), label = { Text(label) }, prefix = { Text("₹") }, singleLine = true, isError = wrong,
@@ -220,13 +244,13 @@ fun ColumnScope.MethodForm(method: Method?, known: Known, balance: Long?, onSave
             }
             Note("What you pay with it then comes off that account.")
         }
-        TextInput(keywords, "Other words in its SMS, with commas", "sbicard") { keywords = it }
+        TextInput(keywords, if (later) "How its SMS calls it, with commas" else "Other words in its SMS, with commas", if (later) "Its name, when you leave this empty" else "sbicard") { keywords = it }
         Toggle("Use for manual entries", isDefault) { isDefault = it }
         Toggle("Archived (hidden from this list)", archived) { archived = it }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onDelete != null) TextButton(onDelete) { Text("Delete", color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.weight(1f))
-        Button({ onSave(entered()) }, enabled = name.isNotBlank() && last4.length !in 1..3 && !wrongBalance && !wrongLimit && !wrongDay && !wrongDue) { Text("Save") }
+        Button({ onSave(entered()) }, enabled = name.isNotBlank() && (later || last4.length !in 1..3) && !wrongBalance && !wrongLimit && !wrongDay && !wrongDue) { Text("Save") }
     }
 }
