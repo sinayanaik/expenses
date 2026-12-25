@@ -307,7 +307,7 @@ private fun CardPage(c: CardState, known: Known, plans: AlertPlans?, actions: Ca
                 val shown = told.filter { it.made != null }.take(COLUMNS).asReversed()
                 if (shown.size > 1) {
                     val top = shown.indices.maxBy { shown[it].totalPaise!! }
-                    Columns(shown.mapIndexed { i, x -> ChartColumn(x.made!!.format(DateTimeFormatter.ofPattern("MMM")), x.totalPaise!!, "Bill of ${shortDate(x.made)}: ${rupees(x.totalPaise!!)}",
+                    Columns(shown.mapIndexed { i, x -> ChartColumn(x.made!!.format(DateTimeFormatter.ofPattern("MMM")), x.totalPaise!!, "Bill of ${shortDate(x.made!!)}: ${rupees(x.totalPaise!!)}",
                         labelled = i == shown.lastIndex || i == top && shown.lastIndex - top > 1) { actions.openCards(CardPlace(card.id, x.reminder.id)) } })
                 }
                 val done = told.filter { !it.isOpen }
