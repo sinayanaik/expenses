@@ -4,16 +4,17 @@ import { h } from './dom.js';
 const FAR = 0.35;                            // of the width of the row: let go beyond this and it happens
 const FLICK = 0.5;                           // pixels per millisecond: a quick flick is enough too
 
-// right, left: { label, className, run }. run() may be async; when it gives false, the row comes back.
+// right, left: { label, className, run }, or no left. run() may be async; when it gives false, the row comes back.
 // The row gets a "swiping" event when a push begins, so that it can forget about a long press.
 export function swipeable(row, { right, left }) {
   const el = h('div', { class: 'swipe' },
     h('div', { class: 'swipe-back', 'aria-hidden': 'true' },
-      h('span', { class: `to-right ${right.className || ''}` }, right.label), h('span', { class: `to-left ${left.className || ''}` }, left.label)),
+      h('span', { class: `to-right ${right.className || ''}` }, right.label), left && h('span', { class: `to-left ${left.className || ''}` }, left.label)),
     row);
   let start = null, dx = 0, pushed = false;
 
   const move = x => {
+    if (!left && x < 0) x = 0;
     dx = x;
     row.style.transform = x ? `translateX(${x}px)` : '';
     el.dataset.to = x > 0 ? 'right' : x < 0 ? 'left' : '';
@@ -44,7 +45,7 @@ export function swipeable(row, { right, left }) {
     start = null;
     if (!pushed) return;
     el.classList.remove('moving');
-    if (e.type === 'pointercancel' || !(flick || el.classList.contains('far'))) return move(0);
+    if (e.type === 'pointercancel' || !dx || !(flick || el.classList.contains('far'))) return move(0);
     const side = dx > 0 ? right : left;
     move(Math.sign(dx) * el.offsetWidth);
     if (await side.run() === false) move(0);

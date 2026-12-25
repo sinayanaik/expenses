@@ -193,6 +193,9 @@ function bothSides(near, cards) {
   return taken;
 }
 
+// Instalments that came into a bill, less the price of what was turned into them
+const emiMoves = moves => moves.reduce((s, e) => s + (e.t ? 0 : e.owe), 0);
+
 const sumOf = events => events.reduce((s, e) => s + e.sum, 0);
 
 // Finds what paid this bill among the entries that `could`
@@ -239,7 +242,7 @@ function check(b, categoryOf) {
     before: { paise: before.paise, day: before.day, bill: before.bill?.reminder.id ?? null, estimated: !!before.bill?.estimated },
     from: before.bill ? addDays(before.day, 1) : before.day,        // the days that these sums cover
     sums: flows(moves.filter(e => e.t).map(e => e.t), categoryOf),
-    emi: moves.reduce((s, e) => s + (e.t ? 0 : e.owe), 0),           // instalments, less the price of what was turned into them
+    emi: emiMoves(moves),
     bank: sumOf(c.fromBank.filter(e => isAfter(e, before) && e.day <= b.made)),
     expected, difference: b.estimated || b.total == null ? null : b.total - expected,
   };
@@ -267,7 +270,7 @@ function finish(c, { live, today, categoryOf }) {
   c.counts = c.owed ?? (bill && bill.state !== 'paid' ? bill.left : null);
   const last = bills.find(b => b.made)?.made ?? null;
   const from = last ? addDays(last, 1) : card.bill_day ? billCycle(card.bill_day, today).from : null;
-  c.since = from && { from, ...flows(entries.filter(t => t.occurred_on >= from), categoryOf) };
+  c.since = from && { from, ...flows(entries.filter(t => t.occurred_on >= from), categoryOf), emi: emiMoves(c.moves.filter(e => e.day >= from)) };
   let day = card.bill_day ? billCycle(card.bill_day, today).bill : null;
   if (day && last && daysBetween(last, day) <= SAME_BILL) day = billCycle(card.bill_day, addDays(day, 1)).bill;       // this month's was made already
   c.next = day && { made: day, due: dueAfter(card, day) };

@@ -10,7 +10,7 @@ import { readReminder } from '../reminders.js';
 import { toCsv } from '../csv.js';
 import { h, $, mount, toast, download, formDialog, today, monthKey, shiftMonth, monthLabel } from './dom.js';
 import { installCard } from './install.js';
-import { TYPES, editMethod } from './pickers.js';
+import { typeLabel, editMethod } from './pickers.js';
 import { shorterListCard, improveCard } from './tidy.js';
 
 let lastStatus = null;
@@ -182,7 +182,7 @@ function methodsSection(methods) {
   const edit = async (m = {}) => { if (await editMethod(m)) showSettings(); };
   return listSection('Payment methods', methods, m => [
     m.name + (m.is_default ? ' · default' : '') + (m.archived ? ' · archived' : ''),
-    [TYPES.find(([t]) => t === m.type)?.[1], m.bank, m.last4 && '••' + m.last4].filter(Boolean).join(' · '),
+    [typeLabel(m), m.bank, m.last4 && '••' + m.last4].filter(Boolean).join(' · '),
   ], edit, m => del('payment_methods', m, m.name), 'Add payment method');
 }
 

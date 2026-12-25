@@ -25,6 +25,8 @@ const cases = [
   ['a part of it', [months('in parts'), total('in parts')], [[['2026-10-05', 'part', 5999.5]], [5999.5, 5999.5, 1, 1]]],
   ['the rest of it: paid on the day of the last part', [states('the rest of it'), of('the rest of it').dues[0].paidOn], [['paid'], '2026-10-09']],
   ['₹500 more than the rent is not a part of the next one', months('with the water in it: one rent, not a bit of the next'), [['2026-10-05', 'paid', 0], ['2026-11-05', 'open', 15000]]],
+  ['the rest of October in November’s payment', [months('the rest of one month, and most of the next'), months('the rest of one month, and a bit of the next')], [[['2026-10-05', 'paid', 0], ['2026-11-05', 'part', 5000]], [['2026-10-05', 'paid', 0], ['2026-11-05', 'part', 12000]]]],
+  ['two rents and ₹500: the third month is not begun', months('two months with the water'), [['2026-10-05', 'paid', 0], ['2026-11-05', 'paid', 0], ['2026-12-05', 'open', 15000]]],
   ['two rents in one payment', states('two months at once'), ['paid', 'paid']],
   ['one ahead: the next one is the month after', [states('three months at once: one is still to come'), of('three months at once: one is still to come').next.day], [['paid', 'paid', 'paid'], '2027-01-05']],
   ['the right amount counts within seven days', ['the right amount near the day', 'the right amount, too late', 'the right amount, too early'].flatMap(n => states(n)), ['paid', 'open', 'open']],

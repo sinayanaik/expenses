@@ -1,7 +1,7 @@
 // Accounts screen: what you have, what you owe, and for each account what came in and went out in a month. Cards have a screen of their own.
 import { overview, sideOf } from '../accounts.js';
 import { h, $, mount, fromPaise, today, monthKey, shiftMonth, monthLabel, dayLabel, sumLine, entriesLabel } from './dom.js';
-import { TYPES, editMethod } from './pickers.js';
+import { typeLabel, editMethod } from './pickers.js';
 import { cardData, dueSection, limitBar, owed } from './reminders.js';
 import { mergeAccounts } from './tidy.js';
 import { seeEntries } from './list.js';
@@ -13,8 +13,8 @@ import { accountSums } from '../stats.js';
 const state = { account: null, month: monthKey() };   // account: the id of the one that is open
 
 async function load(month) {
-  const { methods, categories, rows, due, cards } = await cardData();
-  return { methods, categories, due, cards, ...overview({ methods, categories, rows, month, today: today(), cards }) };
+  const { methods, categories, rows, due, cards, totals } = await cardData();
+  return { methods, categories, due, cards, ...overview({ methods, categories, rows, month, today: today(), cards, promised: totals.promised }) };
 }
 
 export async function showAccounts() {
@@ -37,7 +37,7 @@ function all(o) {
   return [
     h('div', { class: 'tiles sums' },
       h('div', { class: 'tile' }, h('span', { class: 'tile-label' }, 'Money you have'), h('strong', { class: 'tile-value' }, o.have == null ? '—' : fromPaise(o.have))),
-      h('button', { type: 'button', class: 'tile', onclick: toCards }, h('span', { class: 'tile-label' }, 'You owe on cards', h('span', { class: 'go', 'aria-hidden': 'true' }, '›')), h('strong', { class: 'tile-value' }, o.owe == null ? '—' : owed(o.owe)))),
+      h('button', { type: 'button', class: 'tile', onclick: toCards }, h('span', { class: 'tile-label' }, 'You owe', h('span', { class: 'go', 'aria-hidden': 'true' }, '›')), h('strong', { class: 'tile-value' }, o.owe == null ? '—' : owed(o.owe)))),
     o.have == null && o.owe == null && h('p', { class: 'muted' }, 'Enter what each account has, and what you owe on each card, once. The app then keeps count with every entry.'),
     dueSection(o.due, showAccounts),
     group('Accounts, wallets and cash', have),
@@ -72,7 +72,7 @@ function one(a, { methods, categories, cards }) {
       h('button', { 'aria-label': 'Back to all accounts', onclick: goBack }, '‹'),
       h('h2', {}, account.name), h('button', { onclick: () => edit(account) }, 'Edit')),
     h('section', { class: 'card' },
-      h('p', { class: 'muted' }, [TYPES.find(([t]) => t === account.type)?.[1], account.bank, account.last4, account.archived && 'archived'].filter(Boolean).join(' · ')),
+      h('p', { class: 'muted' }, [typeLabel(account), account.bank, account.last4, account.archived && 'archived'].filter(Boolean).join(' · ')),
       a.side && (a.balance == null
         ? h('button', { class: 'primary', onclick: () => edit(account) }, card ? 'Enter what you owe' : 'Enter the balance')
         : h('p', { class: 'big' }, h('span', { class: 'tile-label' }, card ? 'You owe' : 'Balance'), h('strong', {}, card ? owed(a.balance) : fromPaise(a.balance)))),

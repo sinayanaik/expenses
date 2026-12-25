@@ -1,6 +1,9 @@
 // Controls shared by the draft card and Settings: the category search sheet, the tag input
 // and the payment-method form.
-import { saveRow, liveRows } from '../db.js';
+import { db, saveRow, saveStable, liveRows, live } from '../db.js';
+import { owner } from '../supabase.js';
+import { merchantKey } from '../parser/parse.js';
+import { ruleKey, hasRole, CARD_BILL } from '../parser/resolve.js';
 import { rankCategories, normTag, addTag, topTags } from '../history.js';
 import { sideOf, canPayFrom, canBePaidFrom, entriesOf, balanceOf } from '../accounts.js';
 import { limitOf } from '../cards.js';
@@ -9,6 +12,8 @@ import { h, mount, formDialog } from './dom.js';
 
 export const TYPES = [['credit_card', 'Credit card'], ['debit_card', 'Debit card'], ['bank_account', 'Bank account'],
                       ['upi', 'UPI'], ['wallet', 'Wallet'], ['cash', 'Cash']];
+export const PAY_LATER = 'Pay later app';                          // to the rest of the app it is a credit card, with pay_later set
+export const typeLabel = m => (m.pay_later ? PAY_LATER : TYPES.find(([t]) => t === m.type)?.[1]);
 
 // ---- Category ----------------------------------------------------------------
 
@@ -151,14 +156,15 @@ export async function editMethod(m = {}) {
   // Shows what it has now, not what it had when you entered it. On a card its bills count too
   const card = cards.find(c => c.card.id === m.id), has = card ? card.owed : m.id ? balanceOf(m, entriesOf(m, methods, rows)) : null;
   const balance = has == null ? '' : (has / 100).toFixed(2).replace(/\.00$/, '');
-  const isCard = v => v.type === 'credit_card', day = i => [String(i + 1), String(i + 1)];
+  const typed = v => (v.type === 'pay_later' ? { type: 'credit_card', pay_later: true } : { type: v.type, pay_later: null }), isLater = v => v.type === 'pay_later';
+  const isCard = v => typed(v).type === 'credit_card', side = v => sideOf(typed(v)), day = i => [String(i + 1), String(i + 1)];
   const v = await formDialog(m.id ? 'Edit payment method' : 'New payment method', [
-    { name: 'name', label: 'Name', required: true, placeholder: 'SBI Credit Card' },
-    { name: 'type', label: 'Type', type: 'select', options: TYPES },
-    { name: 'bank', label: 'Bank (as the parser names it)', placeholder: 'SBI, HDFC, ICICI, Axis…' },
-    { name: 'last4', label: 'Last 4 digits', inputmode: 'numeric', maxlength: 4, pattern: '\\d{4}' },
+    { name: 'name', label: 'Name', required: true, placeholder: m.pay_later ? 'LazyPay' : 'SBI Credit Card' },
+    { name: 'type', label: 'Type', type: 'select', options: [TYPES[0], ['pay_later', PAY_LATER], ...TYPES.slice(1)] },
+    { name: 'bank', label: 'Bank (as the parser names it)', placeholder: 'SBI, HDFC, ICICI, Axis…', show: v => !isLater(v) },
+    { name: 'last4', label: 'Last 4 digits', inputmode: 'numeric', maxlength: 4, pattern: '\\d{4}', show: v => !isLater(v) },
     { name: 'balance', label: v => isCard(v) ? 'What you owe on it now (₹)' : 'What is in it now (₹)', inputmode: 'decimal', pattern: AMOUNT, placeholder: 'Optional',
-      note: 'Enter it once. The app then keeps count with every entry, and you can correct it here at any time.', show: v => sideOf(v) },
+      note: 'Enter it once. The app then keeps count with every entry, and you can correct it here at any time.', show: side },
     { name: 'credit_limit', label: 'Credit limit (₹)', inputmode: 'decimal', pattern: '₹?[\\d,]+(\\.\\d{1,2})?', placeholder: 'Optional', show: v => isCard(v) && !v.limit_from },
     others.length > 0 && { name: 'limit_from', label: 'Its limit', type: 'select', options: [['', 'Its own'], ...others.map(a => [a.id, `Shared with ${a.name}`])], note: 'Some banks give one limit for all your cards.', show: isCard },
     { name: 'bill_day', label: 'Day the bill is made', type: 'select', options: [['', 'Not set'], ...Array.from({ length: 31 }, (_, i) => day(i))], note: 'It is on every bill. In a shorter month it is the last day.', show: isCard },
@@ -167,16 +173,16 @@ export async function editMethod(m = {}) {
     { name: 'due_after', label: 'Days after it is made', inputmode: 'numeric', pattern: '[1-9]|[1-5]\\d|60', required: true, placeholder: '18', show: v => isCard(v) && v.due === 'after' },
     { name: 'pays_from', label: 'Takes money from', type: 'select', options: [['', 'Not set'], ...accounts.map(a => [a.id, a.name])],
       note: 'What you pay with it then comes off that account.', show: canPayFrom },
-    { name: 'keywords', label: 'Extra keywords in its SMS (comma separated)', placeholder: 'sbicard' },
+    { name: 'keywords', label: v => isLater(v) ? 'How its SMS calls it (comma separated)' : 'Extra keywords in its SMS (comma separated)', placeholder: m.pay_later ? 'Its name, when you leave this empty' : 'sbicard' },
     { name: 'is_default', label: 'Default for manual entries', type: 'checkbox' },
     { name: 'archived', label: 'Archived (hidden from pickers)', type: 'checkbox' },
-  ].filter(Boolean), { type: 'credit_card', ...m, balance, due: m.due_after ? 'after' : m.due_day ? 'day' : '', keywords: (m.keywords || []).join(', ') });
+  ].filter(Boolean), { ...m, type: m.pay_later ? 'pay_later' : m.type ?? 'credit_card', balance, due: m.due_after ? 'after' : m.due_day ? 'day' : '', keywords: (m.keywords || []).join(', ') });
   if (!v) return null;
-  const { due, ...typed } = v;
+  const { due, ...entered } = v;
   const details = {
     // Untouched, it goes on from what you entered before. Changed, it is what the account has from now on.
-    ...(!sideOf(v) || !v.balance ? { balance: null, balance_at: null }
-      : v.balance === balance && sideOf(v) === sideOf(m) ? { balance: m.balance, balance_at: m.balance_at }
+    ...(!side(v) || !v.balance ? { balance: null, balance_at: null }
+      : v.balance === balance && side(v) === sideOf(m) ? { balance: m.balance, balance_at: m.balance_at }
       : { balance: number(v.balance), balance_at: new Date().toISOString() }),
     credit_limit: isCard(v) ? number(v.credit_limit) : null,
     bill_day: isCard(v) && v.bill_day ? Number(v.bill_day) : null,
@@ -184,11 +190,20 @@ export async function editMethod(m = {}) {
     limit_from: isCard(v) && v.limit_from ? v.limit_from : null,
     pays_from: canPayFrom(v) && v.pays_from ? v.pays_from : null,
   };
-  const row = await saveRow('payment_methods', { ...m, ...typed, ...details, bank: v.bank || null, last4: v.last4 || null,
-    keywords: v.keywords.split(',').map(k => k.trim()).filter(Boolean) });
+  const words = v.keywords.split(',').map(k => k.trim()).filter(Boolean);
+  const row = await saveRow('payment_methods', { ...m, ...entered, ...typed(v), ...details, bank: isLater(v) ? null : v.bank || null, last4: isLater(v) ? null : v.last4 || null,
+    keywords: isLater(v) && !words.length ? [v.name] : words });
+  if (isLater(v) && !(m.id && m.pay_later)) await billOf(row.name);
   if (row.is_default) {                       // only one default
     for (const o of await liveRows('payment_methods'))
       if (o.id !== row.id && o.is_default) await saveRow('payment_methods', { id: o.id, is_default: false });
   }
   return row;
+}
+
+// Money that goes to a pay later app pays its bill, and is not spent again. Unless you have said something about it
+async function billOf(name) {
+  const key = ruleKey(merchantKey(name), 'debit'), category = (await liveRows('categories')).find(c => hasRole(c, CARD_BILL));
+  if (!merchantKey(name) || !category || live(await db.merchant_rules.where('merchant_key').equals(key).toArray()).length) return;
+  await saveStable('merchant_rules', await owner(), `:rule:${key}`, { merchant_key: key, category_id: category.id, payment_method_id: null, hits: 1, deleted_at: null });
 }

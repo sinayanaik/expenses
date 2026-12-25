@@ -33,7 +33,7 @@ const dueDate = (c, i, day = c.due_day ?? Number(c.starts_on.slice(8))) => inMon
 // { states, joined, used }
 // states: one for each commitment that is not deleted, but not card_emi: see emiOf(). In paise:
 //   { commitment, dues (the oldest first), due (the oldest that is to be paid now), next (the first one after those), left, counts, timesLeft, finished, overdue, payments }
-//     dues are bills as in cardsOf(), with `commitment` and `stored`: whether there is a row for that month.   counts: what it adds to what you owe, or are owed
+//     dues are bills as in cardsOf(), with `commitment`, `day`: when the schedule has it, and `stored`: whether there is a row for that month.   counts: what it adds to what you owe, or are owed
 // joined: the reminders that are about one of these months, so they are no bills of their own.   used: the entries that paid one of them
 export function commitmentsOf({ commitments, reminders, rows, today, dayOf, isCardBill }) {
   const live = commitments.filter(c => !c.deleted_at), ids = new Set(live.map(c => c.id));
@@ -83,7 +83,7 @@ export function commitmentsOf({ commitments, reminders, rows, today, dayOf, isCa
       const due = row?.due_on ?? day;
       const b = { reminder: { min_amount: null, billed_on: null, bank: null, last4: null, raw_sms: null, done_at: null, created_at: null, deleted_at: null, ...row,
         id: row?.id ?? `due|${c.id}|${day}`, kind: c.kind === 'loan' ? 'loan' : 'bill', payee: c.name, payee_key: c.payee_key ?? null, amount: row?.amount ?? c.amount, due_on: due, commitment_id: c.id, payment_method_id: null },
-        commitment: c, account: null, card: null, stored: !!row, skipped: !!row?.deleted_at, made: null, due, least: null, estimated: false, interest: false, check: null };
+        commitment: c, day, account: null, card: null, stored: !!row, skipped: !!row?.deleted_at, made: null, due, least: null, estimated: false, interest: false, check: null };
       b.total = paise(b.reminder.amount);
       b.now = due.slice(0, 7) <= today.slice(0, 7) || (!!row?.raw_sms && !row.deleted_at);         // it counts from the first of its month, or from when a message told of it
       const by = [];
@@ -93,8 +93,8 @@ export function commitmentsOf({ commitments, reminders, rows, today, dayOf, isCa
         for (const e of links) {
           if (!e.rest || paid >= b.total) continue;
           const sum = Math.min(e.rest, b.total - paid);
-          // What is over pays a later month only when it pays all of it: ₹15,500 with the water is one rent
-          if (e.rest < e.sum && sum < b.total) { e.rest = 0; continue; }
+          // A little more than a month is not a part of the next one: ₹15,500 with the water is one rent
+          if (e.rest < e.sum && e.sum > b.total && e.rest * 2 < b.total) { e.rest = 0; continue; }
           e.rest -= sum;
           take(e, sum);
         }
@@ -132,7 +132,7 @@ function personal(c, own, today) {
   const paid = by.reduce((s, e) => s + e.sum, 0), left = c.done_at ? 0 : Math.max(0, total - paid), due = c.starts_on ?? null, last = by.at(-1)?.day ?? null;
   const b = { reminder: { id: `due|${c.id}`, kind: c.kind, payee: c.name, payee_key: c.payee_key ?? null, amount: total / 100, min_amount: null, due_on: due ?? c.made_on ?? today, billed_on: null, bank: null, last4: null,
     raw_sms: null, done_at: c.done_at ?? null, created_at: null, deleted_at: null, commitment_id: c.id, payment_method_id: null },
-    commitment: c, account: null, card: null, stored: false, skipped: false, made: null, due, least: null, estimated: false, interest: false, check: null, total, payments: by.map(e => e.t), paid,
+    commitment: c, day: due, account: null, card: null, stored: false, skipped: false, made: null, due, least: null, estimated: false, interest: false, check: null, total, payments: by.map(e => e.t), paid,
     state: !left ? 'paid' : paid ? 'part' : 'open', left, overdue: left > 0 && !!due && due < today, paidOn: left ? null : last, late: !left && !!due && !!last && last > due, now: !!due && due.slice(0, 7) <= today.slice(0, 7) };
   return { commitment: c, dues: [b], due: left && b.now ? b : null, next: left && due && !b.now ? b : null, left, counts: left, timesLeft: null, finished: !left, overdue: b.overdue, payments: own.map(e => e.t) };
 }

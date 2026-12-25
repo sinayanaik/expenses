@@ -14,8 +14,8 @@ export const KINDS = {
   cashback: { label: 'Cashback', flows: ['cashback'], note: 'Money that came in under Cashback.' },
   net: { label: 'Spent after refunds and cashback', flows: ['spent', 'refund', 'cashback'], note: 'What you spent, less the refunds and cashback in the same time.' },
   bill: { label: 'Card bills', flows: ['bill'], both: true, note: 'Not counted as spent, because the purchases on the card are.' },
-  moved: { label: 'Transfers', flows: ['moved'], both: true, note: 'Between your own accounts. Neither spent nor received.' },
-  own: { label: 'Card bills and transfers', flows: ['bill', 'moved'], both: true, note: 'Between your own accounts. Neither spent nor received.' },
+  moved: { label: 'Transfers', flows: ['moved'], both: true, note: 'Between your own accounts, and what you borrowed or lent. Neither spent nor received.' },
+  own: { label: 'Card bills and transfers', flows: ['bill', 'moved'], both: true, note: 'Between your own accounts, and what you borrowed or lent. Neither spent nor received.' },
 };
 
 // The sum of a kind in what flows() gives, in paise. Null for one that goes both ways

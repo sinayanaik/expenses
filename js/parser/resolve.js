@@ -36,7 +36,7 @@ export const CASHBACK = 'Cashback', REFUNDS = 'Refunds', CARD_BILL = 'Card bill 
 export const SALARY = 'Salary';
 export const LENDING = 'Borrowed & lent';                    // what you borrow, lend, and pay or get back: neither spent nor received. Made when you first need it
 
-// Whether a category is one of those four. The starter rows carry it in `icon`, so that you can rename them.
+// Whether a category is one of those with a purpose. The starter rows carry it in `icon`, so that you can rename them.
 export const hasRole = (c, role) => !!c && (c.icon === role || c.name.toLowerCase() === role.toLowerCase());
 
 // The shorter list: where the detailed starter categories went
