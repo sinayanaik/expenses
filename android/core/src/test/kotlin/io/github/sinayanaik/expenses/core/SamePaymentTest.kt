@@ -15,6 +15,16 @@ class SamePaymentTest {
     private val bank = "Rs 349.00 debited from A/c XX4321 to VPA zomato@icici on 26-10-2026. UPI Ref No 512345678901. -HDFC Bank"
     private val app = "Paid Rs.349 to ZOMATO LTD via UPI. Ref 512345678901"
 
+    /** You said that you paid the bill of a card. The card tells of it when it has the money. */
+    @Test fun aCardBillToldDaysLater() {
+        val typed = Trace(12_000_00, "credit", day, null, null, cardBill = true)
+        val card = { on: LocalDate -> trace("Dear SBI Cardholder, payment of Rs.12,000.00 has been received on your SBI Credit Card ending 1046. Thank you.", on) }
+        for (days in listOf(0L, 2, 5)) assertEquals("maybe", verdict(typed, card(day.plusDays(days))), "$days days")
+        assertEquals("no", verdict(typed, card(day.plusDays(6))))
+        assertEquals("no", verdict(typed.copy(amountPaise = 11_999_00), card(day.plusDays(2))))
+        assertEquals("no", verdict(typed.copy(cardBill = false), card(day.plusDays(2))), "a refund, say")
+    }
+
     @Test fun oneUpiPaymentToldByBankAndApp() {
         assertEquals("sure", verdict(trace(bank), trace(app)))
         assertEquals("sure", verdict(trace(bank), trace(app, day.plusDays(1))), "just after midnight")

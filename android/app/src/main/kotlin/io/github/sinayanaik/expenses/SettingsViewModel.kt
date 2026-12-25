@@ -40,7 +40,7 @@ data class CsvChoice(val period: CsvPeriod = CsvPeriod.MONTH, val messages: Bool
         CsvPeriod.EVERYTHING -> null
     }
     /** "expenses-2026-10.csv", "expenses-2026.csv", "expenses-all.csv" */
-    val fileName get() = "expenses-" + when (val p = days()) { is Period.Month -> p.month; is Period.Year -> p.year; null -> "all" } + ".csv"
+    val fileName get() = "expenses-" + when (val p = days()) { is Period.Month -> p.month; is Period.Year -> p.year; is Period.Days, null -> "all" } + ".csv"
 }
 
 /** Everything under Settings. */

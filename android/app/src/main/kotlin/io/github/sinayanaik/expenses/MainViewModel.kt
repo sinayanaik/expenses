@@ -6,13 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.sinayanaik.expenses.alerts.BillAlerts
+import io.github.sinayanaik.expenses.core.AlertPlan
+import io.github.sinayanaik.expenses.core.AlertPlans
+import io.github.sinayanaik.expenses.core.CardState
 import io.github.sinayanaik.expenses.core.Due
-import io.github.sinayanaik.expenses.core.Reminder
-import io.github.sinayanaik.expenses.core.draftReminder
 import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.Period
+import io.github.sinayanaik.expenses.core.Reminder
+import io.github.sinayanaik.expenses.core.draftReminder
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Entries
@@ -28,9 +32,10 @@ import io.github.sinayanaik.expenses.sms.LeftOut
 import io.github.sinayanaik.expenses.sms.ReviewNotifier
 import io.github.sinayanaik.expenses.sms.ScanResult
 import io.github.sinayanaik.expenses.sms.scanInbox
+import io.github.sinayanaik.expenses.ui.CardActions
+import io.github.sinayanaik.expenses.ui.DueActions
 import io.github.sinayanaik.expenses.ui.asked
 import io.github.sinayanaik.expenses.ui.budgetNote
-import io.github.sinayanaik.expenses.ui.DueActions
 import io.github.sinayanaik.expenses.ui.counted
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -45,13 +50,24 @@ import java.time.ZoneId
 
 /** [under]: where Back goes. */
 enum class Screen(val under: Screen?) {
-    Home(null), Entries(Home), Accounts(Home), Stats(Home), Settings(Home),              // the bar at the bottom
-    Scan(Home), Check(Home),
+    Home(null), Entries(Home), Cards(Home), Accounts(Home), Stats(Home),                 // the bar at the bottom
+    Settings(Home), Scan(Home), Check(Home), Alerts(Cards),
     Sync(Settings), Methods(Settings), Categories(Settings), Rules(Settings), Budgets(Settings), Improve(Settings), Tester(Settings),
 }
 
-/** What the list of entries shows. */
-data class Look(val period: Period = Period.Month(YearMonth.now()), val filter: Filter = Filter())
+/** What the list of entries shows. [linked]: you came from a total, so it says which one, and Back leads there. */
+data class Look(val period: Period = Period.Month(YearMonth.now()), val filter: Filter = Filter(), val linked: Boolean = false)
+
+/** What the Cards tab shows: all cards, one of them, or one of its bills. */
+data class CardPlace(val card: String? = null, val bill: String? = null)
+
+/** A form about a card is open. */
+sealed interface CardForm {
+    /** [bill]: the one to correct, or null for the newest. */
+    data class Bill(val card: CardState, val bill: Due?) : CardForm
+    /** [bill]: what is to be paid, as far as that is known. */
+    data class Payment(val card: Method, val bill: Due?) : CardForm
+}
 
 sealed interface Scan {
     data object NotYet : Scan
@@ -87,13 +103,14 @@ class Reminding(val reminder: Reminder, val due: Due? = null, val keep: (suspend
 private fun kindOf(direction: String) = if (direction == "credit") "income" else "expense"
 
 /** What the main screens show. Outlives turning the phone. */
-class MainViewModel(private val app: App) : ViewModel(), DueActions {
+class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions {
     private val ledger = app.ledger
     val home: StateFlow<Home?> = ledger.home.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
     val entries: StateFlow<Entries?> = ledger.entries.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     var screen by mutableStateOf(Screen.Home); private set
     private var cameFrom = Screen.Home
+    private var lookBefore: Look? = null                         // a total above the list itself was tapped
     var look by mutableStateOf(Look())
     var period by mutableStateOf<Period>(Period.Month(YearMonth.now()))
     /** Worth a short message at the bottom. Set back to null once shown. */
@@ -106,7 +123,15 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions {
     var opening by mutableStateOf<Target?>(null)
     /** The account on the Accounts screen, or null for all of them, and the month it shows. */
     var account by mutableStateOf<String?>(null); private set
+    private var accountOfCard = false                           // opened from the Cards tab, where Back leads again
     var accountMonth by mutableStateOf<YearMonth>(YearMonth.now())
+    var place by mutableStateOf(CardPlace()); private set
+    private val placesBefore = ArrayDeque<CardPlace>()          // on the Cards tab, for Back
+    var cardForm by mutableStateOf<CardForm?>(null); private set
+    val alertPlans: StateFlow<AlertPlans?> = ledger.alertPlans.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+    /** The card whose reminders are open, or null for those of all cards. */
+    var alertsOf by mutableStateOf<String?>(null); private set
+    private var alertsUnder = false                             // came there from those of all cards
 
     fun show(next: Screen) {
         if (screen == Screen.Scan) scanning?.cancel()
@@ -114,24 +139,31 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions {
         if (next == Screen.Check) byHand.clear()
         if (next == Screen.Improve) readAgain()
         cameFrom = next.under ?: Screen.Home
+        lookBefore = null
         screen = next
     }
 
     fun back() = when {
         choosing != null -> choosing = null
         reminding != null -> reminding = null
+        cardForm != null -> cardForm = null
+        screen == Screen.Accounts && account != null && accountOfCard -> { openAccount(null); show(Screen.Cards) }
         screen == Screen.Accounts && account != null -> account = null
+        screen == Screen.Cards && placesBefore.isNotEmpty() -> place = placesBefore.removeLast()
+        screen == Screen.Alerts && alertsUnder -> { alertsUnder = false; alertsOf = null }
+        screen == Screen.Entries && lookBefore != null -> { look = lookBefore!!; lookBefore = null }
         else -> show(cameFrom)
     }
 
-    fun openAccount(id: String?) { account = id; accountMonth = YearMonth.now() }
-    /** From an account to its entries, and Back leads to the account again. */
-    fun seeAccount(at: Look) { look = at; show(Screen.Entries); cameFrom = Screen.Accounts }
+    fun openAccount(id: String?) { account = id; accountMonth = YearMonth.now(); accountOfCard = false }
 
-    /** From Stats to the entries behind a bar, or to the budgets, and Back leads to Stats again. */
-    fun see(filter: Filter) { look = Look(period, filter); leaveStats(Screen.Entries) }
-    fun budgets() = leaveStats(Screen.Budgets)
-    private fun leaveStats(next: Screen) { show(next); cameFrom = Screen.Stats }
+    /** From a total to its entries, and Back leads to the total again. */
+    override fun see(filter: Filter, of: Period) {
+        val from = screen
+        if (from == Screen.Entries) lookBefore = lookBefore ?: look else { show(Screen.Entries); cameFrom = from }
+        look = Look(of, filter, linked = true)
+    }
+    fun budgets() { show(Screen.Budgets); cameFrom = Screen.Stats }
 
     // ---- One move, and one to take it back -----------------------------------------------
 
@@ -226,9 +258,14 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions {
 
     // ---- Coming up -----------------------------------------------------------------------
 
-    override suspend fun paid(due: Due): Boolean = lasting { step = Step("Paid: ${due.title}", ledger.markPaid(due.reminder.id)); true }
-    override suspend fun remove(due: Due): Boolean = lasting { step = Step("Removed: ${due.title}", ledger.removeReminder(due.reminder.id)); true }
-    override fun open(due: Due) { reminding = Reminding(due.reminder, due) }
+    /** On a card that is in the app this is a payment like any other: it also lowers what you owe. When nobody knows how much, it asks. */
+    override suspend fun paid(due: Due): Boolean = lasting {
+        val undo = ledger.payBill(due)
+        if (undo != null) step = Step("Paid: ${due.title}", undo) else due.account?.let { cardForm = CardForm.Payment(it, due) }
+        undo != null
+    }
+    override suspend fun remove(due: Due): Boolean = lasting { step = Step("Removed: ${due.title}", ledger.removeBill(due)); true }
+    override fun open(due: Due) { if (due.cardId != null) openCards(CardPlace(due.cardId, due.reminder.id)) else reminding = Reminding(due.reminder, due) }
 
     /** The buttons on the form: [work] gets the reminder that is open. */
     private fun closing(work: suspend (Reminding) -> Unit) {
@@ -239,6 +276,51 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions {
     fun saveReminder(r: Reminder) = closing { open -> open.keep?.invoke(r) ?: run { step = Step("Changed: ${r.payee?.ifBlank { null } ?: "reminder"}", ledger.changeReminder(r)) } }
     fun markReminder(paid: Boolean) = closing { it.due?.let { d -> if (paid) paid(d) else step = Step("Not paid yet: ${d.title}", ledger.markPaid(d.reminder.id, false)) } }
     fun removeReminder() = closing { it.due?.let { d -> remove(d) } }
+
+    // ---- Cards ---------------------------------------------------------------------------
+
+    override fun openCards(to: CardPlace) {
+        val from = screen
+        if (from == Screen.Cards) placesBefore += place else { placesBefore.clear(); show(Screen.Cards); if (from.ordinal < Screen.Settings.ordinal) cameFrom = from }
+        place = to
+    }
+    /** All of them, as from the bar at the bottom. [card]: that one, as from an alert. */
+    fun startCards(card: String? = null) { placesBefore.clear(); choosing = null; reminding = null; cardForm = null; show(Screen.Cards); place = CardPlace(card) }
+
+    override fun seeAccount(id: String) { show(Screen.Accounts); openAccount(id); accountOfCard = true }
+
+    override fun enterBill(card: CardState, bill: Due?) { cardForm = CardForm.Bill(card, bill) }
+    override fun recordPayment(card: CardState) { cardForm = CardForm.Payment(card.card, card.bill) }
+
+    fun saveBill(amount: Long, least: Long?, made: LocalDate, due: LocalDate) = once {
+        val open = cardForm as? CardForm.Bill ?: return@once
+        cardForm = null
+        step = Step("Bill saved", ledger.saveBill(open.card.card.id ?: return@once, open.bill, amount, least, made, due))
+        if (open.bill?.estimated == true) leaveBill()                // the one that was worked out is gone
+    }
+
+    fun savePayment(amount: Long, day: LocalDate, from: String?) = once {
+        val open = cardForm as? CardForm.Payment ?: return@once
+        cardForm = null
+        step = Step("Payment saved", ledger.payCard(open.card.id ?: return@once, amount, day, from))
+    }
+
+    override fun removeBill(bill: Due) = once { step = Step("Bill removed", ledger.removeBill(bill)); leaveBill() }
+    override fun notPaidYet(bill: Due) = once { step = Step("Not paid yet", ledger.markPaid(bill.reminder.id, false)) }
+
+    private fun leaveBill() {
+        val card = CardPlace(place.card)
+        if (placesBefore.lastOrNull() == card) placesBefore.removeLast()
+        place = card
+    }
+
+    override fun openAlerts(card: String?) {
+        alertsUnder = screen == Screen.Alerts
+        alertsOf = card
+        if (!alertsUnder) show(Screen.Alerts)
+    }
+
+    fun setAlertPlan(card: String?, plan: AlertPlan?) { viewModelScope.launch { ledger.setAlertPlan(card, plan); BillAlerts(app).check() } }
 
     // ---- The list with ticks -------------------------------------------------------------
 

@@ -49,11 +49,11 @@ class Replica(private val db: Db) {
         rows.lastOrNull()?.let { dao.put(MetaRow(PULLED + table.name, it.getString("updated_at"))) }
     }
 
-    /** Signing out: nothing of the account stays. How you want SMS to be kept is about this phone, so that does. */
+    /** Signing out: nothing of the account stays. How you want SMS to be kept, and when to remind you of card bills, is about this phone, so that does. */
     suspend fun forget() = withContext(Dispatchers.IO) {
-        val keepSms = dao.meta(Ledger.KEEP_SMS)
+        val own = listOf(Ledger.KEEP_SMS, Ledger.ALERT + Ledger.ALL_CARDS).mapNotNull { key -> dao.meta(key)?.let { MetaRow(key, it) } }
         db.clearAllTables()
-        if (keepSms != null) dao.put(MetaRow(Ledger.KEEP_SMS, keepSms))
+        for (row in own) dao.put(row)
     }
 
     // ---- The first sync ------------------------------------------------------------------------
@@ -119,6 +119,10 @@ class Replica(private val db: Db) {
         for (budget in dao.metaStarting(Ledger.BUDGET)) {
             val key = budget.key.removePrefix(Ledger.BUDGET)
             if (to(key) != key) { dao.dropMeta(budget.key); dao.put(MetaRow(Ledger.BUDGET + to(key), budget.value)) }
+        }
+        for (plan in dao.metaStarting(Ledger.ALERT)) {
+            val key = plan.key.removePrefix(Ledger.ALERT)
+            if (to(key) != key) { dao.dropMeta(plan.key); dao.put(MetaRow(Ledger.ALERT + to(key), plan.value)) }
         }
         for (row in methods + categories) if (to(row.id) != row.id) dao.put(MetaRow(Ledger.MOVED + row.id, to(row.id)))
         for ((table, rows) in server.rows) rows.lastOrNull()?.let { dao.put(MetaRow(PULLED + table.name, it.getString("updated_at"))) }

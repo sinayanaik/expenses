@@ -3,6 +3,7 @@ package io.github.sinayanaik.expenses
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.sinayanaik.expenses.core.AlertPlan
 import io.github.sinayanaik.expenses.core.EVERYTHING
 import io.github.sinayanaik.expenses.core.EntryForm
 import io.github.sinayanaik.expenses.core.Method
@@ -158,6 +159,24 @@ class BackupTest {
         suspend fun due(phone: Phone) = phone.ledger.entries().due.map { listOf(it.title, it.state, it.reminder.amountPaise, it.reminder.minPaise, it.reminder.dueOn, it.reminder.sms) }
         repeat(2) { new.backup.import(old.backup.export()); assertEquals(due(old), due(new)) }
         assertEquals(2, due(new).size)
+    }
+
+    @Test fun cardsBillsAndWhenToRemindAreInItToo() = test {
+        val old = Phone()
+        val sbi = old.ledger.saveMethod(old.ledger.known().methods.first().copy(limitPaise = 1_00_000_00, billDay = 20, dueDay = 9))
+        old.ledger.saveMethod(Method(null, "Second", "credit_card", "SBI", "7788", billDay = 2, dueAfter = 18, limitFrom = sbi))
+        old.ledger.saveBill(sbi, null, 12_000_00, 600_00, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 9))
+        old.ledger.setAlertPlan(null, AlertPlan(days = setOf(5)))
+        old.ledger.setAlertPlan(sbi, AlertPlan(on = false))
+        suspend fun Phone.all() = ledger.cards().cards.map { c -> listOf(c.card.name, c.card.dueDay, c.card.dueAfter, c.limit, c.shares.map { it.name }, c.bill?.totalPaise, c.bill?.made, c.owed) }
+        val new = Phone()
+        repeat(2) { new.backup.import(old.backup.export()); assertEquals(old.all(), new.all()) }
+        val plans = new.ledger.alertPlans()
+        assertEquals(setOf(5), plans.all.days)
+        assertEquals(mapOf("SBI Credit Card" to false), plans.own.mapKeys { new.ledger.known().methodName(it.key) }.mapValues { it.value.on })
+        new.ledger.setAlertPlan(null, AlertPlan(days = setOf(1)))
+        new.backup.import(old.backup.export())
+        assertEquals("what you chose here stays", setOf(1), new.ledger.alertPlans().all.days)
     }
 
     @Test fun refusesOtherFiles() = test {

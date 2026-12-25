@@ -326,7 +326,7 @@ class SyncTest {
     }
 
     @Test fun aProjectWithoutTheAccountColumnsSyncsTheRest() = test {
-        server.knowsAccounts = false
+        server.sql = 0
         val a = Phone("a"); val b = Phone("b")
         a.enterAccounts()
         a.sms(ZEPTO); a.ledger.addText(AIRTEL)
@@ -343,10 +343,55 @@ class SyncTest {
         a.syncer.sync()
         assertEquals("nothing entered here is lost", entered, a.details())
 
-        server.knowsAccounts = true                              // the SQL was run
+        server.sql = NEWEST                                      // the SQL was run
         a.sync(); b.sync()
         assertEquals(entered, b.details())
         assertEquals(listOf("Airtel"), b.due())
+        assertEquals(0, a.replica.toSend.first())
+    }
+
+    private suspend fun Phone.cards() = ledger.cards().cards.map { c -> listOf(c.card.name, c.card.dueDay, c.card.dueAfter, c.limit, c.shares.map { it.name }, c.bill?.totalPaise, c.bill?.made, c.bill?.due, c.owed) }
+    /** Two cards with one limit, a bill you typed, and a payment on it. */
+    private suspend fun Phone.enterCards() {
+        val sbi = ledger.known().methods.first { it.last4 == "1046" }.let { ledger.saveMethod(it.copy(limitPaise = 1_00_000_00, billDay = 20, dueDay = 9)) }
+        ledger.saveMethod(Method(null, "A second card", "credit_card", "SBI", "7788", billDay = 2, dueAfter = 18, limitFrom = sbi))
+        ledger.saveBill(sbi, null, 12_000_00, 600_00, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 9))
+        ledger.payCard(sbi, 2_000_00)
+    }
+
+    @Test fun cardsAndTheirBillsGoAlong() = test {
+        val a = Phone("a"); val b = Phone("b")
+        a.enterCards()
+        val entered = a.cards()
+        assertEquals(listOf("SBI Credit Card", 9, null, 1_00_000_00L, listOf("A second card"), 12_000_00L, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 9), 10_000_00L), entered.single { it[0] == "SBI Credit Card" })
+        a.signIn(); b.signIn()
+        assertEquals("the ids changed with the account, and everything still belongs together", entered, a.cards())
+        assertEquals(entered, b.cards())
+        assertEquals(listOf("2026-10-20", 12000.0), server.live("reminders").single().let { listOf(it.getString("billed_on"), it.getDouble("amount")) })
+        suspend fun Phone.sbi() = ledger.cards().cards.first { it.card.last4 == "1046" }
+        b.ledger.saveBill(b.sbi().card.id!!, b.sbi().bill, 12_500_00, null, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 10))
+        b.sync(); a.sync()
+        assertEquals(12_500_00L to LocalDate.of(2026, 11, 10), a.sbi().bill!!.let { it.totalPaise to it.due })
+    }
+
+    /** Whoever does not run the SQL again must not lose what synced until now. */
+    @Test fun aProjectWithTheSqlOfTheLastVersionSyncsWhatItKnows() = test {
+        server.sql = 1
+        val a = Phone("a"); val b = Phone("b")
+        a.enterAccounts(); a.ledger.addText(AIRTEL); a.enterCards()
+        val status = a.signIn() as SyncStatus.Failed
+        assertEquals("Everything is synced except due dates and shared limits of cards and the card and date of a bill. For those, run supabase/update.sql once in your project: Supabase, SQL Editor", status.why)
+        assertEquals("balances, limits and bill days are there", listOf(20, 1_00_000.0), server.live("payment_methods").first { it.getString("last4") == "1046" }.let { listOf(it.getInt("bill_day"), it.getDouble("credit_limit")) })
+        assertEquals("so is the bill", setOf(799.0, 12000.0), server.live("reminders").map { it.getDouble("amount") }.toSet())
+        val entered = a.cards()
+        assertEquals("the two cards and the typed bill wait", 3, a.replica.toSend.first())
+        b.signIn(); a.syncer.sync()
+        assertEquals("nothing entered here is lost", entered, a.cards())
+        assertEquals("the limit is known on the other phone", 1_00_000_00L, b.ledger.cards().cards.first { it.card.last4 == "1046" }.limit)
+
+        server.sql = NEWEST
+        a.sync(); b.sync()
+        assertEquals(entered, b.cards())
         assertEquals(0, a.replica.toSend.first())
     }
 

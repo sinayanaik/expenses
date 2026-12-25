@@ -33,6 +33,7 @@ import io.github.sinayanaik.expenses.Reminding
 import io.github.sinayanaik.expenses.core.Due
 import io.github.sinayanaik.expenses.core.DueState
 import io.github.sinayanaik.expenses.core.Reminder
+import io.github.sinayanaik.expenses.core.daysBetween
 import io.github.sinayanaik.expenses.core.parsePaise
 import io.github.sinayanaik.expenses.core.rupees
 import java.time.LocalDate
@@ -53,14 +54,39 @@ fun dueNote(d: Due, today: LocalDate = LocalDate.now()): String {
     val day = when (r.dueOn) { today -> "today"; today.plusDays(1) -> "tomorrow"; else -> null }
     val on = shortDate(r.dueOn, today)
     if (d.state == DueState.PAID) return if (r.kind == "autopay") "Autopay on $on · paid" else "Due $on · paid"
+    if (d.interest) return "Was due $on · minimum paid, interest runs on the rest"
     val least = r.minPaise?.takeIf { it > d.paidPaise && r.amountPaise != null }
     return listOfNotNull(
         if (r.kind == "autopay") "Autopay ${day ?: "on $on"}" + (d.account?.let { " from ${it.name}" } ?: "") else if (d.overdue) "Overdue since $on" else "Due ${day ?: on}",
         if (d.state == DueState.PART) "${rupees(d.paidPaise)} paid" else null,
         least?.let { "minimum ${rupees(it)}" },
-        if (r.amountPaise == null) "at least" else null,
+        if (r.amountPaise != null) null else if (r.minPaise == null) "amount not known" else "minimum",
+        if (d.estimated && r.amountPaise != null) "estimated" else null,
     ).joinToString(" · ")
 }
+
+/**
+ * Where a card bill stands: "Due 25 Dec, in 3 days", "Paid on 21 Dec", "Overdue since 5 Dec". [past]: a later bill has come, with what was left of
+ * this one. The same as billState() in js/ui/reminders.js.
+ */
+fun billState(b: Due, past: Boolean = false, today: LocalDate = LocalDate.now()): String {
+    val total = b.totalPaise
+    if (total != null && total <= 0) return "Nothing to pay"
+    val guess = if (b.estimated && total != null) " · estimated" else ""
+    val due = b.due
+    val paidOn = b.paidOn
+    if (!b.isOpen) return "Paid" + (paidOn?.let { " on ${shortDate(it, today)}" } ?: "") + (if (b.late && due != null && paidOn != null) ", ${counted(daysBetween(due, paidOn).toInt(), "day")} late" else "") + guess
+    if (past) return (if (total == null) "Amount not known" else if (b.paidPaise > 0) "${rupees(b.paidPaise)} of it paid, the rest came with the next bill" else "No payment found") + guess
+    if (due == null) return "Enter when it is due$guess"
+    val on = shortDate(due, today)
+    if (b.interest) return "Minimum paid. Interest runs on the rest since $on"
+    val days = daysBetween(today, due).toInt()
+    val state = if (b.overdue) "Overdue since $on" else if (days < 0) "Was due $on" else "Due $on, ${when (days) { 0 -> "today"; 1 -> "tomorrow"; else -> "in $days days" }}"
+    return state + (if (b.state == DueState.PART) " · ${rupees(b.paidPaise)} paid" else "") + guess
+}
+
+/** You can pay a card too much. Then it is money you have there. */
+internal fun owedWords(paise: Long) = if (paise < 0) "${rupees(-paise)} in your favour" else rupees(paise)
 
 /** One line. While it is open you can push it aside. */
 @Composable
@@ -78,8 +104,9 @@ private fun DueCard(due: Due, modifier: Modifier, actions: DueActions) = Card({ 
             Text(due.title, style = MaterialTheme.typography.bodyLarge, color = if (due.isOpen) MaterialTheme.colorScheme.onSurface else faint)
             Text(dueNote(due), style = MaterialTheme.typography.bodySmall, color = if (due.overdue) MaterialTheme.colorScheme.error else faint)
         }
-        val sum = if (due.isOpen) due.leftPaise ?: due.reminder.minPaise else due.reminder.amountPaise ?: due.reminder.minPaise
-        if (sum != null) Text(rupees(sum), style = MaterialTheme.typography.bodyLarge, fontWeight = if (due.overdue) FontWeight.SemiBold else null,
+        val sum = if (due.isOpen) due.toPay else due.reminder.amountPaise ?: due.reminder.minPaise
+        if (sum == null) { if (due.isOpen) Text("Enter bill", color = MaterialTheme.colorScheme.primary) }
+        else Text(rupees(sum), style = MaterialTheme.typography.bodyLarge, fontWeight = if (due.overdue) FontWeight.SemiBold else null,
             color = if (due.overdue) MaterialTheme.colorScheme.error else if (due.isOpen) MaterialTheme.colorScheme.onSurface else faint)
     }
 }

@@ -3,14 +3,15 @@
 import { db, saveRow, saveStable, stableId, softDelete, undo, liveRows, live, getMeta } from '../db.js';
 import { owner } from '../supabase.js';
 import { parseSms, splitMessages, merchantKey } from '../parser/parse.js';
-import { matchPaymentMethod, suggestCategory, ruleFor, ruleKey, fingerprint, hasRole, CASHBACK, REFUNDS } from '../parser/resolve.js';
+import { matchPaymentMethod, suggestCategory, ruleFor, ruleKey, fingerprint, hasRole, tellsOfCardBill, CARD_BILL, CASHBACK, REFUNDS } from '../parser/resolve.js';
+import { paise } from '../accounts.js';
 import { h, $, mount, money, today, shortDate, toast } from './dom.js';
 import { installCard } from './install.js';
 import { buildHistory, lastTimeSuggestion, purchaseOf } from '../history.js';
 import { pickCategory, categoryField, tagInput, editMethod } from './pickers.js';
 import { swipeable } from './swipe.js';
 import { shorterListCard } from './tidy.js';
-import { readReminder, draftReminder } from '../reminders.js';
+import { readReminder, draftReminder, daysBetween } from '../reminders.js';
 import { dueList, dueSection, keepReminder, askReminder, isKept, reminderText } from './reminders.js';
 
 let drafts = [];                             // cards waiting on the Add screen
@@ -41,7 +42,7 @@ export async function showAdd() {
 
 // The next bills, below what you just pasted
 async function showDue() {
-  mount($('#due'), dueSection(await dueList(), showDue, { max: 3, onAll: () => dispatchEvent(new CustomEvent('go', { detail: 'accounts' })) }));
+  mount($('#due'), dueSection(await dueList(), showDue, { max: 3, onAll: () => dispatchEvent(new CustomEvent('go', { detail: 'cards' })) }));
 }
 
 function build(root) {
@@ -103,18 +104,25 @@ async function fromSms(raw, force = false) {
             payment_method_id: !!methodId, category_id: sug.source === 'learned' ? 'learned' : !!sug.category },
     suggestedCategoryId: sug.category?.id ?? null,
     newMethod: pm.isNew ? pm.method : null,
-    dup: await findDuplicate(fp, p.direction),
+    dup: await findDuplicate(fp, p),
   };
 }
 
 // A refund can say the same as its payment, but for the direction. So that counts too: what the SMS said, not what you made of it.
-async function findDuplicate(fp, direction) {
+async function findDuplicate(fp, p) {
+  const { direction } = p;
   const saved = live(await db.transactions.where('fingerprint').startsWith(fp).toArray())         // with "#…" when it was saved next to another
     .find(t => t.fingerprint.split('#')[0] === fp && (t.raw_sms ? parseSms(t.raw_sms).direction : t.direction) === direction);
   if (saved) return { tx: saved, where: 'already saved' };
   const queued = drafts.find(d => d.d.tx?.fingerprint === fp && parseSms(d.d.tx.raw_sms).direction === direction);
-  return queued ? { tx: queued.d.tx, where: 'also in this paste' } : null;
+  if (queued) return { tx: queued.d.tx, where: 'also in this paste' };
+  // You said that a card bill is paid, and days later its SMS comes
+  if (!tellsOfCardBill(p)) return null;
+  const bills = new Set(ctx.categories.filter(c => hasRole(c, CARD_BILL)).map(c => c.id));
+  const typed = (await liveRows('transactions')).find(t => t.source === 'manual' && t.direction === direction && bills.has(t.category_id) && paise(t.amount) === paise(p.amount) && Math.abs(daysBetween(t.occurred_on, p.date ?? today())) <= PAID_BEFORE);
+  return typed ? { tx: typed, where: 'which you entered' } : null;
 }
+const PAID_BEFORE = 5;                       // days
 
 function addManual() {
   loadContext().then(() => {

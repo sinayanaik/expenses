@@ -1,10 +1,9 @@
 // Messages about money that is still to be paid: card bills, other bills, loan instalments, and autopay that is coming.
-// They are kept apart from entries and never counted as spent. Whether one is paid follows from the entries, see comingUp().
+// They are kept apart from entries and never counted as spent. Whether one is paid follows from the entries, see js/cards.js.
 // android/core/.../Reminder.kt has the same.
 import { parseSms, merchantKey } from './parser/parse.js';
 import { brandOf } from './parser/brands.js';
 import { matchPaymentMethod } from './parser/resolve.js';
-import { flowOf, paise } from './accounts.js';
 
 // ---- Reading ------------------------------------------------------------------
 
@@ -33,11 +32,13 @@ const MONTHS = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec';
 const DAY = String.raw`(\d{4}-\d{2}-\d{2}|\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{1,2}(?:st|nd|rd|th)?[\s-]?(?:${MONTHS})[a-z]*(?:[\s,'-]{0,2}\d{4}|[\s,'-]{0,2}\d{2}(?![\d:]))?|(?:${MONTHS})[a-z]*[\s-]\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s*\d{4})?)`;
 const ANY_DAY = new RegExp(String.raw`\b` + DAY, 'gi');
 const DUE_DAY = new RegExp(String.raw`\b(?:due\s*(?:date|dt|on|by)|last\s+date|payable\s+(?:by|on|before)|pay\s+by|overdue\s+since|before|by)\b[\s:.-]*(?:(?:is|on|by)\s+)?` + DAY, 'i');
+// "Statement dated 15/12/2026", "generated on 15-Dec-26": when a card bill was made
+const MADE_DAY = new RegExp(String.raw`\b(?:dated|(?:statement|bill|billing)\s+(?:date|dt)|(?:generated|issued|made)\s+on|as\s+(?:on|of))\b[\s:.-]*(?:is\s+|on\s+)?` + DAY, 'i');
 const SOON = /\b(?:due|debited|deducted|charged|collected|renew|pay)\b[^.]{0,25}?\b(?:(today|tomorrow)|(?:in|within)\s+(\d{1,2})\s+days?)\b/i;
 
 const pad = n => String(n).padStart(2, '0');
 const at = day => Date.parse(`${day}T00:00:00Z`);
-const daysBetween = (a, b) => Math.round((at(b) - at(a)) / 86400000);
+export const daysBetween = (a, b) => Math.round((at(b) - at(a)) / 86400000);
 export const addDays = (day, n) => new Date(at(day) + n * 86400000).toISOString().slice(0, 10);
 
 // A day without its year is the one nearest to when the message came. Null when there is no such day.
@@ -65,6 +66,12 @@ function dueDay(s, receivedOn) {
   const soon = s.match(SOON);
   if (soon) return { day: addDays(receivedOn, soon[2] ? Number(soon[2]) : soon[1].toLowerCase() === 'today' ? 0 : 1), sure: true };
   return /\boverdue\b/i.test(s) ? { day: receivedOn, sure: false } : null;
+}
+
+// When the bill was made, if the message says so. "Total due as on" a day shortly before the due date is not that day.
+function madeDay(s, receivedOn, due) {
+  const m = s.match(MADE_DAY), day = m && dayIn(m[1], receivedOn);
+  return day && day <= receivedOn && daysBetween(day, due) >= 10 && daysBetween(day, due) <= 60 ? day : null;
 }
 
 const number = m => (m ? Number(m[1].replace(/,/g, '')) : null);
@@ -105,7 +112,7 @@ function payeeOf(s, kind, p) {
   return tidy(s.match(SIGNED)?.[1]) ?? brandOf(s.replace(/@|amazon pay/gi, ' '))?.name ?? tidy(names.find(n => n.match(KIND_OF_BILL)));
 }
 
-// { kind, payee, payee_key, amount, min_amount, due_on, bank, last4, raw_sms, sure }, or null when the message does not ask for money later
+// { kind, payee, payee_key, amount, min_amount, due_on, billed_on, bank, last4, raw_sms, sure }, or null when the message does not ask for money later
 export function readReminder(raw, receivedOn) {
   const s = raw.replace(/\s+/g, ' ').trim().replace(ADVICE, '').replace(IF_PAID, '');
   const later = WILL_BE_TAKEN.test(s);
@@ -124,7 +131,7 @@ export function readReminder(raw, receivedOn) {
   const kind = CARD.test(s) && (CARD_STATEMENT.test(s) || (!later && CARD_DUE.test(s))) ? 'card' : LOAN.test(s) ? 'loan' : later ? 'autopay' : 'bill';
   const p = parseSms(raw), payee = payeeOf(s, kind, p);
   return {
-    kind, payee, payee_key: kind === 'card' ? null : merchantKey(payee), amount, min_amount: min_amount || null, due_on: due.day,
+    kind, payee, payee_key: kind === 'card' ? null : merchantKey(payee), amount, min_amount: min_amount || null, due_on: due.day, billed_on: kind === 'card' ? madeDay(s, receivedOn, due.day) : null,
     bank: kind === 'bill' ? null : p.bank,
     last4: kind === 'bill' ? null : kind === 'loan' ? s.match(LOAN_NUMBER)?.[1].slice(-4) ?? null : p.last4?.length === 4 ? p.last4 : null,
     raw_sms: raw.trim(), sure: due.sure,
@@ -134,13 +141,13 @@ export function readReminder(raw, receivedOn) {
 // For a message that you say is one: as much of it as can be read
 export function draftReminder(raw, receivedOn) {
   const p = parseSms(raw), due = dueDay(raw.replace(/\s+/g, ' ').trim(), receivedOn);
-  return readReminder(raw, receivedOn) ?? { kind: 'bill', payee: p.merchant, payee_key: p.merchantKey, amount: p.amount, min_amount: null, due_on: due && due.day >= receivedOn ? due.day : receivedOn,
+  return readReminder(raw, receivedOn) ?? { kind: 'bill', payee: p.merchant, payee_key: p.merchantKey, amount: p.amount, min_amount: null, due_on: due && due.day >= receivedOn ? due.day : receivedOn, billed_on: null,
     bank: p.bank, last4: p.last4?.length === 4 ? p.last4 : null, raw_sms: raw.trim(), sure: true };
 }
 
 // ---- One bill, one reminder ----
 
-const whoOf = r => (r.kind === 'card' || r.kind === 'loan' ? r.last4 ?? r.bank?.toLowerCase() : null) ?? r.payee_key ?? r.payee?.toLowerCase() ?? '';
+export const whoOf = r => (r.kind === 'card' || r.kind === 'loan' ? r.last4 ?? r.payment_method_id ?? r.bank?.toLowerCase() : null) ?? r.payee_key ?? r.payee?.toLowerCase() ?? '';
 // What its id is made from. Banks remind you again and again of one bill, and the shop may take two amounts on one day
 export const reminderKey = r => `:due:${r.kind}|${whoOf(r)}|${r.due_on}${r.kind === 'autopay' && r.amount != null ? '|' + r.amount.toFixed(2) : ''}`;
 
@@ -152,71 +159,38 @@ export function sameReminder(r, all) {
     ?? ((r.kind === 'card' || r.kind === 'loan') && all.find(o => o.kind === r.kind && o.due_on === r.due_on && o.amount === r.amount && (!o.last4 || !r.last4)))
     ?? null;
 }
-export const alreadyAsked = (r, all) => sameReminder(r, all) || (!r.sure && all.find(o => o.kind === r.kind && whoOf(o) === whoOf(r) && Math.abs(daysBetween(o.due_on, r.due_on)) <= 35)) || null;
+// A card has one bill a month. So one that is due a few days earlier or later is the same one: you typed it in, and then its SMS came
+export const SAME_BILL = 10;
+export function alreadyAsked(r, all, methods = []) {
+  const card = r.kind === 'card' ? accountOf(r, methods)?.id : null;
+  const apart = o => Math.abs(daysBetween(o.due_on, r.due_on));
+  return sameReminder(r, all)
+    || (!r.sure && all.find(o => o.kind === r.kind && whoOf(o) === whoOf(r) && apart(o) <= 35))
+    || (r.kind === 'card' && all.find(o => o.kind === 'card' && !o.deleted_at && apart(o) <= SAME_BILL && (whoOf(o) === whoOf(r) || (card && accountOf(o, methods)?.id === card))))
+    || null;
+}
 
 // What a repeated message changes in the one that is here, or null. Not what you corrected, marked as paid or removed.
 export function newerWords(here, r) {
   if (here.done_at || here.deleted_at || r.amount == null || !r.sure) return null;
-  if (r.amount === here.amount && r.min_amount === here.min_amount) return null;
+  const min_amount = r.min_amount ?? here.min_amount ?? null, billed_on = here.billed_on ?? r.billed_on ?? null;
+  // The bank knows better than what you typed: also when it is due
+  const due_on = !here.raw_sms && r.kind === 'card' && Math.abs(daysBetween(here.due_on, r.due_on)) <= SAME_BILL ? r.due_on : here.due_on;
+  if (r.amount === here.amount && min_amount === (here.min_amount ?? null) && billed_on === (here.billed_on ?? null) && due_on === here.due_on) return null;
   const read = here.raw_sms && readReminder(here.raw_sms, here.due_on);
-  return read && read.amount !== here.amount ? null : { amount: r.amount, min_amount: r.min_amount, raw_sms: r.raw_sms };
+  if (read && read.amount !== here.amount) return null;
+  return { amount: r.amount, min_amount, billed_on, due_on, raw_sms: r.raw_sms };
 }
 
-// ---- What is still to be paid --------------------------------------------------
-
-const EARLY = { card: 20, bill: 10, loan: 7, autopay: 1 };            // a payment counts from that many days before the due date, or from the message
-const LATE = 45;                                                    // and until so many days after it. Then nobody needs to be reminded
-const TAKEN = 2;                                                    // autopay that did not show up as an entry after so many days is not waited for
-
-const localDay = at => new Date(at).toLocaleDateString('en-CA');
+// ---- Whose it is, on your side ----
 
 // The card that has this bill, or the account that the money will be taken from
 export function accountOf(r, methods) {
   if (r.kind !== 'card' && r.kind !== 'autopay') return null;
+  const chosen = r.payment_method_id && methods.find(m => m.id === r.payment_method_id && !m.deleted_at);
+  if (chosen) return chosen;
   const found = matchPaymentMethod({ raw: r.raw_sms ?? '', last4: r.last4, bank: r.bank, instrumentType: r.kind === 'card' ? 'credit_card' : null }, methods);
   return found.isNew ? null : found.method;
-}
-
-// Reminders that matter today, the next one first:
-// [{ reminder, account, state: 'open' | 'part' | 'paid', paid, left, overdue }]. paid and left in paise; left is null when only a minimum is known.
-export function comingUp({ reminders, rows, methods, categories, today, dayOf = localDay }) {
-  const list = reminders.filter(r => !r.deleted_at)
-    .sort((a, b) => (a.due_on < b.due_on ? -1 : a.due_on > b.due_on ? 1 : a.id < b.id ? -1 : 1));
-  const oldest = list.reduce((d, r) => (r.due_on < d ? r.due_on : d), today);
-  const cat = new Map(categories.map(c => [c.id, c]));
-  const near = rows.filter(t => t.occurred_on >= addDays(oldest, -LATE)).map(t => ({ t, flow: flowOf(t, cat.get(t.category_id)), day: t.occurred_on, sum: paise(t.amount) }));
-  const used = new Set();                                           // one payment ticks off one bill
-  const from = r => { const came = r.created_at ? dayOf(r.created_at) : r.due_on, early = addDays(r.due_on, -EARLY[r.kind]); return came < early ? came : early; };
-  // The next bill of a card, or of a shop, has in it what was left of this one
-  const next = r => (r.kind === 'card' || r.kind === 'bill') && list.find(o => o.kind === r.kind && o.due_on > r.due_on && whoOf(o) === whoOf(r));
-
-  return list.map(r => {
-    const account = accountOf(r, methods);
-    const total = r.amount == null ? null : paise(r.amount), least = r.min_amount == null ? null : paise(r.min_amount);
-    const first = from(r), until = next(r) ? addDays(from(next(r)), -1) : addDays(r.due_on, LATE);
-    const could = near.filter(e => !used.has(e.t.id) && e.day >= first && e.day <= until);
-    const out = could.filter(e => e.t.direction === 'debit');
-    let by;
-    if (r.done_at) by = [];
-    else if (r.kind === 'card') {
-      by = account ? could.filter(e => e.t.direction === 'credit' && e.flow === 'bill' && e.t.payment_method_id === account.id) : [];
-      const sent = out.find(e => e.flow === 'bill' && (e.sum === total || e.sum === least));       // the bank account's side of it
-      if (sent && sent.sum > by.reduce((s, e) => s + e.sum, 0)) by = [sent];
-    } else {
-      const named = out.filter(e => e.t.merchant_key && e.t.merchant_key === r.payee_key);
-      const exact = named.find(e => e.sum === total)
-        ?? out.find(e => e.sum === total && e.flow !== 'bill' && Math.abs(daysBetween(r.due_on, e.day)) <= (r.kind === 'autopay' ? TAKEN : 7));
-      by = exact ? [exact] : r.kind === 'bill' ? named : [];
-    }
-    for (const e of by) used.add(e.t.id);
-    const paid = by.reduce((s, e) => s + e.sum, 0);
-    const state = r.done_at || (paid > 0 && paid >= (total ?? least)) ? 'paid' : paid > 0 ? 'part' : 'open';
-    return { reminder: r, account, state, paid, left: state === 'paid' ? 0 : total == null ? null : total - paid, overdue: state !== 'paid' && r.kind !== 'autopay' && r.due_on < today };
-  }).filter(c => {
-    const r = c.reminder, late = daysBetween(r.due_on, today);
-    if (late > (r.kind === 'autopay' ? TAKEN : LATE)) return false;
-    return c.state === 'paid' || !next(r);
-  });
 }
 
 export const titleOf = c => c.account && c.reminder.kind === 'card' ? c.account.name

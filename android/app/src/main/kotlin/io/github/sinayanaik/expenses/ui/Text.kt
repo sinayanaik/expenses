@@ -4,14 +4,15 @@ import io.github.sinayanaik.expenses.core.BudgetUse
 import io.github.sinayanaik.expenses.core.EVERYTHING
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Level
+import io.github.sinayanaik.expenses.core.Period
+import io.github.sinayanaik.expenses.core.rupees
 import io.github.sinayanaik.expenses.data.Duplicate
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.TransactionRow
-import io.github.sinayanaik.expenses.core.Period
-import io.github.sinayanaik.expenses.core.rupees
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
+import kotlin.math.abs
 
 /** "26 Oct", with the year when it is not this one */
 fun shortDate(date: LocalDate, today: LocalDate = LocalDate.now()): String =
@@ -21,6 +22,7 @@ fun shortDate(date: LocalDate, today: LocalDate = LocalDate.now()): String =
 fun titleOf(period: Period): String = when (period) {
     is Period.Month -> period.month.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
     is Period.Year -> period.year.toString()
+    is Period.Days -> period.label
 }
 /** "October", with the year when it is not this one */
 fun shortTitleOf(period: Period, today: LocalDate = LocalDate.now()): String =
@@ -47,6 +49,13 @@ fun budgetNote(use: BudgetUse?): String {
     if (use == null || use.level == Level.FINE) return ""
     val budget = if (use.key == EVERYTHING) "the month's budget" else "the ${use.label} budget"
     return " · " + if (use.level == Level.OVER) "${rupees(-use.leftPaise)} over $budget" else "${use.percent}% of $budget"
+}
+
+/** "₹500.00 more than in November" */
+fun changeNote(now: Long, before: Long, then: String): String = when {
+    before == 0L -> "none in $then"
+    now == before -> "the same as in $then"
+    else -> "${rupees(abs(now - before))} ${if (now > before) "more" else "less"} than in $then"
 }
 
 /** "1 payment", "18 payments" */

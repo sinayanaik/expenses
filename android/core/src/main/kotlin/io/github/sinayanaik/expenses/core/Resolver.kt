@@ -21,6 +21,9 @@ data class Method(
     val limitPaise: Long? = null,           // of a credit card
     val billDay: Int? = null,
     val paysFrom: String? = null,           // the account whose money a debit card or UPI spends
+    val dueDay: Int? = null,                // a card's bill is due on this day of the month, ...
+    val dueAfter: Int? = null,              // ... or so many days after it was made
+    val limitFrom: String? = null,          // the card whose limit this one shares
 )
 
 data class Category(
@@ -110,6 +113,9 @@ private val CARD_COMPANY = i("""^(?:cred(?:[. ]club.*)?(?:@.*)?$|sbi ?cards?\b)|
 private val TOWARDS_CARD = i("""\b(?:credit ?card|card) (?:bill|dues)\b|\bcredit ?card payment\b|\btowards (?:your )?(?:[a-z]+ ){0,3}card\b""")
 private fun paysCard(p: ParsedSms) = p.direction == "debit" && p.instrumentType != "credit_card" &&
     (CARD_COMPANY.containsMatchIn(p.merchant.orEmpty()) || (p.instrumentType != "debit_card" && TOWARDS_CARD.containsMatchIn(p.raw.replace(js("""\s+"""), " "))))
+
+/** The card or your bank tells that a card bill was paid. */
+fun tellsOfCardBill(p: ParsedSms) = paysCard(p) || moneyBackCategory(p) == CARD_BILL
 
 // ---- Who the money came from ----
 

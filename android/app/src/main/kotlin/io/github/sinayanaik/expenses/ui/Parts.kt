@@ -15,8 +15,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -24,6 +29,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,8 +56,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -61,12 +70,14 @@ import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.core.BudgetUse
 import io.github.sinayanaik.expenses.core.Level
 import io.github.sinayanaik.expenses.core.Period
+import io.github.sinayanaik.expenses.core.compactRupees
 import io.github.sinayanaik.expenses.core.rupees
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -119,13 +130,24 @@ val CHANGE_COLOR = Color(0xFF1F6FEB)
 val DELETE_COLOR = Color(0xFFCF222E)
 val SKIP_COLOR = Color(0xFF57606A)
 
-/** Two words that belong together, at both ends of a line: "Cashback   +₹25.00" */
+/** Two words that belong together, at both ends of a line: "Cashback   +₹25.00". With [onClick], a tap opens the entries behind the sum. */
 @Composable
-fun Fact(label: String, value: String, strong: Boolean = false, color: Color = Color.Unspecified) = Row(Modifier.fillMaxWidth()) {
-    val weight = if (strong) FontWeight.SemiBold else null
-    Text(label, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
-    Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = weight, color = color)
-}
+fun Fact(label: String, value: String, strong: Boolean = false, color: Color = Color.Unspecified, note: String? = null, onClick: (() -> Unit)? = null) =
+    Row((if (onClick == null) Modifier else Modifier.clickable(onClickLabel = SEE_ENTRIES, onClick = onClick).heightIn(min = 48.dp)).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        val weight = if (strong) FontWeight.SemiBold else null
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = weight)
+            if (note != null) Note(note)
+        }
+        Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = weight, color = color)
+        if (onClick != null) Arrow()
+    }
+
+const val SEE_ENTRIES = "See the entries"
+
+/** Marks what can be tapped. */
+@Composable
+fun Arrow() = Icon(painterResource(R.drawable.ic_back), contentDescription = null, Modifier.padding(start = 6.dp).size(14.dp).rotate(180f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** A field you tap to choose its value. */
 @Composable
@@ -181,15 +203,20 @@ fun PageTitle(title: String, onBack: () -> Unit) = Row(Modifier.padding(horizont
 fun ListTitle(text: String) = Text(text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.titleMedium)
 
 @Composable
-fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+fun Toggle(text: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
     Text(text, Modifier.weight(1f))
-    Switch(on, onChange)
+    Switch(on, onCheckedChange = null)                           // the whole line is the switch, also for a screen reader
 }
 
 /** ‹ October 2026 › */
 @Composable
 fun PeriodBar(period: Period, onChange: (Period) -> Unit) = Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
     val what = if (period is Period.Month) "month" else "year"
+    if (period is Period.Days) {
+        Text(period.label, Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+        TextButton({ onChange(Period.Month(YearMonth.from(minOf(period.last, LocalDate.now())))) }) { Text("Show by month") }
+        return@Row
+    }
     IconButton({ onChange(period.move(-1)) }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Previous $what") }
     Text(titleOf(period), Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium)
     IconButton({ onChange(period.move(1)) }) { Icon(painterResource(R.drawable.ic_back), contentDescription = "Next $what", Modifier.rotate(180f)) }
@@ -199,6 +226,43 @@ fun PeriodBar(period: Period, onChange: (Period) -> Unit) = Row(Modifier.fillMax
 @Composable
 fun Bar(part: Float, color: Color = MaterialTheme.colorScheme.primary) = Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(color.copy(alpha = 0.15f))) {
     if (part > 0) Box(Modifier.fillMaxWidth(part.coerceIn(0.01f, 1f)).fillMaxHeight().background(color, RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp)))
+}
+
+/** One column of a chart. [says]: for screen readers. [labelled]: with its sum above it. */
+class ChartColumn(val name: String, val paise: Long, val says: String, val strong: Boolean = true, val labelled: Boolean = false, val bold: Boolean = false, val run: () -> Unit)
+
+/** Columns next to each other, the oldest first. A tap on one runs it. */
+@Composable
+fun Columns(all: List<ChartColumn>) = Column {
+    val most = all.maxOf { it.paise }.coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth().height(148.dp), verticalAlignment = Alignment.Bottom) {
+        for (c in all) Column(
+            Modifier.weight(1f).fillMaxHeight().clickable(onClick = c.run).clearAndSetSemantics { contentDescription = c.says; onClick("Show") { c.run(); true } },
+            verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (c.labelled) Text(compactRupees(c.paise), Modifier.wrapContentWidth(unbounded = true), style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 2.dp, start = 2.dp, end = 2.dp).widthIn(max = 24.dp).fillMaxWidth().height((120f * c.paise.coerceAtLeast(0) / most).dp)
+                .background(if (c.strong) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp)))
+        }
+    }
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        for (c in all) Box(Modifier.weight(1f).clearAndSetSemantics { }, contentAlignment = Alignment.Center) {
+            Text(c.name, style = MaterialTheme.typography.labelSmall, fontWeight = if (c.bold) FontWeight.Bold else null, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** One share of a whole, with its bar. A tap opens what is behind it. */
+@Composable
+fun ShareBar(label: String, paise: Long, whole: Long, note: String, onClick: () -> Unit) = Column(Modifier.clickable(onClickLabel = SEE_ENTRIES, onClick = onClick).fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f).padding(end = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(rupees(paise), style = MaterialTheme.typography.bodyMedium)
+        Arrow()
+    }
+    Bar(paise.toFloat() / whole.coerceAtLeast(1))
+    Note(note)
 }
 
 @Composable
@@ -214,11 +278,11 @@ fun BudgetBar(use: BudgetUse, onClick: (() -> Unit)? = null) = Column((if (onCli
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DateField(label: String, date: LocalDate, onChange: (LocalDate) -> Unit) {
+fun DateField(label: String, date: LocalDate?, onChange: (LocalDate) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    PickField(label, shortDate(date), "Choose a date") { open = true }
+    PickField(label, date?.let { shortDate(it) }, "Choose a date") { open = true }
     if (!open) return
-    val state = rememberDatePickerState(initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    val state = rememberDatePickerState(initialSelectedDateMillis = (date ?: LocalDate.now()).atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
     DatePickerDialog({ open = false },
         confirmButton = {
             TextButton({

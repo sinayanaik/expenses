@@ -36,9 +36,9 @@ class StatsTest {
         assertEquals(840_00L, s.spentBefore)
         assertEquals(25, s.changePercent)
         assertEquals(7, s.entries, "every entry of the month, as on the web")
-        assertEquals(listOf(Share("food", "Food & dining", 600_00, 1), Share("veg", "Groceries", 400_00, 2), Share(null, "No category", 50_00, 1)), s.byCategory)
-        assertEquals(listOf(Share("sbi", "SBI Credit Card", 900_00, 2), Share("old", "Old card", 100_00, 1), Share(null, "No method", 50_00, 1)), s.byMethod)
-        assertEquals(listOf(Share("swiggy", "SWIGGY", 600_00, 1), Share("zepto", "ZEPTO", 400_00, 2), Share(null, "No merchant", 50_00, 1)), s.byMerchant)
+        assertEquals(listOf(Share("food", "Food & dining", 600_00, 1), Share("veg", "Groceries", 400_00, 2, before = 840_00), Share(null, "No category", 50_00, 1)), s.byCategory)
+        assertEquals(listOf(Share("sbi", "SBI Credit Card", 900_00, 2, before = 840_00), Share("old", "Old card", 100_00, 1), Share(null, "No method", 50_00, 1)), s.byMethod)
+        assertEquals(listOf(Share("swiggy", "SWIGGY", 600_00, 1), Share("zepto", "ZEPTO", 400_00, 2, before = 840_00), Share(null, "No merchant", 50_00, 1)), s.byMerchant)
         assertEquals(listOf(Share("veg", "#Veg", 400_00, 2), Share("home", "#home", 300_00, 1)), s.byTag, "a tag counts once, whatever its case")
     }
 
@@ -85,6 +85,8 @@ class StatsTest {
     @Test fun `moves over the end of a year`() {
         assertEquals(Period.Month(YearMonth.of(2027, 1)), Period.Month(YearMonth.of(2026, 12)).move(1))
         assertEquals(Period.Year(2025), Period.Year(2026).move(-1))
+        val bill = Period.Days(LocalDate.of(2026, 11, 16), LocalDate.of(2026, 12, 15), "Bill")
+        assertEquals(LocalDate.of(2026, 10, 17) to LocalDate.of(2026, 11, 15), bill.move(-1).let { it.first to it.last })
     }
 }
 

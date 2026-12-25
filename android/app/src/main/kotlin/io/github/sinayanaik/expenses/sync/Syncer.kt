@@ -1,6 +1,7 @@
 package io.github.sinayanaik.expenses.sync
 
 import io.github.sinayanaik.expenses.core.Connection
+import io.github.sinayanaik.expenses.data.Later
 import io.github.sinayanaik.expenses.data.Replica
 import io.github.sinayanaik.expenses.data.Row
 import io.github.sinayanaik.expenses.data.ServerCopy
@@ -101,7 +102,7 @@ class Syncer(private val account: Account, private val replica: Replica, private
         replica.synced(now())
         return when {
             problems.isNotEmpty() -> SyncStatus.Failed("${problems.size} could not be sent. The first: ${problems.first()}")
-            waits.isNotEmpty() -> SyncStatus.Failed("Everything is synced except ${waits.joinToString(" and ")}. For those, run supabase/update.sql once in your project: Supabase, SQL Editor")
+            waits.isNotEmpty() -> SyncStatus.Failed("Everything is synced except ${inWords(waits.toList())}. For those, run supabase/update.sql once in your project: Supabase, SQL Editor")
             else -> SyncStatus.Done
         }
     }
@@ -123,18 +124,21 @@ class Syncer(private val account: Account, private val replica: Replica, private
         for ((onlyNew, rows) in replica.toSend(table).sortedByDescending { it.sync.seed }.groupBy { it.sync.seed }) for (batch in rows.chunked(BATCH)) {
             suspend fun send(some: List<T>) {
                 val rows = some.map(table.toJson)
-                try {
-                    asked { upsert(it, table.name, rows, onlyNew) }
-                    replica.sent(table, some)
+                // The project has not had the newest supabase/update.sql: leave out the last columns that came, then those before them.
+                // The rest goes, and a row that has something in them waits
+                val left = table.later.toMutableList()
+                val without = mutableListOf<Later>()
+                while (true) try {
+                    asked { upsert(it, table.name, rows.map { row -> JSONObject(row.toString()).apply { without.flatMap { g -> g.columns }.forEach(::remove) } }, onlyNew) }
+                    break
                 } catch (e: ServerError) {
                     if (e.noTable && table.isLater) { waits += "reminders"; return }
-                    if (!e.oldTables || table.later.isEmpty()) throw e
-                    // The project has not had supabase/update.sql: send the rest, and what has more to tell waits
-                    val whole = some.filterIndexed { i, _ -> table.later.all(rows[i]::isNull) }
-                    asked { upsert(it, table.name, rows.map { row -> JSONObject(row.toString()).apply { table.later.forEach(::remove) } }, onlyNew) }
-                    replica.sent(table, whole)
-                    if (whole.size < some.size) waits += "account balances, limits and bill days"
+                    if (!e.oldTables || left.isEmpty()) throw e
+                    without += left.removeAt(left.lastIndex)
                 }
+                fun tellsMore(row: JSONObject, g: Later) = !g.columns.all(row::isNull)
+                for (g in without) if (rows.any { tellsMore(it, g) }) waits += g.what
+                replica.sent(table, some.filterIndexed { i, _ -> without.none { tellsMore(rows[i], it) } })
             }
             try {
                 send(batch)
@@ -167,6 +171,9 @@ class Syncer(private val account: Account, private val replica: Replica, private
         account.session = null
         throw SignedOut()
     }
+
+    /** "a, b and c" */
+    private fun inWords(words: List<String>) = if (words.size < 2) words.joinToString() else words.dropLast(1).joinToString() + " and " + words.last()
 
     private companion object {
         const val BATCH = 200

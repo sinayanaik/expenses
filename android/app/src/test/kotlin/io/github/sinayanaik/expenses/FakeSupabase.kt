@@ -11,7 +11,11 @@ import java.net.URLDecoder
 const val PROJECT = "https://abcd1234.supabase.co"
 const val PUBLIC_KEY = "sb_publishable_test_key"
 
-private val ACCOUNT_COLUMNS = listOf("balance", "balance_at", "credit_limit", "bill_day", "pays_from")
+/** The columns that each part of supabase/update.sql added to a table. */
+private val STEPS = mapOf("payment_methods" to listOf(listOf("balance", "balance_at", "credit_limit", "bill_day", "pays_from"), listOf("due_day", "due_after", "limit_from")),
+    "reminders" to listOf(emptyList(), listOf("payment_method_id", "billed_on")))
+/** With all of supabase/update.sql. */
+const val NEWEST = 2
 
 /** A Supabase project in memory: as much of its answers as the app looks at. supabase/schema.sql says what a row must be. */
 class FakeSupabase(private val pageSize: Int = 1000) : Http {
@@ -21,8 +25,8 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
     var code = "123456"
     var userId = "00000000-0000-4000-8000-000000000001"
     var email = "me@example.com"
-    /** False: a project that has not had supabase/update.sql. */
-    var knowsAccounts = true
+    /** How much of supabase/update.sql the project has had: 0 is none of it, 1 knows account balances and reminders, [NEWEST] also the bills of cards. */
+    var sql = NEWEST
     private var ticks = 0
     private var tokens = 0
     private val access = mutableSetOf<String>()
@@ -40,7 +44,7 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
     private fun store(table: String, row: JSONObject) {
         val old = tables.getValue(table)[row.getString("id")]
         val merged = JSONObject(old?.toString() ?: """{"deleted_at":null}""")
-        if (table == "payment_methods" && knowsAccounts) for (k in ACCOUNT_COLUMNS) if (!merged.has(k)) merged.put(k, JSONObject.NULL)
+        for (k in STEPS[table].orEmpty().take(sql).flatten()) if (!merged.has(k)) merged.put(k, JSONObject.NULL)
         for (k in row.keys()) merged.put(k, row.get(k))
         ticks++
         // Microseconds and an offset, as Postgres writes them: "+" must survive the next request's address
@@ -61,7 +65,7 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
             path == "/auth/v1/token" -> if (refresh.remove(JSONObject(body!!).getString("refresh_token"))) session() else Answer(400, """{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token"}""")
             path == "/auth/v1/logout" -> Answer(204, "")
             headers["Authorization"]?.removePrefix("Bearer ") !in access -> Answer(401, """{"code":"PGRST301","message":"JWT expired"}""")
-            path.endsWith("/reminders") && !knowsAccounts -> Answer(404, """{"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.reminders' in the schema cache"}""")
+            path.endsWith("/reminders") && sql == 0 -> Answer(404, """{"code":"PGRST205","details":null,"hint":null,"message":"Could not find the table 'public.reminders' in the schema cache"}""")
             method == "GET" -> tables.getValue(path.substringAfterLast('/')).values.filter { it.getString("updated_at") > asked.getValue("updated_at").removePrefix("gt.") }
                 .sortedBy { it.getString("updated_at") }.take(minOf(pageSize, asked.getValue("limit").toInt())).let { Answer(200, JSONArray(it).toString()) }
             else -> upsert(path.substringAfterLast('/'), JSONArray(body!!), onlyNew = "ignore-duplicates" in headers.getValue("Prefer"))
@@ -77,7 +81,7 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
     /** All or nothing, as one statement is. */
     private fun upsert(table: String, rows: JSONArray, onlyNew: Boolean): Answer {
         val all = List(rows.length()) { rows.getJSONObject(it) }
-        if (!knowsAccounts) ACCOUNT_COLUMNS.firstOrNull { k -> all.any { it.has(k) } }?.let {
+        STEPS[table].orEmpty().drop(sql).flatten().firstOrNull { k -> all.any { it.has(k) } }?.let {
             return Answer(400, """{"code":"PGRST204","details":null,"hint":null,"message":"Could not find the '$it' column of '$table' in the schema cache"}""")
         }
         for (row in all) problem(table, row)?.let { (code, why) -> return Answer(409, JSONObject().put("code", code).put("message", why).toString()) }
@@ -87,7 +91,7 @@ class FakeSupabase(private val pageSize: Int = 1000) : Http {
 
     private fun problem(table: String, row: JSONObject): Pair<String, String>? {
         for (local in listOf("dirty", "_v", "seed", "stable_key", "updated_at", "user_id", "amount_paise")) if (row.has(local)) return "PGRST" to "Column $local does not exist"
-        for ((column, parent) in listOf("category_id" to "categories", "payment_method_id" to "payment_methods", "pays_from" to "payment_methods"))
+        for ((column, parent) in listOf("category_id" to "categories", "payment_method_id" to "payment_methods", "pays_from" to "payment_methods", "limit_from" to "payment_methods"))
             if (!row.isNull(column) && row.getString(column) !in tables.getValue(parent)) return "23503" to "insert on $table violates foreign key constraint on $column"
         for (unique in listOf("fingerprint", "merchant_key")) if (table == (if (unique == "fingerprint") "transactions" else "merchant_rules") && !row.isNull(unique) &&
             tables.getValue(table).values.any { it.getString("id") != row.getString("id") && !it.isNull(unique) && it.getString(unique) == row.getString(unique) }) return "23505" to "duplicate key value violates unique constraint on $unique"

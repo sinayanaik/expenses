@@ -3,6 +3,8 @@
 import { saveRow, liveRows } from '../db.js';
 import { rankCategories, normTag, addTag, topTags } from '../history.js';
 import { sideOf, canPayFrom, canBePaidFrom, entriesOf, balanceOf } from '../accounts.js';
+import { limitOf } from '../cards.js';
+import { cardData } from './reminders.js';
 import { h, mount, formDialog } from './dom.js';
 
 export const TYPES = [['credit_card', 'Credit card'], ['debit_card', 'Debit card'], ['bank_account', 'Bank account'],
@@ -143,12 +145,13 @@ const AMOUNT = '[\\-−]?₹?[\\d,]+(\\.\\d{1,2})?';
 
 // Add (no argument) or edit a payment method. Resolves to the saved row, or null when cancelled.
 export async function editMethod(m = {}) {
-  const [methods, rows] = await Promise.all([liveRows('payment_methods'), liveRows('transactions')]);
+  const { methods, rows, cards } = await cardData();
   const accounts = methods.filter(a => a.id !== m.id && !a.archived && canBePaidFrom(a));
-  // Shows what it has now, not what it had when you entered it
-  const has = m.id ? balanceOf(m, entriesOf(m, methods, rows)) : null;
+  const others = methods.filter(a => a.id !== m.id && !a.archived && a.type === 'credit_card' && limitOf(a, methods).id !== m.id);
+  // Shows what it has now, not what it had when you entered it. On a card its bills count too
+  const card = cards.find(c => c.card.id === m.id), has = card ? card.owed : m.id ? balanceOf(m, entriesOf(m, methods, rows)) : null;
   const balance = has == null ? '' : (has / 100).toFixed(2).replace(/\.00$/, '');
-  const isCard = v => v.type === 'credit_card';
+  const isCard = v => v.type === 'credit_card', day = i => [String(i + 1), String(i + 1)];
   const v = await formDialog(m.id ? 'Edit payment method' : 'New payment method', [
     { name: 'name', label: 'Name', required: true, placeholder: 'SBI Credit Card' },
     { name: 'type', label: 'Type', type: 'select', options: TYPES },
@@ -156,15 +159,20 @@ export async function editMethod(m = {}) {
     { name: 'last4', label: 'Last 4 digits', inputmode: 'numeric', maxlength: 4, pattern: '\\d{4}' },
     { name: 'balance', label: v => isCard(v) ? 'What you owe on it now (₹)' : 'What is in it now (₹)', inputmode: 'decimal', pattern: AMOUNT, placeholder: 'Optional',
       note: 'Enter it once. The app then keeps count with every entry, and you can correct it here at any time.', show: v => sideOf(v) },
-    { name: 'credit_limit', label: 'Credit limit (₹)', inputmode: 'decimal', pattern: '₹?[\\d,]+(\\.\\d{1,2})?', placeholder: 'Optional', show: isCard },
-    { name: 'bill_day', label: 'Day the bill is made', type: 'select', options: [['', 'Not set'], ...Array.from({ length: 31 }, (_, i) => [String(i + 1), String(i + 1)])], show: isCard },
+    { name: 'credit_limit', label: 'Credit limit (₹)', inputmode: 'decimal', pattern: '₹?[\\d,]+(\\.\\d{1,2})?', placeholder: 'Optional', show: v => isCard(v) && !v.limit_from },
+    others.length > 0 && { name: 'limit_from', label: 'Its limit', type: 'select', options: [['', 'Its own'], ...others.map(a => [a.id, `Shared with ${a.name}`])], note: 'Some banks give one limit for all your cards.', show: isCard },
+    { name: 'bill_day', label: 'Day the bill is made', type: 'select', options: [['', 'Not set'], ...Array.from({ length: 31 }, (_, i) => day(i))], note: 'It is on every bill. In a shorter month it is the last day.', show: isCard },
+    { name: 'due', label: 'The bill is due', type: 'select', options: [['', 'Not set'], ['day', 'On the same day each month'], ['after', 'So many days after it is made']], show: isCard },
+    { name: 'due_day', label: 'Day it is due', type: 'select', options: Array.from({ length: 31 }, (_, i) => day(i)), show: v => isCard(v) && v.due === 'day' },
+    { name: 'due_after', label: 'Days after it is made', inputmode: 'numeric', pattern: '[1-9]|[1-5]\\d|60', required: true, placeholder: '18', show: v => isCard(v) && v.due === 'after' },
     { name: 'pays_from', label: 'Takes money from', type: 'select', options: [['', 'Not set'], ...accounts.map(a => [a.id, a.name])],
       note: 'What you pay with it then comes off that account.', show: canPayFrom },
     { name: 'keywords', label: 'Extra keywords in its SMS (comma separated)', placeholder: 'sbicard' },
     { name: 'is_default', label: 'Default for manual entries', type: 'checkbox' },
     { name: 'archived', label: 'Archived (hidden from pickers)', type: 'checkbox' },
-  ], { type: 'credit_card', ...m, balance, keywords: (m.keywords || []).join(', ') });
+  ].filter(Boolean), { type: 'credit_card', ...m, balance, due: m.due_after ? 'after' : m.due_day ? 'day' : '', keywords: (m.keywords || []).join(', ') });
   if (!v) return null;
+  const { due, ...typed } = v;
   const details = {
     // Untouched, it goes on from what you entered before. Changed, it is what the account has from now on.
     ...(!sideOf(v) || !v.balance ? { balance: null, balance_at: null }
@@ -172,9 +180,11 @@ export async function editMethod(m = {}) {
       : { balance: number(v.balance), balance_at: new Date().toISOString() }),
     credit_limit: isCard(v) ? number(v.credit_limit) : null,
     bill_day: isCard(v) && v.bill_day ? Number(v.bill_day) : null,
+    due_day: isCard(v) && due === 'day' ? Number(v.due_day) : null, due_after: isCard(v) && due === 'after' ? Number(v.due_after) : null,
+    limit_from: isCard(v) && v.limit_from ? v.limit_from : null,
     pays_from: canPayFrom(v) && v.pays_from ? v.pays_from : null,
   };
-  const row = await saveRow('payment_methods', { ...m, ...v, ...details, bank: v.bank || null, last4: v.last4 || null,
+  const row = await saveRow('payment_methods', { ...m, ...typed, ...details, bank: v.bank || null, last4: v.last4 || null,
     keywords: v.keywords.split(',').map(k => k.trim()).filter(Boolean) });
   if (row.is_default) {                       // only one default
     for (const o of await liveRows('payment_methods'))

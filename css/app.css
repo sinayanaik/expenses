@@ -10,6 +10,7 @@
   --danger: #cf222e;
   --warn-bg: #fff8c5;
   --warn-border: #d4a72c;
+  --warn-text: #8a5a00;
   --missing: #fff1e5;
   --notice: #eef0f3;
   --radius: 12px;
@@ -29,6 +30,7 @@
     --danger: #f85149;
     --warn-bg: #3b2e00;
     --warn-border: #9e6a03;
+    --warn-text: #d29922;
     --missing: #3d2410;
     --notice: #1f242c;
   }
@@ -181,6 +183,11 @@ details.sms p, .notice .sms { white-space: pre-wrap; word-break: break-word; mar
 .chips { display: flex; gap: 8px; overflow-x: auto; padding: 10px 0; }
 .chip-select { width: auto; min-height: 32px; padding: 4px 10px; border-radius: 999px; font-size: 14px; flex-shrink: 0; }
 .summary { color: var(--muted); font-size: 14px; margin: 4px 0 8px; }
+.summary p { margin: 2px 0 0; }
+.summary-sum { color: var(--text); font-size: 18px; font-variant-numeric: tabular-nums; }
+.summary.links { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+.summary.links button { border: 0; background: none; padding: 0; min-height: 36px; text-align: left; text-decoration: underline; text-decoration-color: var(--border); text-underline-offset: 3px; }
+.month-bar .days { padding: 8px 0; }
 
 .day { margin: 12px 0; }
 .day-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); padding: 0 4px 4px; font-weight: 600; }
@@ -257,7 +264,6 @@ dialog .actions button { padding-inline: 11px; }
 .account .tx-main { flex: 1; }
 .tx-amt.todo { font-weight: 400; font-size: 14px; }
 .limit { width: 100%; display: block; }
-.limit .bar, .limit .bar-fill { display: block; }
 .limit .bar-fill.high { background: var(--warn-border); }
 .limit small { color: var(--muted); }
 .page-title { display: flex; align-items: center; gap: 10px; margin: 16px 0 0; }
@@ -265,21 +271,30 @@ dialog .actions button { padding-inline: 11px; }
 .page-title button:first-child { min-width: 44px; font-size: 20px; }
 .big { display: grid; margin: 8px 0; }
 .big strong { font-size: 28px; font-variant-numeric: tabular-nums; }
-.sums-list { display: grid; grid-template-columns: 1fr auto; row-gap: 8px; margin: 0 0 14px; font-variant-numeric: tabular-nums; }
-.sums-list dd { margin: 0; padding-left: 12px; text-align: right; }
-.sums-list .came { color: var(--credit); }
-.sums-list .total { font-weight: 600; border-top: 1px solid var(--border); padding-top: 8px; }
+.sum-line {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; font-variant-numeric: tabular-nums;
+  border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: none; padding: 8px 0; min-height: 44px;
+}
+.sum-line:has(+ :not(.sum-line)), .sum-line:last-child { border-bottom: 0; }
+.sum-line + button:not(.sum-line) { margin-top: 10px; }
+.sum-label { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.sum-label small { font-size: 12px; font-weight: 400; color: var(--muted); }
+.sum-line.came .sum-value { color: var(--credit); }
+.sum-line.total { font-weight: 600; }
+.go { color: var(--muted); font-weight: 400; }                    /* the arrow of what you can tap */
 
 /* Stats screen */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 2px; }
-.tile-label { font-size: 13px; color: var(--muted); }
+.tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 2px; align-content: start; text-align: left; }
+.tile-label { font-size: 13px; color: var(--muted); display: flex; justify-content: space-between; }
 .tile-value { font-size: 22px; font-variant-numeric: tabular-nums; }
 .tile-note { font-size: 12px; color: var(--muted); }
 .tile-note.up { color: var(--danger); }
 .tile-note.down { color: var(--credit); }
-.bar-row { margin: 10px 0; }
+.bar-row { width: 100%; display: block; text-align: left; border: 0; border-radius: 0; background: none; padding: 6px 0; margin: 4px 0; }
 .bar-label { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.bar-sum { white-space: nowrap; }
+.bar, .bar-fill, .bar-note { display: block; }
 .bar { height: 8px; border-radius: 4px; background: var(--notice); margin: 4px 0 2px; overflow: hidden; }
 .bar-fill { height: 100%; background: var(--accent); border-radius: 4px; }
 .bar-note { font-size: 12px; color: var(--muted); }
@@ -389,3 +404,26 @@ label.improve > span { display: grid; gap: 2px; min-width: 0; overflow-wrap: any
 .last-time .mini { min-height: 34px; color: var(--accent); }
 .field select, .field > input { color: var(--text); font-size: 16px; }
 .tx-sub.came { color: var(--credit); }
+
+/* Cards screen */
+.gear { min-height: 40px; width: 40px; padding: 8px; border: 0; background: none; color: var(--muted); margin-left: 4px; }
+.gear svg { display: block; width: 24px; height: 24px; fill: currentColor; }
+.gear[aria-current] { color: var(--accent); }
+.top .pill { margin-left: auto; }
+.running { color: var(--warn-text); }
+.sum-line.late .sum-value, .sum-line.late small { color: var(--danger); }
+.sum-line + .actions { margin-top: 12px; }
+.card > .limit { margin: 8px 0; }
+.sms { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+.stat > .muted { margin: 8px 0; font-size: 14px; }
+
+/* Bills as columns. The whole height can be tapped, also where a bill was small */
+.columns { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 22px; }
+.column { display: grid; justify-items: center; gap: 4px; border: 0; border-radius: 6px; background: none; padding: 0; min-width: 0; color: var(--muted); }
+.column:hover { background: var(--notice); }
+.column-plot { width: 100%; height: 108px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; border-bottom: 1px solid var(--border); }
+.column-fill { width: min(24px, 70%); flex-shrink: 0; background: var(--accent); border-radius: 4px 4px 0 0; }
+.columns.choose .column:not(.on) .column-fill { opacity: .5; }
+.column-sum { font-size: 12px; font-weight: 600; color: var(--text); white-space: nowrap; line-height: 18px; margin-top: -18px; }
+.column-name { font-size: 11px; line-height: 1.6; }
+.column.on .column-name { color: var(--text); font-weight: 700; }

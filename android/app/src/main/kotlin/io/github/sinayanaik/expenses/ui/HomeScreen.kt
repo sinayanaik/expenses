@@ -14,6 +14,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -22,15 +24,20 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import io.github.sinayanaik.expenses.Access
+import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.Screen
 import io.github.sinayanaik.expenses.core.EVERYTHING
+import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Flows
+import io.github.sinayanaik.expenses.core.Kind
 import io.github.sinayanaik.expenses.core.Level
 import io.github.sinayanaik.expenses.core.Period
 import io.github.sinayanaik.expenses.core.headline
 import io.github.sinayanaik.expenses.core.rupees
+import io.github.sinayanaik.expenses.core.totalOf
 import io.github.sinayanaik.expenses.data.Home
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.data.Target
@@ -48,6 +55,8 @@ interface HomeActions {
     fun paste()
     fun edit(target: Target, chooseCategory: Boolean = false)
     fun go(screen: Screen)
+    /** The entries behind a sum of this month. */
+    fun see(filter: Filter)
     fun showSample()
     fun useShorterList()
     fun keepList()
@@ -59,7 +68,12 @@ interface HomeActions {
 @Composable
 fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, actions: HomeActions, dues: DueActions, messages: @Composable () -> Unit = {}, tabs: @Composable () -> Unit = {}) = Scaffold(bottomBar = tabs, snackbarHost = messages) { inner ->
     LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        item { Text("Expenses", style = MaterialTheme.typography.headlineMedium) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Expenses", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+                IconButton({ actions.go(Screen.Settings) }) { Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings") }
+            }
+        }
         if (!access.sms || !access.notifications) item { Setup(access, actions) }
         item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -86,8 +100,8 @@ fun HomeScreen(home: Home?, access: Access, lastSms: LastSms?, version: String, 
             item { Note(DUE_HINT) }
         }
         if (home.offerShortList) item { ShorterList(home.known.categories, actions::useShorterList, actions::keepList) }
-        if (home.month.sums != Flows() || home.month.budgets.isNotEmpty()) item { Month(home.month) { actions.go(Screen.Stats) } }
-        if (home.have != null || home.owe != null) item { Balances(home.have, home.owe) { actions.go(Screen.Accounts) } }
+        if (home.month.sums != Flows() || home.month.budgets.isNotEmpty()) item { Month(home.month, actions::see) { actions.go(Screen.Stats) } }
+        if (home.have != null || home.owe != null) item { Balances(home.have, home.owe, onHave = { actions.go(Screen.Accounts) }, onOwe = { actions.go(Screen.Cards) }) }
         item { ListTitle("Recently saved", if (home.recent.isNotEmpty()) "All entries" else null) { actions.go(Screen.Entries) } }
         if (home.recent.isEmpty()) item { Note("Nothing yet. A payment you save shows up here, and you can tap it to change it.") }
         items(home.recent, key = { "saved ${it.id}" }) {
@@ -108,26 +122,25 @@ private fun Entry(title: String, details: String, modifier: Modifier = Modifier,
 
 /** Of the budgets, the one for everything and those that need care. */
 @Composable
-private fun Month(month: ThisMonth, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
+private fun Month(month: ThisMonth, onSee: (Filter) -> Unit, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Spent in ${shortTitleOf(Period.Month(month.month))}", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
             Text(rupees(month.spentPaise), style = MaterialTheme.typography.titleMedium)
         }
         val s = month.sums
-        val came = listOfNotNull(s.income.takeIf { it > 0 }?.let { "${rupees(it)} income" }, s.people.takeIf { it > 0 }?.let { "${rupees(it)} from people" }, s.refund.takeIf { it > 0 }?.let { "${rupees(it)} refunds" }, s.cashback.takeIf { it > 0 }?.let { "${rupees(it)} cashback" })
-        if (came.isNotEmpty()) Note("Received: ${came.joinToString(" · ")}")
-        if (s.refund + s.cashback > 0) Note("Spent after refunds and cashback: ${rupees(s.net)}")
-        for (b in month.budgets.filter { it.key == EVERYTHING || it.level != Level.FINE }) BudgetBar(b)
+        for (kind in listOf(Kind.INCOME, Kind.PEOPLE, Kind.REFUND, Kind.CASHBACK)) totalOf(kind, s)?.takeIf { it > 0 }?.let { Fact(kind.label, "+${rupees(it)}", color = creditColor()) { onSee(Filter(kind = kind)) } }
+        if (s.refund + s.cashback > 0) Fact(Kind.NET.label, rupees(s.net)) { onSee(Filter(kind = Kind.NET)) }
+        for (b in month.budgets.filter { it.key == EVERYTHING || it.level != Level.FINE }) BudgetBar(b) { onSee(Filter(categoryId = b.key.takeIf { it != EVERYTHING }, kind = Kind.SPENT)) }
     }
 }
 
 /** What the accounts add up to, as far as you entered their balances. */
 @Composable
-private fun Balances(have: Long?, owe: Long?, onClick: () -> Unit) = Card(onClick, Modifier.fillMaxWidth()) {
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (have != null) Fact("Money you have", rupees(have))
-        if (owe != null) Fact("You owe on cards", rupees(owe))
+private fun Balances(have: Long?, owe: Long?, onHave: () -> Unit, onOwe: () -> Unit) = Card(Modifier.fillMaxWidth()) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+        if (have != null) Fact("Money you have", rupees(have), onClick = onHave)
+        if (owe != null) Fact("You owe on cards", owedWords(owe), onClick = onOwe)
     }
 }
 

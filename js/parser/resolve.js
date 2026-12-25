@@ -61,6 +61,9 @@ const TOWARDS_CARD = /\b(?:credit ?card|card) (?:bill|dues)\b|\bcredit ?card pay
 const paysCard = p => p.direction === 'debit' && p.instrumentType !== 'credit_card'
   && (CARD_COMPANY.test(p.merchant || '') || (p.instrumentType !== 'debit_card' && TOWARDS_CARD.test(p.raw.replace(/\s+/g, ' '))));
 
+// The card or your bank tells that a card bill was paid
+export const tellsOfCardBill = p => paysCard(p) || moneyBackCategory(p) === CARD_BILL;
+
 // ---- Who the money came from ----
 
 const COMPANY = /limited|finance|finserv|\b(?:ltd|pvt|private|llp|inc|corp(?:oration)?|company|bank|services|technologies|solutions|industries|enterprises|traders|insurance|securities|payments|india|motors|systems|software|consultancy|consulting|labs|global|group|university|college|school|hospital|foundation|trust|society|government|govt|ministry)\b/i;

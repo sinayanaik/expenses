@@ -1,5 +1,6 @@
 package io.github.sinayanaik.expenses
 
+import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
@@ -21,7 +22,7 @@ import java.time.LocalDate
 
 /** A new version of the app opens the database of an older one, with everything still in it. */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35])
+@Config(sdk = [35], application = Application::class)           // not our own: that one opens the same database to see which bills are due
 class UpgradeTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val name = "expenses.db"
@@ -74,6 +75,21 @@ class UpgradeTest {
         assertEquals("500, 5", ledger.known().method("card")!!.let { "${it.balancePaise}, ${it.billDay}" })
         assertEquals(1, ledger.addText("Your Airtel postpaid bill of Rs.799.00 is due tomorrow.").reminders.size)
         assertEquals("Airtel", ledger.home().due.single().title)
+        db.close()
+    }
+
+    @Test fun fromTheFourthVersion() = runBlocking {
+        make(4) {
+            execSQL("INSERT INTO categories (id, name, kind, sort_order, dirty, _v, seed) VALUES ('food', 'Food', 'expense', 0, 0, 1, 0)")
+            execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, limit_paise, bill_day, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 10000000, 20, 0, 3, 0)")
+            execSQL("INSERT INTO reminders (id, kind, payee, amount_paise, min_paise, due_on, bank, last4, created_at, dirty, _v, seed) VALUES ('bill', 'card', 'SBI', 1234500, 61700, '2026-11-09', 'SBI', '1046', '2026-10-21T10:00:00.000Z', 0, 1, 0)")
+        }
+        val db = Db.open(context); val ledger = Ledger(db)
+        val card = ledger.cards().cards.single()
+        assertEquals("a bill from before finds its card", listOf(12_345_00L, 617_00L, LocalDate.of(2026, 10, 20), "SBI Credit Card"), card.bills.first { it.reminder.id == "bill" }.let { listOf(it.totalPaise, it.reminder.minPaise, it.made, it.title) })
+        assertEquals(listOf(1_00_000_00L, null, null, null), card.card.let { listOf(it.limitPaise, it.dueDay, it.dueAfter, it.limitFrom) })
+        ledger.saveMethod(card.card.copy(dueDay = 9))
+        assertEquals(9, ledger.known().method("card")!!.dueDay)
         db.close()
     }
 

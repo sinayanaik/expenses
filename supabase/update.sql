@@ -1,7 +1,7 @@
--- Run once in Supabase → SQL Editor, in a project that was set up before January 2027, also when you ran accounts.sql before.
--- New projects have this from schema.sql. Running it again changes nothing.
+-- Run once in Supabase → SQL Editor, in a project that was set up before January 2027. Run it again when the app asks for it:
+-- the last part is new. What is there already stays as it is. New projects have all of this from schema.sql.
 --
--- It lets your devices share two things. Until then everything else syncs, and these stay on the device that has them.
+-- It lets your devices share more. Until then everything else syncs, and these things stay on the device that has them.
 
 -- 1. What each account has, a card's limit and bill day, and which account a debit card or UPI takes its money from
 alter table payment_methods
@@ -35,5 +35,14 @@ alter table reminders enable row level security;
 drop policy if exists own_rows on reminders;
 create policy own_rows on reminders for all using (user_id = auth.uid()) with check (user_id = auth.uid());
 grant select, insert, update, delete on reminders to authenticated;
+
+-- 3. When a card's bill is to be paid, cards that share one limit, and which card a bill that you typed in belongs to
+alter table payment_methods
+  add column if not exists due_day      int check (due_day between 1 and 31),    -- on this day of the month, ...
+  add column if not exists due_after    int check (due_after between 1 and 60),  -- ... or so many days after the bill was made
+  add column if not exists limit_from   uuid references payment_methods(id);
+alter table reminders
+  add column if not exists payment_method_id uuid references payment_methods(id),
+  add column if not exists billed_on    date;                 -- the day a card bill was made
 
 notify pgrst, 'reload schema';                                -- the API learns of it at once

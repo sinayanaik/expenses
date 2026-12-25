@@ -65,7 +65,7 @@ class ReviewNotifier(private val context: Context) {
             .build())
     }
 
-    fun isShown(id: Long) = manager.activeNotifications.any { it.id == id.toInt() }
+    fun isShown(id: Long) = manager.activeNotifications.any { it.tag == null && it.id == id.toInt() }     // card bills have a tag
     fun cancel(id: Long) = manager.cancel(id.toInt())
 
     @SuppressLint("MissingPermission")                          // areNotificationsEnabled() covers it
