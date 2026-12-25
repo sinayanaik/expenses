@@ -3,6 +3,7 @@ package io.github.sinayanaik.expenses.data
 import androidx.room.withTransaction
 import io.github.sinayanaik.expenses.core.AlertPlan
 import io.github.sinayanaik.expenses.core.CsvEntry
+import io.github.sinayanaik.expenses.core.LENDING
 import io.github.sinayanaik.expenses.core.STARTER_KEYS
 import io.github.sinayanaik.expenses.core.reminderKey
 import io.github.sinayanaik.expenses.core.stableId
@@ -66,8 +67,11 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
             }
         }.orEmpty()
 
-        /** [key]: what the id is made from, if it is one that is the same on every device. Made on a signed-out device, it becomes this account's. */
-        suspend fun <T : Row> add(table: Table<T>, key: (T) -> String?, same: suspend (T) -> T?): IntArray {
+        /**
+         * [key]: what the id is made from, if it is one that is the same on every device. Made on a signed-out device, it becomes this account's.
+         * [removedToo]: a removed row says something too.
+         */
+        suspend fun <T : Row> add(table: Table<T>, key: (T) -> String?, removedToo: Boolean = false, same: suspend (T) -> T?): IntArray {
             var new = 0; var changed = 0; var here = 0
             for ((json, raw) in read(table)) {
                 val stable = key(raw)?.takeIf { raw.id == stableId(Ledger.LOCAL + it) || raw.id == stableId(owner + it) }
@@ -77,7 +81,7 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
                 when {
                     before != null && (row.deletedAt != null && before.deletedAt == null || table.withSync(row, before.sync) == before) -> here++
                     before != null -> { table.put(dao, table.withSync(row, Sync.edited(before.sync, stable))); changed++ }
-                    row.deletedAt != null -> Unit
+                    row.deletedAt != null -> if (removedToo) table.put(dao, table.withSync(row, Sync.edited(null, stable)))
                     else -> same(row)?.let { ids[raw.id] = it.id; here++ } ?: run { table.put(dao, table.withSync(row, Sync.edited(null, stable))); new++ }
                 }
             }
@@ -85,15 +89,17 @@ class Backup(private val db: Db, private val now: () -> Instant = Instant::now) 
         }
 
         // A starter row keeps its id when it is renamed, so look at the id and not at the name
-        val starters = (STARTER_KEYS + STARTER_CARD).flatMap { key -> listOf(stableId(Ledger.LOCAL + key) to key, stableId(owner + key) to key) }.toMap()
+        val starters = (STARTER_KEYS + STARTER_CARD + ":cat:$LENDING").flatMap { key -> listOf(stableId(Ledger.LOCAL + key) to key, stableId(owner + key) to key) }.toMap()
         add(METHODS, { starters[it.id] }) { m ->
             dao.methods().firstOrNull { if (it.last4 != null && m.last4 != null) it.last4 == m.last4 && it.bank.equals(m.bank, ignoreCase = true) else it.name.equals(m.name, ignoreCase = true) }
         }
         add(CATEGORIES, { starters[it.id] }) { c -> dao.categories().firstOrNull { it.name.equals(c.name, ignoreCase = true) } }
         add(RULES, { ":rule:${it.merchantKey}" }) { r -> dao.rules().firstOrNull { it.merchantKey == r.merchantKey } }
+        add(COMMITMENTS, { null }) { null }
         val (new, changed, here) = add(TRANSACTIONS, { t -> t.fingerprint?.let(::transactionKey) }) { t -> t.fingerprint?.let { dao.withFingerprint(it) } }
 
-        add(REMINDERS, { r -> reminderKey(r.toCore()) }) { null }
+        // A month that you skipped or a bill that you removed must not be worked out again
+        add(REMINDERS, { r -> reminderKey(r.toCore()) }, removedToo = true) { null }
 
         file.optJSONObject("budgets")?.let { budgets ->
             for (key in budgets.keys()) if (dao.meta(Ledger.BUDGET + to(key)) == null) ledger.setBudget(to(key), budgets.optLong(key))

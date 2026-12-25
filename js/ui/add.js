@@ -661,7 +661,8 @@ async function learn(tx, suggestedId, own) {
 
 // You said that this SMS is the rent: next month its name is enough
 async function learnPayee(tx, before) {
-  const c = tx.commitment_id && tx.commitment_id !== before?.commitment_id && tx.source === 'sms' && tx.direction === 'debit' && tx.merchant_key ? await db.commitments.get(tx.commitment_id) : null;
+  const was = before?.deleted_at ? null : before?.commitment_id;                // undone, and now saved again
+  const c = tx.commitment_id && tx.commitment_id !== was && tx.source === 'sms' && tx.direction === 'debit' && tx.merchant_key ? await db.commitments.get(tx.commitment_id) : null;
   return c && isRegular(c) && c.payee_key !== tx.merchant_key ? saveMany([{ table: 'commitments', row: { id: c.id, payee: tx.merchant, payee_key: tx.merchant_key } }]) : [];
 }
 

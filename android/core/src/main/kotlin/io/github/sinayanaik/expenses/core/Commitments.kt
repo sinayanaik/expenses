@@ -57,7 +57,10 @@ data class Commitment(
  * [counts]: what it adds to what you owe, or are owed. [timesLeft]: null when it has no end. [payments]: the entries that are linked to it.
  */
 data class CommitmentState(val commitment: Commitment, val dues: List<Due>, val due: Due?, val next: Due?, val left: Long, val counts: Long, val timesLeft: Int?, val finished: Boolean, val overdue: Boolean,
-    val payments: List<Money>, /** Of a purchase on EMI: the bill that has the next instalment. */ val nextBill: LocalDate? = null)
+    val payments: List<Money>, /** Of a purchase on EMI: the bill that has the next instalment. */ val nextBill: LocalDate? = null) {
+    /** What to pay next: the oldest month that is open, or the first one that is still to come. */
+    val open: Due? get() = due ?: next
+}
 
 private val EARLY = mapOf(CommitmentKind.FIXED to 10L, CommitmentKind.LOAN to 7L)      // a payment that you did not link counts from that many days before the due date, or from the message
 private const val NEAR = 7L                                      // the right amount without the right name counts so many days before or after it
@@ -224,7 +227,7 @@ data class GoesOn(val startsOn: LocalDate?, val dueDay: Int?, val times: Int?, v
 /** Where a changed schedule goes on: at the oldest month that is not paid. Older ones stay as they were, and their payments are not counted again. */
 fun goesOn(state: CommitmentState, now: Instant): GoesOn {
     val c = state.commitment
-    val open = state.due ?: state.next ?: return GoesOn(c.startsOn, c.dueDay, c.times, c.countsFrom)
+    val open = state.open ?: return GoesOn(c.startsOn, c.dueDay, c.times, c.countsFrom)
     // A month that is paid in part keeps that part
     val since = open.payments.minOfOrNull { it.addedAt ?: now }?.minusMillis(1) ?: now
     val settled = state.dues.filter { !it.isOpen && it.due!! > open.due!! }

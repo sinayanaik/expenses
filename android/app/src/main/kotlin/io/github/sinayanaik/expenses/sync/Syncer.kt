@@ -110,7 +110,7 @@ class Syncer(private val account: Account, private val replica: Replica, private
     private suspend fun eachPage(table: Table<*>, from: String, take: suspend (List<JSONObject>) -> Unit) {
         var since = from
         while (true) {
-            val rows = try { asked { changed(it, table.name, since) } } catch (e: ServerError) { if (e.noTable && table.isLater) return else throw e }
+            val rows = try { asked { changed(it, table.name, since) } } catch (e: ServerError) { if (e.noTable && table.laterName != null) return else throw e }
             if (rows.isEmpty()) return
             take(rows)
             since = rows.last().getString("updated_at")
@@ -132,7 +132,7 @@ class Syncer(private val account: Account, private val replica: Replica, private
                     asked { upsert(it, table.name, rows.map { row -> JSONObject(row.toString()).apply { without.flatMap { g -> g.columns }.forEach(::remove) } }, onlyNew) }
                     break
                 } catch (e: ServerError) {
-                    if (e.noTable && table.isLater) { waits += "reminders"; return }
+                    if (e.noTable && table.laterName != null) { waits += table.laterName; return }
                     if (!e.oldTables || left.isEmpty()) throw e
                     without += left.removeAt(left.lastIndex)
                 }

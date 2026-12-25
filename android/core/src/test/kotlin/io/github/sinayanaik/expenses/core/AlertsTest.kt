@@ -27,6 +27,16 @@ class AlertsTest {
         assertEquals("2027-02-11T19:00", all.last())
     }
 
+    @Test fun rentLoansAndWhatYouBorrowed() {
+        fun promised(kind: CommitmentKind, due: String?, state: DueState = DueState.OPEN) = Commitment(kind, "x", 1, id = kind.key).let { c -> Due(Reminder("bill", "x", null, 1, null, day(due ?: "2026-12-28"), id = "due|${c.id}|$due"), null, state, 0, 1, false, due = due?.let(::day), commitment = c, stored = false) }
+        val rent = promised(CommitmentKind.FIXED, "2026-12-28")
+        assertEquals("fixed", rent.alertKey)
+        assertEquals("2026-12-25T09:00", nextAlert(listOf(rent), plans(), at("2026-12-20T12:00")).toString())
+        assertEquals("2026-12-27T09:00", nextAlert(listOf(rent), plans(own = arrayOf("fixed" to AlertPlan(days = setOf(1)))), at("2026-12-20T12:00")).toString())
+        assertEquals(listOf("loan", "borrowed"), listOf(CommitmentKind.LOAN, CommitmentKind.BORROWED, CommitmentKind.LENT).map { promised(it, "2026-12-28") }.toRemindOf().map { it.alertKey })
+        assertNull(nextAlert(listOf(promised(CommitmentKind.BORROWED, null), promised(CommitmentKind.FIXED, "2026-12-28", DueState.PAID)), plans(), at("2026-12-20T12:00")))
+    }
+
     @Test fun onlyUntilTheDueDate() = assertEquals(listOf("2026-12-25T09:00", "2026-12-25T19:00", "2026-12-28T09:00", "2026-12-28T19:00"), rings(listOf(bill("2026-12-28")), plans(AlertPlan(afterDue = false)), "2026-12-20T12:00"))
 
     @Test fun yourOwnDaysAndTimes() {

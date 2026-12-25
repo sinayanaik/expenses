@@ -5,6 +5,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.sinayanaik.expenses.core.CommitmentForm
+import io.github.sinayanaik.expenses.core.CommitmentKind
 import io.github.sinayanaik.expenses.core.Receipt
 import io.github.sinayanaik.expenses.data.Db
 import io.github.sinayanaik.expenses.data.Ledger
@@ -18,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import java.io.File
+import java.time.Instant
 import java.time.LocalDate
 
 /** A new version of the app opens the database of an older one, with everything still in it. */
@@ -90,6 +93,21 @@ class UpgradeTest {
         assertEquals(listOf(1_00_000_00L, null, null, null), card.card.let { listOf(it.limitPaise, it.dueDay, it.dueAfter, it.limitFrom) })
         ledger.saveMethod(card.card.copy(dueDay = 9))
         assertEquals(9, ledger.known().method("card")!!.dueDay)
+        db.close()
+    }
+
+    @Test fun fromTheFifthVersion() = runBlocking {
+        make(5) {
+            execSQL("INSERT INTO categories (id, name, kind, sort_order, dirty, _v, seed) VALUES ('food', 'Food', 'expense', 0, 0, 1, 0)")
+            execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, bill_day, due_day, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 20, 9, 0, 3, 0)")
+            execSQL("INSERT INTO reminders (id, kind, payee, amount_paise, due_on, payment_method_id, billed_on, created_at, dirty, _v, seed) VALUES ('bill', 'card', 'SBI', 1234500, '2026-11-09', 'card', '2026-10-20', '2026-10-21T10:00:00.000Z', 0, 1, 0)")
+            execSQL("INSERT INTO transactions (id, amount_paise, direction, occurred_on, merchant, merchant_key, category_id, tags, source, created_at, dirty, _v, seed) VALUES ('rent', 1500000, 'debit', '2026-10-05', 'Ravi', 'ravi', 'food', '[]', 'manual', '2026-10-05T10:00:00.000Z', 0, 1, 0)")
+        }
+        val db = Db.open(context); val ledger = Ledger(db) { Instant.parse("2026-10-26T10:00:00Z") }
+        val cards = ledger.cards()
+        assertEquals(listOf(12_345_00L, false, null, 0), listOf(cards.cards.single().bills.first { it.reminder.id == "bill" }.totalPaise, cards.cards.single().card.payLater, ledger.entry("rent")!!.commitmentId, cards.commitments.size))
+        ledger.saveCommitment(CommitmentForm(CommitmentKind.FIXED, "House rent", "15000", LocalDate.of(2026, 11, 5)), entryId = "rent")
+        assertEquals(listOf(15_000_00L), ledger.cards().commitments.single().payments.map { it.amountPaise })
         db.close()
     }
 
