@@ -80,12 +80,12 @@ export function commitmentsOf({ commitments, reminders, rows, today, dayOf, isCa
       const sms = told.filter(r => !joined.has(r) && Math.abs(daysBetween(r.due_on, day)) <= SAME_BILL && about(r));
       for (const r of sms) joined.add(r);
       const row = own.find(r => !r.deleted_at) ?? own[0] ?? sms.find(r => !r.deleted_at) ?? sms[0] ?? null;
-      const due = row?.due_on ?? day;
+      const due = row?.due_on ?? day, message = !!row && (!!row.raw_sms || !row.commitment_id);        // the phone can be set not to keep the text of messages
       const b = { reminder: { min_amount: null, billed_on: null, bank: null, last4: null, raw_sms: null, done_at: null, created_at: null, deleted_at: null, ...row,
         id: row?.id ?? `due|${c.id}|${day}`, kind: c.kind === 'loan' ? 'loan' : 'bill', payee: c.name, payee_key: c.payee_key ?? null, amount: row?.amount ?? c.amount, due_on: due, commitment_id: c.id, payment_method_id: null },
         commitment: c, day, account: null, card: null, stored: !!row, skipped: !!row?.deleted_at, made: null, due, least: null, estimated: false, interest: false, check: null };
       b.total = paise(b.reminder.amount);
-      b.now = due.slice(0, 7) <= today.slice(0, 7) || (!!row?.raw_sms && !row.deleted_at);         // it counts from the first of its month, or from when a message told of it
+      b.now = due.slice(0, 7) <= today.slice(0, 7) || (message && !row.deleted_at);         // it counts from the first of its month, or from when a message told of it
       const by = [];
       let paid = 0;
       const take = (e, sum) => { by.push({ e, sum }); paid += sum; };
@@ -99,7 +99,7 @@ export function commitmentsOf({ commitments, reminders, rows, today, dayOf, isCa
           take(e, sum);
         }
         if (paid < b.total) {
-          const early = addDays(due, -EARLY[c.kind]), came = row?.raw_sms && row.created_at ? dayOf(row.created_at) : early, since = came < early ? came : early;
+          const early = addDays(due, -EARLY[c.kind]), came = message && row.created_at ? dayOf(row.created_at) : early, since = came < early ? came : early;
           const free = entries.filter(e => e.t.direction === 'debit' && !e.of && !used.has(e.t.id) && counted(e) && e.day >= since);
           const named = free.filter(e => c.payee_key && e.t.merchant_key === c.payee_key), rest = b.total - paid;
           const exact = named.find(e => e.sum === rest)
@@ -158,7 +158,7 @@ export function emiOf(c, { card, rows, bills, today, dayOf }) {
     moves.push({ t: null, day, at: -Infinity, owe: amount });
   }
   const timesLeft = c.done_at ? 0 : times - billed, left = timesLeft * amount;
-  return { moves, blocked: price == null ? left : Math.round((price * timesLeft) / (c.times_all ?? times)),
+  return { moves, blocked: price == null || !timesLeft ? left : Math.round((price * timesLeft) / (c.times_all ?? times)),
     state: { commitment: c, dues: [], due: null, next: timesLeft ? next : null, left, counts: left, timesLeft, finished: !timesLeft, overdue: false, payments: purchase ? [purchase] : [] } };
 }
 

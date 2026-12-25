@@ -33,6 +33,8 @@ data class Reminder(
     val deleted: Boolean = false,
     val methodId: String? = null,
     val billedOn: LocalDate? = null,
+    /** The commitment that this is one month of: you changed or skipped it, or said that it is paid. */
+    val commitmentId: String? = null,
 )
 
 // ---- Reading ---------------------------------------------------------------------

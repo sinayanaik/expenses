@@ -13,8 +13,8 @@ enum class Kind(val label: String, val flows: Set<Flow>, val note: String) {
     CASHBACK("Cashback", setOf(Flow.CASHBACK), "Money that came in under Cashback."),
     NET("Spent after refunds and cashback", setOf(Flow.SPENT, Flow.REFUND, Flow.CASHBACK), "What you spent, less the refunds and cashback in the same time."),
     BILL("Card bills", setOf(Flow.BILL), "Not counted as spent, because the purchases on the card are."),
-    MOVED("Transfers", setOf(Flow.MOVED), "Between your own accounts. Neither spent nor received."),
-    OWN("Card bills and transfers", setOf(Flow.BILL, Flow.MOVED), "Between your own accounts. Neither spent nor received."),
+    MOVED("Transfers", setOf(Flow.MOVED), "Between your own accounts, and what you borrowed or lent. Neither spent nor received."),
+    OWN("Card bills and transfers", setOf(Flow.BILL, Flow.MOVED), "Between your own accounts, and what you borrowed or lent. Neither spent nor received."),
 }
 
 /** The sum of a kind, in paise. Null for one that goes both ways: out of one account and into another. */

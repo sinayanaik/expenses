@@ -144,8 +144,8 @@ data class AccountState(val account: Method, val side: Side?, val balance: Long?
 /** [have] and [owe] are null when no balance is known. */
 data class Overview(val have: Long?, val owe: Long?, val accounts: List<AccountState>)
 
-/** Everything the Accounts screen shows. [cards]: from cardsOf(), which knows their bills. Then both screens say the same. */
-fun overview(methods: List<Method>, known: Known, rows: List<Money>, month: YearMonth, today: LocalDate, zone: ZoneId, cards: List<CardState> = emptyList()): Overview {
+/** Everything the Accounts screen shows. [cards]: from cardsOf(), which knows their bills. Then both screens say the same. [promised]: what you owe besides cards, from its totals. */
+fun overview(methods: List<Method>, known: Known, rows: List<Money>, month: YearMonth, today: LocalDate, zone: ZoneId, cards: List<CardState> = emptyList(), promised: Long? = null): Overview {
     val live = methods.filterNot { it.deleted }
     fun inMonth(t: Money) = YearMonth.from(t.date) == month
     val accounts = live.filter { accountOf(it, live).id == it.id }.map { account ->
@@ -160,5 +160,6 @@ fun overview(methods: List<Method>, known: Known, rows: List<Money>, month: Year
             cycle = cycle?.copy(spentPaise = flows(own.filter { it.date in cycle.from..cycle.bill }, known).spent))
     }.filter { a -> !a.account.archived || a.entries.any(::inMonth) }
     fun total(side: Side) = accounts.filter { it.side == side && !it.account.archived }.mapNotNull { a -> cards.firstOrNull { it.card.id == a.account.id }.let { if (it != null) it.counts else a.balance } }.takeIf { it.isNotEmpty() }?.sum()
-    return Overview(total(Side.HAVE), total(Side.OWE), accounts)
+    val onCards = total(Side.OWE)
+    return Overview(total(Side.HAVE), if (onCards == null && promised == null) null else (onCards ?: 0) + (promised ?: 0), accounts)
 }
