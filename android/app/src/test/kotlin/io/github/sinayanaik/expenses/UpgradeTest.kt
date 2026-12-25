@@ -80,6 +80,7 @@ class UpgradeTest {
 
     @Test fun fromTheFourthVersion() = runBlocking {
         make(4) {
+            execSQL("INSERT INTO categories (id, name, kind, sort_order, dirty, _v, seed) VALUES ('food', 'Food', 'expense', 0, 0, 1, 0)")
             execSQL("INSERT INTO payment_methods (id, name, type, bank, last4, keywords, is_default, archived, limit_paise, bill_day, dirty, _v, seed) VALUES ('card', 'SBI Credit Card', 'credit_card', 'SBI', '1046', '[]', 1, 0, 10000000, 20, 0, 3, 0)")
             execSQL("INSERT INTO reminders (id, kind, payee, amount_paise, min_paise, due_on, bank, last4, created_at, dirty, _v, seed) VALUES ('bill', 'card', 'SBI', 1234500, 61700, '2026-11-09', 'SBI', '1046', '2026-10-21T10:00:00.000Z', 0, 1, 0)")
         }

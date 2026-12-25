@@ -511,8 +511,9 @@ class ScreensTest {
             scrollTo("See how it adds up"); tap("See how it adds up"); see("There is nothing to compare it with yet")
             scrollTo("Change"); tap("Change"); see("Change the bill"); type("Total due", "12,400"); type("Minimum due", ""); picture("bill-form"); tap("Save")
             see("Bill saved"); see("₹12,400.00"); until("not changed") { state().bill!!.let { b -> b.totalPaise == 12_400_00L && b.reminder.minPaise == null } }
+            until("the message stays") { ui.mainClock.advanceTimeBy(1_000); !has("Bill saved") }      // it covers what is at the bottom
             back(it); scrollTo("Since that bill")
-            ui.onAllNodes(hasText("Spent") and hasClickAction()).onFirst().performClick(); see("Spent · SBI Credit Card"); see("₹500.00"); back(it); scrollTo("Since that bill")
+            ui.onAllNodes(hasText("Spent") and hasClickAction()).onFirst().performScrollTo().performClick(); see("Spent · SBI Credit Card"); see("₹500.00"); back(it); see("Since that bill")
             picture("card-since")
             back(it); see("You owe in all"); back(it); see("Recently saved")
             right("Due ${shortDate(LocalDate.now().plusDays(5))}"); see("Paid: SBI Credit Card"); until("not paid") { !state().bill!!.isOpen }
@@ -753,7 +754,6 @@ class ScreensTest {
             see("Spent · Zepto"); see("1 entry"); see("₹1,200.00")
             picture("entries-from-stats")
             back(it)
-            see("Last six months")
             scrollTo("Last six months")
             ui.onNodeWithContentDescription("${LocalDate.now().minusMonths(1).format(DateTimeFormatter.ofPattern("MMMM yyyy"))}: ₹21,059.00").performClick()
             see("₹21,059.00")
@@ -784,9 +784,11 @@ class ScreensTest {
             tapSum("Income"); see("₹82,000.00"); see("1 entry"); back(it)
             tapSum("Spent"); see("₹22,699.00"); see("6 entries"); back(it)
             scrollTo("Spent after refunds"); tapSum("Spent after refunds and cashback"); see("₹21,026.00"); see("9 entries"); back(it)
-            scrollTo("Every month"); scrollTo("Netflix"); tapSum("Netflix"); see("All months"); see("7 entries"); see("₹4,543.00")
+            scrollTo("Every month"); ui.onAllNodes(hasText("Netflix") and hasClickAction()).onLast().performScrollTo().performClick()     // it is one of the top merchants too
+            see("All months"); see("7 entries"); see("₹4,543.00")
             picture("entries-all-months")
-            tap("Show by month"); see("₹649.00"); back(it); see("Every month")
+            tap("Show by month"); see("₹649.00"); back(it); see("Every month")         // where you were, not the top of the page
+            tab("Home"); tab("Stats"); see("Last six months")
             tab("Entries"); see("Not counted: card bills and transfers"); tapSum("Not counted: card bills and transfers, ₹20,000.00 out")
             see("Card bills and transfers"); see("₹20,000.00 out"); see("1 entry")
             back(it); see("Spent ₹22,699.00"); back(it); see("Recently saved")

@@ -138,7 +138,10 @@ class MainActivity : ComponentActivity(), HomeActions {
             val tabs = @Composable { Tabs(model.screen, ::goToTab) }
             val snackbar = remember { SnackbarHostState() }
             val messages = @Composable { SnackbarHost(snackbar) }
-            val screens = rememberSaveableStateHolder()          // so that a list is where it was after you chose a category
+            val screens = rememberSaveableStateHolder()          // so that a list is where it was after you chose a category, or looked at what is behind a total
+            val shown = if (model.screen == Screen.Entries && model.look.linked) TOTAL else model.screen.name
+            // Only what is behind a total leads back to the same place. Anything else opens at its top.
+            LaunchedEffect(shown) { if (shown != TOTAL) for (other in Screen.entries.map { it.name } + TOTAL) if (other != shown) screens.removeState(other) }
             ExpensesTheme {
                 val choosing = model.choosing
                 val reminding = model.reminding
@@ -158,7 +161,7 @@ class MainActivity : ComponentActivity(), HomeActions {
                             is CardForm.Payment -> PaymentForm(cardForm, home?.known, model::savePayment, back)
                         }
                     }
-                } else screens.SaveableStateProvider("screen") { when (model.screen) {
+                } else screens.SaveableStateProvider(shown) { when (model.screen) {
                     Screen.Home -> HomeScreen(home, access, lastSms, version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty(), actions = this, dues = model, messages, tabs)
                     Screen.Scan -> ScanScreen(model.scan, access.sms, home?.waiting.orEmpty().size, model::startScan, onCheck = { model.show(Screen.Check) },
                         onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onRemind = model::remindAnyway, onBack = back)
@@ -280,6 +283,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         private const val CSV = "csv"
         private const val POST_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"      // Android 13+
         private const val CARDS = "cards/"
+        private const val TOTAL = "total"
 
         /** Opens a card, or all of them. What to open is in the address: expenses:cards/<id> */
         fun card(context: Context, id: String?): Intent = Intent(context, MainActivity::class.java).setData(Uri.fromParts("expenses", CARDS + id.orEmpty(), null))
