@@ -98,7 +98,7 @@ export const SAME = [
 // Everything that the app shows, without the rows themselves
 const billOf = b => ({ id: b.reminder.id, account: b.account?.id ?? null, state: b.state, paid: b.paid, left: b.left, overdue: b.overdue, interest: b.interest, made: b.made, due: b.due, total: b.total, least: b.least, estimated: b.estimated,
   paidOn: b.paidOn, late: b.late, payments: b.payments.map(t => t.id), check: b.check });
-export function cardAnswers({ today, methods, reminders, rows }) {
-  const { due, cards, totals } = cardsOf({ today, methods, reminders: structuredClone(reminders), rows, categories: C_CATEGORIES, dayOf: dayInIndia });
-  return { due: due.map(b => b.reminder.id), totals, cards: cards.map(c => ({ id: c.card.id, owed: c.owed, known: c.known, limit: c.limit, left: c.left, shares: c.shares.map(m => m.id), since: c.since, next: c.next, bills: c.bills.map(billOf) })) };
+export function cardAnswers({ today, methods, reminders, rows, commitments = [] }) {
+  const { due, cards, totals } = cardsOf({ today, methods, reminders: structuredClone(reminders), rows, commitments, categories: C_CATEGORIES, dayOf: dayInIndia });
+  return { due: due.map(b => b.reminder.id), totals, cards: cards.map(c => ({ id: c.card.id, owed: c.owed, known: c.known, limit: c.limit, left: c.left, emi: c.emi, shares: c.shares.map(m => m.id), since: c.since, next: c.next, bills: c.bills.map(billOf) })) };
 }

@@ -121,8 +121,8 @@ export function billCycle(billDay, today) {
 // Everything the Accounts screen shows. rows: entries that are not deleted; month: 'YYYY-MM'.
 // { have, owe, accounts: [{ account, side, balance, said, entries, month, left, cycle }] }; have and owe are null when no balance
 // is known, and `said` is the day of the SMS that a balance comes from.
-// cards: from cardsOf(), which knows their bills. Then both screens say the same.
-export function overview({ methods, categories, rows, month, today, dayOf, cards = [] }) {
+// cards: from cardsOf(), which knows their bills. Then both screens say the same. promised: what you owe besides cards, from its totals.
+export function overview({ methods, categories, rows, month, today, dayOf, cards = [], promised = null }) {
   const live = methods.filter(m => !m.deleted_at);
   const cat = new Map(categories.map(c => [c.id, c]));
   const accounts = live.filter(m => accountOf(m, live).id === m.id).map(account => {
@@ -138,5 +138,6 @@ export function overview({ methods, categories, rows, month, today, dayOf, cards
     const known = accounts.filter(a => a.side === side && !a.account.archived).map(a => { const card = cards.find(c => c.card.id === a.account.id); return card ? card.counts : a.balance; }).filter(n => n != null);
     return known.length ? known.reduce((s, n) => s + n, 0) : null;
   };
-  return { have: total('have'), owe: total('owe'), accounts };
+  const onCards = total('owe');
+  return { have: total('have'), owe: onCards == null && promised == null ? null : (onCards ?? 0) + (promised ?? 0), accounts };
 }

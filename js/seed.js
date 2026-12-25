@@ -34,7 +34,7 @@ async function addNewStarters(owner) {
   }
 }
 
-const REFERENCES = ['category_id', 'payment_method_id', 'parent_id', 'pays_from', 'limit_from'];   // columns with the id of another row
+const REFERENCES = ['category_id', 'payment_method_id', 'parent_id', 'pays_from', 'limit_from', 'commitment_id'];   // columns with the id of another row
 
 // First sign-in after using the app signed out: rows with stable ids made for
 // 'local' get the ids they would have had for this account, and every reference

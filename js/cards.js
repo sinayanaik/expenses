@@ -3,6 +3,7 @@
 // Pure functions, sums in whole paise. android/core/.../Cards.kt has the same, and golden.json compares the two.
 import { flowOf, flows, paise, entriesOf, startOf, billCycle } from './accounts.js';
 import { accountOf, addDays, daysBetween, whoOf, SAME_BILL } from './reminders.js';
+import { commitmentsOf, emiOf, inMonth } from './commitments.js';
 
 const EARLY = { card: 20, bill: 10, loan: 7, autopay: 1 };            // a payment counts from that many days before the due date, or from the message
 const LATE = 45;                                                    // and until so many days after it. Then nobody needs to be reminded
@@ -15,12 +16,6 @@ const localDay = at => new Date(at).toLocaleDateString('en-CA');
 const END_OF_DAY = Infinity;                                        // a bill is made after everything else of its day
 
 // ---- The days of a card --------------------------------------------------------
-
-// `day` in the month of `date`, or `shift` months later. A shorter month ends earlier.
-function inMonth(date, day, shift = 0) {
-  const [y, m] = date.split('-').map(Number), last = new Date(Date.UTC(y, m + shift, 0)).getUTCDate();
-  return new Date(Date.UTC(y, m - 1 + shift, Math.min(day, last))).toISOString().slice(0, 10);
-}
 
 // When a bill that is due then was made, as far as the card's settings say: on its last bill day at least a week earlier
 export function madeBefore(card, due) {
@@ -61,16 +56,18 @@ const owedFrom = (c, k, day = '9999-12-31') => k.paise
 
 // ---- The pass -----------------------------------------------------------------------
 
-// { due, cards, totals }
+// { due, cards, commitments, totals }
 // due: what is still to be paid or was just paid, the next one first. Each is a bill:
 //   { reminder, account, state: 'open' | 'part' | 'paid', paid, left, overdue,          left is null when only a minimum is known
 //     made, due, total, least, estimated, interest, paidOn, late, payments, check }     estimated: from your entries, no bill was seen
-// cards: { card, entries, owed, counts, known, bills (newest first), bill, since, next, limit, left, shares }
-export function cardsOf({ reminders, rows, methods, categories, today, dayOf = localDay }) {
+// cards: { card, entries, owed, counts, known, bills (newest first), bill, since, next, limit, left, shares, emi }
+//   emi: what is still to come into its bills, of purchases that it takes in instalments
+// commitments: what js/commitments.js knows of rent, loans and the others. Their months are in `due` too.
+export function cardsOf({ reminders, rows, methods, categories, commitments = [], today, dayOf = localDay }) {
   const live = methods.filter(m => !m.deleted_at), cat = new Map(categories.map(c => [c.id, c])), categoryOf = id => cat.get(id);
   const cards = live.filter(m => m.type === 'credit_card').map(card => {
     const entries = entriesOf(card, live, rows), start = startOf(card, entries, dayOf);
-    return { card, entries, bills: [], fromBank: [],                 // fromBank: payments that only your bank or you told of, not the card
+    return { card, entries, bills: [], emis: [], fromBank: [],                 // fromBank: payments that only your bank or you told of, not the card
       moves: entries.map(t => ({ t, day: t.occurred_on, at: Date.parse(t.created_at), owe: (t.direction === 'credit' ? -1 : 1) * paise(t.amount) })),
       figures: start ? [{ day: start.day, at: start.at, paise: start.paise, bill: null }] : [] };
   });
@@ -81,17 +78,24 @@ export function cardsOf({ reminders, rows, methods, categories, today, dayOf = l
     const day = card && madeBefore(card.card, r.due_on), came = r.created_at && dayOf(r.created_at);
     return day && came && came < day ? came : day || null;          // it cannot be made after it came
   };
-  const bills = reminders.map(r => {
+  const promised = commitmentsOf({ commitments, reminders, rows, today, dayOf, isCardBill: t => flowOf(t, categoryOf(t.category_id)) === 'bill' });
+  const bills = reminders.filter(r => !promised.joined.has(r)).map(r => {
     const account = accountOf(r, live), card = r.kind === 'card' ? cards.find(c => c.card.id === account?.id) ?? null : null;
     return { reminder: r, account, card, made: made(r, card), due: r.due_on, estimated: false };
   });
   const list = onlyOnce(bills.filter(b => !b.reminder.deleted_at));
   for (const c of cards) list.push(...withoutMessage(c, bills, today));
-  list.sort((a, b) => (a.reminder.due_on < b.reminder.due_on ? -1 : a.reminder.due_on > b.reminder.due_on ? 1 : a.reminder.id < b.reminder.id ? -1 : 1));
+  for (const c of commitments.filter(c => c.kind === 'card_emi' && !c.deleted_at)) {
+    const on = cards.find(o => o.card.id === c.payment_method_id), made = list.filter(b => b.card === on && b.made && !b.estimated).map(b => b.made);
+    const emi = emiOf(c, { card: on?.card ?? {}, rows, bills: on ? made : [], today, dayOf });
+    promised.states.push(emi.state);
+    if (on) { on.moves.push(...emi.moves); on.emis.push(emi); }
+  }
+  list.sort(byDue);
 
   const oldest = list.reduce((d, b) => [d, b.reminder.due_on, b.made ?? d].sort()[0], today);
   const near = rows.filter(t => t.occurred_on >= addDays(oldest, -LATE)).map(t => ({ t, flow: flowOf(t, categoryOf(t.category_id)), day: t.occurred_on, sum: paise(t.amount) }));
-  const used = new Set();                                           // one payment ticks off one bill
+  const { used } = promised;                                        // one payment ticks off one bill
   bothSides(near, new Set(cards.map(c => c.card.id))).forEach(id => used.add(id));
 
   const first = b => {
@@ -130,7 +134,8 @@ export function cardsOf({ reminders, rows, methods, categories, today, dayOf = l
     const group = cards.filter(o => !o.card.archived && limitOf(o.card, live).id === limitOf(c.card, live).id), limit = limitOf(c.card, live).credit_limit;
     c.limit = limit == null ? null : paise(limit);
     c.shares = group.filter(o => o !== c).map(o => o.card);
-    c.left = c.limit == null || group.some(o => o.owed == null) || c.card.archived ? null : c.limit - group.reduce((s, o) => s + o.owed, 0);
+    // The limit is taken up by the whole price of a purchase on EMI, and given back with each instalment
+    c.left = c.limit == null || group.some(o => o.owed == null) || c.card.archived ? null : c.limit - group.reduce((s, o) => s + o.owed + o.emis.reduce((n, e) => n + e.blocked, 0), 0);
   }
   shown.sort(byNextDay);
 
@@ -140,10 +145,14 @@ export function cardsOf({ reminders, rows, methods, categories, today, dayOf = l
     if (b.estimated && (b.total == null ? late > 0 : b.total <= 0)) return false;       // not known, or nothing to pay
     return b.state === 'paid' || !next.get(b);
   });
-  return { due, cards: shown, totals: totals(shown, due, live) };
+  // Of a commitment every month that is not paid stays: the next one has nothing of it in it
+  const months = promised.states.filter(s => s.commitment.kind !== 'lent').flatMap(s => s.dues.filter(b => b.now && (b.state !== 'paid' || daysBetween(b.due, today) <= LATE)));
+  const states = promised.states.sort((a, b) => (a.commitment.name.toLowerCase() < b.commitment.name.toLowerCase() ? -1 : a.commitment.name.toLowerCase() > b.commitment.name.toLowerCase() ? 1 : a.commitment.id < b.commitment.id ? -1 : 1));
+  return { due: months.length ? [...due, ...months].sort(byDue) : due, cards: shown, commitments: states, totals: totals(shown, due, live, months, states) };
 }
 
 export const comingUp = question => cardsOf(question).due;
+const byDue = (a, b) => (a.reminder.due_on < b.reminder.due_on ? -1 : a.reminder.due_on > b.reminder.due_on ? 1 : a.reminder.id < b.reminder.id ? -1 : 1);
 
 // Two devices may each have a bill of their own for one month. The one with an SMS counts, or else the one that came last.
 function onlyOnce(bills) {
@@ -229,7 +238,8 @@ function check(b, categoryOf) {
   return {
     before: { paise: before.paise, day: before.day, bill: before.bill?.reminder.id ?? null, estimated: !!before.bill?.estimated },
     from: before.bill ? addDays(before.day, 1) : before.day,        // the days that these sums cover
-    sums: flows(moves.map(e => e.t), categoryOf),
+    sums: flows(moves.filter(e => e.t).map(e => e.t), categoryOf),
+    emi: moves.reduce((s, e) => s + (e.t ? 0 : e.owe), 0),           // instalments, less the price of what was turned into them
     bank: sumOf(c.fromBank.filter(e => isAfter(e, before) && e.day <= b.made)),
     expected, difference: b.estimated || b.total == null ? null : b.total - expected,
   };
@@ -243,6 +253,7 @@ function finish(c, { live, today, categoryOf }) {
   const given = newest(c.figures.filter(f => !f.bill?.estimated));
   c.known = given && { day: given.day, bill: given.bill?.reminder.id ?? null };
   c.bill = bill;
+  c.emi = c.emis.reduce((s, e) => s + e.state.left, 0);
   if (bill && bill.state !== 'paid' && c.owed != null) {
     // You never have to pay more than you owe: money back from a shop comes off the bill too. Only when what you owe is newer than the bill.
     const covers = bill.made ? given.day > bill.made || given.bill === bill || (bill.estimated && bill.total != null) : !given.bill && given.at > Date.parse(bill.reminder.created_at);
@@ -270,17 +281,21 @@ function byNextDay(a, b) {
   return i < 0 ? 0 : x[i] < y[i] ? -1 : 1;
 }
 
-// All cards together. minimum leaves out the bills in `noMinimum`; owed the cards in `notKnown`, and has only the bill of those in `billOnly`
-function totals(cards, due, methods) {
+// Everything together. minimum is of cards only and leaves out the bills in `noMinimum`; owed leaves out the cards in `notKnown`, and has only the bill of those in `billOnly`.
+// cardBills: how many of the bills are of cards. promised: how much of owed is no card's. lent: what others owe you
+function totals(cards, due, methods, months, states) {
   const now = cards.filter(c => !c.card.archived);
   // Also bills of cards that are not in the app
   const open = [...cards.map(c => c.bill).filter(Boolean), ...due.filter(b => b.reminder.kind === 'card' && !b.card)].filter(b => b.state !== 'paid');
-  const known = now.filter(c => c.counts != null);
+  const known = now.filter(c => c.counts != null), dues = months.filter(b => b.state !== 'paid');
+  const owing = states.filter(s => s.commitment.kind !== 'lent' && !s.finished), promised = owing.length ? owing.reduce((s, x) => s + x.counts, 0) : null;
+  const lent = states.filter(s => s.commitment.kind === 'lent' && !s.finished);
   const limits = [...new Map(now.filter(c => c.left != null).map(c => [limitOf(c.card, methods).id, c])).values()];
   return {
-    due: open.reduce((s, b) => s + (b.left ?? 0), 0), bills: open.length, noAmount: open.filter(b => b.left == null).length, overdue: open.filter(b => b.overdue).length,
+    due: [...open, ...dues].reduce((s, b) => s + (b.left ?? 0), 0), bills: open.length + dues.length, noAmount: open.filter(b => b.left == null).length, overdue: [...open, ...dues].filter(b => b.overdue).length,
+    cardBills: open.length, promised, lent: lent.length ? lent.reduce((s, x) => s + x.left, 0) : null,
     minimum: open.reduce((s, b) => s + (b.least == null ? 0 : Math.min(Math.max(0, b.least - b.paid), b.left ?? Infinity)), 0), noMinimum: open.filter(b => b.least == null).length,
-    owed: known.length ? known.reduce((s, c) => s + c.counts, 0) : null, notKnown: now.length - known.length, billOnly: known.filter(c => c.owed == null).length,
+    owed: known.length || promised != null ? known.reduce((s, c) => s + c.counts, promised ?? 0) : null, notKnown: now.length - known.length, billOnly: known.filter(c => c.owed == null).length,
     limit: limits.length ? limits.reduce((s, c) => s + c.limit, 0) : null, used: limits.length ? limits.reduce((s, c) => s + c.limit - c.left, 0) : null,
   };
 }

@@ -10,9 +10,10 @@ db.version(1).stores({                       // only indexed fields are listed
 });
 
 db.version(2).stores({ reminders: 'id, due_on, updated_at, dirty' });
+db.version(3).stores({ commitments: 'id, updated_at, dirty' });
 
 // Push order matters: parents before the transactions that reference them
-export const TABLES = ['payment_methods', 'categories', 'merchant_rules', 'transactions', 'reminders'];
+export const TABLES = ['payment_methods', 'categories', 'merchant_rules', 'commitments', 'transactions', 'reminders'];
 
 // Fields that live only on this device and are never sent to Supabase:
 //   dirty / _v   - sync bookkeeping
@@ -29,22 +30,27 @@ export const LATER = {
   payment_methods: [
     { columns: ['balance', 'balance_at', 'credit_limit', 'bill_day', 'pays_from'], what: 'account balances, limits and bill days' },
     { columns: ['due_day', 'due_after', 'limit_from'], what: 'due dates and shared limits of cards' },
+    { columns: ['pay_later'], what: 'which accounts are pay later' },
   ],
-  reminders: [{ columns: ['payment_method_id', 'billed_on'], what: 'the card and date of a bill' }],
+  transactions: [{ columns: ['commitment_id'], what: 'what an entry is a part of' }],
+  reminders: [{ columns: ['payment_method_id', 'billed_on'], what: 'the card and date of a bill' }, { columns: ['commitment_id'], what: 'single months of rent and loans' }],
 };
-export const LATER_TABLES = ['reminders'];
+export const LATER_TABLES = { reminders: 'reminders', commitments: 'rent, loans and other commitments' };
 
 // Every row has every column, so bulk upserts send the same keys
 const TEMPLATES = {
   payment_methods: { name: '', type: 'bank_account', bank: null, last4: null, keywords: [], is_default: false, archived: false, deleted_at: null,
-                     balance: null, balance_at: null, credit_limit: null, bill_day: null, pays_from: null, due_day: null, due_after: null, limit_from: null },
+                     balance: null, balance_at: null, credit_limit: null, bill_day: null, pays_from: null, due_day: null, due_after: null, limit_from: null,
+                     pay_later: null },        // true or null: a project without this column then only has to wait for the rows that need it
   categories:      { name: '', kind: 'expense', icon: null, color: null, parent_id: null, sort_order: 0, deleted_at: null },
   merchant_rules:  { merchant_key: '', category_id: null, payment_method_id: null, hits: 1, deleted_at: null },
   transactions:    { amount: 0, direction: 'debit', occurred_on: null, merchant: null, merchant_key: null,
                      payment_method_id: null, category_id: null, notes: null, tags: [], source: 'manual',
-                     raw_sms: null, ref_no: null, fingerprint: null, created_at: null, deleted_at: null },
+                     raw_sms: null, ref_no: null, fingerprint: null, created_at: null, deleted_at: null, commitment_id: null },
+  commitments:     { kind: 'fixed', name: '', payee: null, payee_key: null, amount: 0, price: null, every: 1, starts_on: null, due_day: null, times: null, times_all: null,
+                     counts_from: null, made_on: null, payment_method_id: null, category_id: null, done_at: null, created_at: null, deleted_at: null },
   reminders:       { kind: 'bill', payee: null, payee_key: null, amount: null, min_amount: null, due_on: null, bank: null, last4: null,
-                     raw_sms: null, done_at: null, created_at: null, deleted_at: null, payment_method_id: null, billed_on: null },
+                     raw_sms: null, done_at: null, created_at: null, deleted_at: null, payment_method_id: null, billed_on: null, commitment_id: null },
 };
 
 export async function saveRow(table, row) {

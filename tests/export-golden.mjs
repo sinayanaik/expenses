@@ -18,6 +18,7 @@ globalThis.Date = class extends RealDate {
 const { readReminder, draftReminder, reminderKey, titleOf, alreadyAsked, newerWords } = await import('../js/reminders.js');
 const { comingUp, madeBefore, dueAfter } = await import('../js/cards.js');
 const { CARD_CASES, C_CATEGORIES, DAYS, SAME, cardAnswers } = await import('./card-cases.js');
+const { COMMITMENT_CASES, GOES_ON, NOW, FIRST_DAYS, MONTH_DAYS, PAY_LATER, commitmentAnswers, goesOnAnswers, firstDayAnswers, monthDayAnswers } = await import('./commitment-cases.js');
 const { RECEIVED, REMINDER_SMS, NOT_REMINDERS, REMINDERS, R_ROWS, R_METHODS, R_CATEGORIES, R_TODAY, AGAIN } = await import('./reminder-cases.js');
 const { parseSms, splitMessages, merchantKey } = await import('../js/parser/parse.js');
 const { buildHistory, purchaseOf } = await import('../js/history.js');
@@ -175,6 +176,9 @@ const golden = {
   },
   cards: { zone: 'Asia/Kolkata', categories: C_CATEGORIES, cases: CARD_CASES.map(c => ({ ...c, expect: cardAnswers(c) })), days: DAYS.map(([card, day]) => ({ card, day, made: madeBefore(card, day), due: dueAfter(card, day) })),
     asked: SAME.map(([here, r, methods]) => ({ here, r, methods, asked: !!alreadyAsked(r, [here], methods), key: reminderKey(r), change: newerWords(here, r) })) },
+  commitments: { zone: 'Asia/Kolkata', now: NOW, categories: C_CATEGORIES, cases: COMMITMENT_CASES.map(c => ({ ...c, expect: commitmentAnswers(c) })), goesOn: GOES_ON.map(name => ({ name, ...goesOnAnswers(name) })),
+    firstDays: firstDayAnswers().map((from, i) => ({ day: FIRST_DAYS[i][0], kind: FIRST_DAYS[i][1], from })), monthDays: monthDayAnswers().map((is, i) => ({ date: MONTH_DAYS[i][0], day: MONTH_DAYS[i][1], shift: MONTH_DAYS[i][2], is })),
+    payLater: PAY_LATER },
   stableIds: await Promise.all(IDS.map(async text => ({ text, id: await stableId(text) }))),
 };
 
