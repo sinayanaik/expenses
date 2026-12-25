@@ -20,9 +20,12 @@ python3 -m http.server 8000      # any static server works
 - **Swipe to review.** Paste several SMS and each shows as one line: swipe right to save, left to skip. Without a category,
   a swipe to the right asks for one first. A possible duplicate opens its card and is never saved by a swipe. In the list,
   right changes the category and left deletes. Every step has **Undo**, and **No category** shows what still needs one.
-- **Accounts.** Enter once what each account has and what you owe on each credit card. Every entry then moves the balance,
-  and you can correct it at any time. A card also shows what is left of its limit and what you spent since the last bill. A
+- **Accounts.** Enter once what each account has. Every entry then moves the balance, and you can correct it at any time. A
   debit card or UPI can *take money from* an account, so that its balance stays right.
+- **Credit cards** have their own tab: what is due on all of them, the least you must pay, what you owe, and how much of your
+  limits is used. [More about it](#credit-cards).
+- **Every total opens its entries.** Tap *Income*, *Refunds*, a category, a budget or a bar on Stats, and the list shows exactly
+  the entries behind it, what counts and how it compares with the month before. Back leads to where you were.
 - **Cashback, refunds and card bills** are told apart from income. Paying a card bill is not spending: the purchases on the
   card are. Stats shows what you spent after refunds and cashback, and the cashback of each card.
 - **Bills and autopay under *Coming up*.** An SMS about a card bill, another bill, a loan instalment or autopay that is still to
@@ -39,6 +42,23 @@ python3 -m http.server 8000      # any static server works
 - **CSV export** for Excel and Google Sheets: a month, a year or everything, with or without the original messages. Columns:
   `Date, Type, Money out, Money in, Merchant, Category, Account, Account type, Tags, Notes, Reference, Added from, Original message`.
   Text that a spreadsheet would run as a formula gets a `'` in front, since anyone can send you an SMS.
+
+### Credit cards
+
+For each card, enter under **Edit** the day its bill is made, when it is due (a day of the month, or so many days after the bill)
+and its limit. Cards that share one limit are counted once. After that:
+
+- **Bills come from the bank's SMS.** Without one, tap **Enter bill**. If the app knows what you owed, it works the bill out from
+  your entries and marks it *Estimated*. It never makes up an amount.
+- **What you owe** is the newest bill, or what you entered since, with every purchase, refund and payment after it.
+- **Record payment**, or the bank's SMS about one, lowers the bill and what you owe. A payment that your bank and the card both
+  tell of counts once. When you pay only the minimum, the app says that interest runs on the rest.
+- **Every bill** is kept: paid on time or late, by month as a chart, and what you spent it on.
+- **Does it add up?** Tap a bill to compare it with the one before, plus purchases, less refunds and payments. A difference is
+  fees, interest, or an entry that is missing or here twice.
+
+The app does not work out interest, card instalments (EMI) or reward points. The web app shows what is due when you open it; the
+Android app also [reminds you](#reminders-of-card-bills).
 
 The app runs **local-only** until you connect it to Supabase in **Settings → Connect sync**.
 Parsing, saving, the List and Stats screens and export all work without an account.
@@ -61,9 +81,9 @@ Parser tests: open `http://localhost:8000/tests/parser.html`, or run
 6. After you have created your account, turn off **Allow new users to sign up**
    in Supabase Auth settings.
 
-**Already have a project from before January 2027?** Run [`supabase/update.sql`](supabase/update.sql) once in the SQL Editor, also
-if you ran `accounts.sql` before. It adds five columns and the table for reminders, and changes nothing else. Until then
-everything except balances, limits, bill days and reminders syncs, and both apps say so.
+**Already have a project from before the Cards tab?** Run [`supabase/update.sql`](supabase/update.sql) once more in the SQL Editor,
+also if you ran it or `accounts.sql` before. It only adds the columns and the table that are missing, and changes nothing else.
+Until then everything your project knows keeps syncing, the rest stays on each device, and both apps say what that is.
 
 You can check Row Level Security by signing in with a second email: its list should be empty.
 
@@ -123,7 +143,9 @@ It does everything the web app does, and more. Use it alone, or let both share o
   - The receipt shows only the end of your card or account number. It is filled in when one of yours, and only one, ends like that.
   - When the bank does write about the same payment, its number gives it away and it is not added twice.
   - When something is hard to read, above all the amount, the card says so. Failed and pending payments are not added.
-- **Bills and autopay** are listed under **Coming up**, without a banner, as in the web app.
+- **Bills and autopay** are listed under **Coming up**, without a banner, as in the web app. Of credit card bills it also
+  [reminds you](#reminders-of-card-bills).
+- **Cards** shows what is due, what you owe and every bill of each [credit card](#credit-cards), as in the web app.
 - **The same payment is not added twice:**
   - Scanning again leaves out what you saved, skipped or have waiting. A switch brings back what you skipped or deleted.
   - When the bank and the UPI app both write about one payment, the UPI reference number gives it away and it is asked
@@ -139,12 +161,28 @@ It does everything the web app does, and more. Use it alone, or let both share o
   back, such as rent and subscriptions, and when the next one is due.
 - **Budgets** for a month, in all or per category. Home and Stats show what is left. When a payment you save brings you to
   80% or over, the banner says so.
-- **Settings** has the lists of payment methods, categories and learned rules, the export, the sync, and a page to test what
+- **Settings**, the gear at the top of the first screen, has the lists of payment methods, categories and learned rules, the export, the sync, and a page to test what
   the app reads from an SMS.
 - **Other ways in:** *Paste SMS*, *+ Add manually*, or Messages → long-press an SMS → Share → *Expenses*.
 - **Private:** the text of an SMS that is not a payment is never stored, and skipping a payment erases its text. Receipts are read
   on the phone and the images are not kept. The reader is Google's ML Kit, which can send Google statistics about its use, but not
   the image or its text.
+
+### Reminders of card bills
+
+Three days before a credit card bill is due and on the day itself, at 9:00 am and 7:00 pm, an alert says what is to be paid. After
+the due date it comes on every day until the bill is paid. The bell on the **Cards** tab changes this, for all cards or for one:
+
+- how many days before (0 to 10, as many as you like) and up to four times a day,
+- whether it goes on after the due date, for up to 45 days,
+- whether it also tells you when the SMS of a new bill comes. This is off at first.
+
+**Paid** on the alert saves the payment, and **In 3 hours** brings it back later. A bill that is paid is not announced, and its
+alert goes away. The bank's SMS about the payment is enough for that.
+
+**If they come late or not at all,** open *App info → Battery* and allow background use. Xiaomi, Oppo, Vivo and Realme phones also
+have an *Autostart* switch: turn it on. **Show a sample** on the same page shows what an alert looks like. What was missed while
+the phone was off comes when it is on again.
 
 ### Sync it with the web app
 
@@ -155,12 +193,12 @@ same project URL and public key as in the web app, and sign in with the same ema
   Where both have the same entry, the one in your account stays as it is.
 - After that it syncs after each change and when you open the app, also after a time without a connection.
 - Signing out clears the phone. What was synced stays in your account.
-- Budgets and payments that wait under **To review** stay on the phone.
+- Budgets, the times of reminders and payments that wait under **To review** stay on the phone.
 
 ### Back up
 
 Without sync, entries are only on the phone, and uninstalling the app deletes them. **Settings → Back up** writes them to a
-file, and **Restore** reads it again. It never deletes anything and adds nothing twice. The web app's **Export JSON** makes
+file, with the times of your reminders, and **Restore** reads it again. It never deletes anything and adds nothing twice. The web app's **Export JSON** makes
 the same kind of file, so each app can read the other's. **Export CSV** makes a file for a spreadsheet: a month, a year or
 everything, with or without the original messages.
 
@@ -248,8 +286,8 @@ cd android
 ```
 
 `android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them. The
-rules for accounts, reminders, tidying up and the CSV are ported from `js/accounts.js`, `js/reminders.js`, `js/tidy.js` and
-`js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
+rules for accounts, cards, totals, reminders, tidying up and the CSV are ported from `js/accounts.js`, `js/cards.js`, `js/filter.js`,
+`js/stats.js`, `js/reminders.js`, `js/tidy.js` and `js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
 Android tests to compare against. `android/app` holds the screens and the database, with the same tables as the web app.
 The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which refuses what `supabase/schema.sql` refuses.
 `android/phone_test.py` sends real SMS to an emulator and taps through the app.
@@ -257,7 +295,7 @@ The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which ref
 ## How it works
 
 ```
-index.html, css/app.css      app shell + bottom tabs (Add, List, Accounts, Stats, Settings)
+index.html, css/app.css      app shell + bottom tabs (Add, List, Cards, Accounts, Stats), Settings at the top
 manifest.webmanifest         install + Android share target (opens ./?text=…)
 sw.js                        offline cache
 js/app.js                    boot, tab routing, share / Ctrl+V paste handling
@@ -270,18 +308,20 @@ js/parser/resolve.js         fields -> payment method, category, fingerprint
 js/parser/brands.js          one name for each known shop, however the bank writes it
 js/parser/first.js           how the first version read an SMS. The ids of saved entries depend on it, so it never changes
 js/accounts.js               spent, income, refund, cashback or card bill; balances and bill days (pure functions)
+js/cards.js                  card bills, what is paid of them, and what you owe on each card (pure functions)
 js/reminders.js              bills and autopay: reading them, and which are still to be paid (pure functions)
+js/filter.js, js/stats.js    which entries a total is made of, and the totals (pure functions)
 js/tidy.js                   the shorter list of categories, merging accounts, reading saved SMS again (pure functions)
 js/csv.js                    the spreadsheet export (pure function)
 js/history.js                most-used categories and tags, last entry per merchant (pure functions)
-js/ui/                       add.js, list.js, accounts.js, reminders.js, tidy.js, stats.js, settings.js, dom.js, pickers.js, swipe.js, install.js
+js/ui/                       add.js, list.js, cards.js, accounts.js, reminders.js, tidy.js, stats.js, nav.js, settings.js, dom.js, pickers.js, swipe.js, install.js
 tests/fixtures.js            SMS samples + expected fields
 tests/*-cases.js, *-check.js samples and checks for the other rules
 tests/parser.html, run.mjs   test runners (browser / Node)
 tests/export-golden.mjs      writes the web parser's answers for the Android tests
 android/                     the native Android app
 supabase/schema.sql          tables, triggers, RLS, report view
-supabase/update.sql          only for a project from before January 2027
+supabase/update.sql          brings an older project up to date; safe to run again
 ```
 
 - **Parsing:** `parseSms()` reads the amount, debit or credit, date, bank, the card or
