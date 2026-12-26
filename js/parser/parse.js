@@ -163,6 +163,13 @@ export function balanceIn(raw) {
   return m ? Number(m[1].replace(/,/g, '')) : null;
 }
 
+// "Avl Lmt: INR 1,23,456.00", "Your available limit is Rs.55,000.00": what is left of a card's limit after this payment. Not the whole limit.
+const LIMIT = /\b(?:avl|avail(?:able)?|avbl|remaining)\.?\s*(?:(?:credit|cr|card|spend)\.?\s*)?(?:limit|lmt)\.?\s*(?:is|:|-|=)?\s*(?:now\s+)?(?:Rs\.?|INR|₹)\s*(-?[\d,]*\d(?:\.\d{1,2})?)/i;
+export function limitIn(raw) {
+  const m = /limit|lmt/i.test(raw ?? '') && raw.replace(/\s+/g, ' ').match(LIMIT);
+  return m ? Number(m[1].replace(/,/g, '')) : null;
+}
+
 const bankIn = text => BANKS.find(([, re]) => re.test(text))?.[0] ?? null;
 // The bank just before "card" or "a/c": "HDFC Bank Debit Card XX3344 at SBI CARDS" is a card of HDFC
 function bankOf(s) {

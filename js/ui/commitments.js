@@ -84,11 +84,13 @@ export function commitmentPage(s, { methods, categories }) {
 
 // ---- Entries for it --------------------------------------------------------------------
 
-// The category of what you borrow and lend: neither spent nor received
-export async function lendingCategory() {
-  const there = (await liveRows('categories')).find(c => hasRole(c, LENDING));
-  return there ?? saveStable('categories', await owner(), `:cat:${LENDING}`, { name: LENDING, kind: 'transfer', icon: LENDING, sort_order: 99, deleted_at: null });
+// A category that is there only once you need it
+export async function categoryFor(role, kind) {
+  const there = (await liveRows('categories')).find(c => hasRole(c, role));
+  return there ?? saveStable('categories', await owner(), `:cat:${role}`, { name: role, kind, icon: role, sort_order: 99, deleted_at: null });
 }
+// The one of what you borrow and lend: neither spent nor received
+export const lendingCategory = () => categoryFor(LENDING, 'transfer');
 
 // direction: when it is not the usual one, as for more that you borrow
 async function saveEntry(c, { amount, day, method, direction = c.kind === 'lent' ? 'credit' : 'debit' }) {

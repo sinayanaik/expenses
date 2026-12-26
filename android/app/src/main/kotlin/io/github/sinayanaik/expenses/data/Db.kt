@@ -175,6 +175,8 @@ data class ReminderRow(
     @ColumnInfo(name = "billed_on") val billedOn: String? = null,
     /** The rent or loan that this is one month of: one that you changed or skipped, or said is paid. */
     @ColumnInfo(name = "commitment_id") val commitmentId: String? = null,
+    /** The card bill has so much that your entries do not, and you said that it can stay so. */
+    @ColumnInfo(name = "gap_ok_paise") val gapOkPaise: Long? = null,
 ) : Row
 
 /** Settings and sync positions, as in js/db.js. */
@@ -235,6 +237,7 @@ interface LedgerDao {
     @Query("SELECT * FROM categories") suspend fun everyCategory(): List<CategoryRow>
     @Query("SELECT * FROM merchant_rules") suspend fun everyRule(): List<RuleRow>
     @Query("SELECT * FROM transactions") suspend fun everyTransaction(): List<TransactionRow>
+    @Query("SELECT * FROM transactions WHERE deleted_at IS NOT NULL") suspend fun deletedTransactions(): List<TransactionRow>
     @Query("SELECT * FROM reminders") suspend fun everyReminder(): List<ReminderRow>
     @Query("SELECT * FROM commitments") suspend fun everyCommitment(): List<CommitmentRow>
 
@@ -280,9 +283,9 @@ interface LedgerDao {
 }
 
 // 2: balance, limit, bill day and "takes money from" of a payment method. 3: reminders. 4: receipts that wait. 5: due date and shared limit of a card, the card and date of a bill.
-// 6: commitments, what an entry or a reminder is a part of, and pay later apps
-@Database(version = 6, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, CommitmentRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6)])
+// 6: commitments, what an entry or a reminder is a part of, and pay later apps. 7: what you left of a bill that does not add up
+@Database(version = 7, entities = [MethodRow::class, CategoryRow::class, RuleRow::class, CommitmentRow::class, TransactionRow::class, ReminderRow::class, MetaRow::class, PendingSms::class],
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 5, to = 6), AutoMigration(from = 6, to = 7)])
 @TypeConverters(Converters::class)
 abstract class Db : RoomDatabase() {
     abstract fun dao(): LedgerDao

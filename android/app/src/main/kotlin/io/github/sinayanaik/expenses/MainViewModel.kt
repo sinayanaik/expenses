@@ -19,6 +19,8 @@ import io.github.sinayanaik.expenses.core.Filter
 import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.Period
+import io.github.sinayanaik.expenses.core.Reason
+import io.github.sinayanaik.expenses.core.ReasonType
 import io.github.sinayanaik.expenses.core.Reminder
 import io.github.sinayanaik.expenses.core.draftReminder
 import io.github.sinayanaik.expenses.core.headline
@@ -63,13 +65,13 @@ enum class Screen(val under: Screen?) {
 /** What the list of entries shows. [linked]: you came from a total, so it says which one, and Back leads there. */
 data class Look(val period: Period = Period.Month(YearMonth.now()), val filter: Filter = Filter(), val linked: Boolean = false)
 
-/** What the Credit tab shows: everything, a card, one of its bills, or one [commitment]: rent, a loan and so on. */
-data class CardPlace(val card: String? = null, val bill: String? = null, val commitment: String? = null)
+/** What the Credit tab shows: everything, a card, one of its bills, one [commitment]: rent, a loan and so on, or with [gaps] every bill that does not add up. */
+data class CardPlace(val card: String? = null, val bill: String? = null, val commitment: String? = null, val gaps: Boolean = false)
 
 /** A form on the Credit tab is open. */
 sealed interface CardForm {
-    /** [bill]: the one to correct, or null for the newest. */
-    data class Bill(val card: CardState, val bill: Due?) : CardForm
+    /** [bill]: the one to correct, or null for the newest. [made]: the day of an older one that is not there yet. */
+    data class Bill(val card: CardState, val bill: Due?, val made: LocalDate? = null) : CardForm
     /** [bill]: what is to be paid, as far as that is known. */
     data class Payment(val card: Method, val bill: Due?) : CardForm
     /** [state]: the one to change, or null for a new one. */
@@ -146,7 +148,7 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
 
     fun show(next: Screen) {
         if (screen == Screen.Scan) scanning?.cancel()
-        if (next == Screen.Scan) scan = Scan.NotYet
+        if (next == Screen.Scan) { scan = Scan.NotYet; scanSince = null }
         if (next == Screen.Check) byHand.clear()
         if (next == Screen.Improve) readAgain()
         cameFrom = next.under ?: Screen.Home
@@ -231,6 +233,8 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
     // ---- Scanning ----------------------------------------------------------------------
 
     var scan by mutableStateOf<Scan>(Scan.NotYet); private set
+    /** The day that is filled in, when a bill is missing something. */
+    var scanSince by mutableStateOf<LocalDate?>(null); private set
     private var scanning: Job? = null
 
     fun startScan(since: LocalDate, again: Boolean) {
@@ -302,7 +306,7 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
 
     override fun seeAccount(id: String) { show(Screen.Accounts); openAccount(id); accountOfCard = true }
 
-    override fun enterBill(card: CardState, bill: Due?) { cardForm = CardForm.Bill(card, bill) }
+    override fun enterBill(card: CardState, bill: Due?, made: LocalDate?) { cardForm = CardForm.Bill(card, bill, made) }
     override fun recordPayment(card: CardState) { cardForm = CardForm.Payment(card.card, card.bill) }
 
     fun saveBill(amount: Long, least: Long?, made: LocalDate, due: LocalDate) = once {
@@ -332,6 +336,25 @@ class MainViewModel(private val app: App) : ViewModel(), DueActions, CardActions
     override fun payCommitment(state: CommitmentState, more: Boolean) { cardForm = CardForm.Paid(state, more) }
     override fun changeMonth(due: Due) { due.commitment?.let { cardForm = CardForm.Month(due, it) } }
     override fun openEntry(id: String) { opening = Target.Saved(id) }
+
+    override fun fix(bill: Due, reason: Reason) {
+        val card = bill.cardId ?: return
+        val id = reason.entry?.id.orEmpty()
+        when (reason.type) {
+            ReasonType.WAITING -> { show(Screen.Check); cameFrom = Screen.Cards }
+            ReasonType.LIMIT -> addMissing(card, reason.paise, minOf(reason.to!!, bill.made!!))
+            ReasonType.CHARGES -> saveFees(bill, reason.paise)
+            ReasonType.DELETED -> once { step = Step("It is back", ledger.bringBack(id)) }
+            ReasonType.ELSEWHERE, ReasonType.NOWHERE -> once { step = Step("Moved to ${bill.title}", ledger.moveEntry(id, card)) }
+            ReasonType.TWICE -> once { step = Step("Deleted one", ledger.delete(id)) }
+            ReasonType.SENT -> once { step = Step("Payment saved", ledger.payCard(card, reason.entry!!.amountPaise, reason.entry!!.date)) }
+            ReasonType.REFUND -> once { step = Step("Refund added", ledger.saveRefund(bill, id)) }
+        }
+    }
+    override fun addMissing(cardId: String, paise: Long, day: LocalDate) { opening = Target.Missing(cardId, paise, day) }
+    override fun saveFees(bill: Due, paise: Long) = once { step = Step("Saved as fees and interest", ledger.saveFees(bill, paise)) }
+    override fun leaveGaps(bills: List<Due>, leave: Boolean) = once { step = Step(if (!leave) "Counted again" else if (bills.size == 1) "Left as it is" else "Left as they are", ledger.leaveGaps(bills, leave)) }
+    override fun scanFrom(day: LocalDate) { show(Screen.Scan); scanSince = day; cameFrom = Screen.Cards }
 
     fun typed(form: CommitmentForm) { (cardForm as? CardForm.Promise)?.let { cardForm = it.copy(form = form) } }
     fun promiseCategory(name: String) = once { val id = ledger.category(name, "expense"); (cardForm as? CardForm.Promise)?.let { typed(it.form.copy(categoryId = id)) } }

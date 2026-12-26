@@ -37,13 +37,13 @@ import java.time.ZoneId
 
 /** Finds payments in the SMS that are already on the phone. */
 @Composable
-fun ScanScreen(scan: Scan, canRead: Boolean, waiting: Int, onScan: (since: LocalDate, again: Boolean) -> Unit, onCheck: () -> Unit, onAdd: (LeftOut) -> Unit, onRemind: (LeftOut) -> Unit, onBack: () -> Unit) = Scaffold { inner ->
+fun ScanScreen(scan: Scan, canRead: Boolean, waiting: Int, onScan: (since: LocalDate, again: Boolean) -> Unit, onCheck: () -> Unit, onAdd: (LeftOut) -> Unit, onRemind: (LeftOut) -> Unit, onBack: () -> Unit, from: LocalDate? = null) = Scaffold { inner ->
     var asking by remember { mutableStateOf<LeftOut?>(null) }
     asking?.let { sms -> WhatIsIt(sms, onPayment = { asking = null; onAdd(sms) }, onReminder = { asking = null; onRemind(sms) }, onClose = { asking = null }) }
     Column(Modifier.padding(inner).fillMaxSize()) {
         PageTitle("Scan old SMS", onBack)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item { Choices(scan, canRead, onScan) }
+            item { Choices(scan, canRead, from, onScan) }
             when (scan) {
                 Scan.NotYet, Scan.Running -> Unit
                 is Scan.Failed -> item { Warning("The scan did not work", scan.why) }
@@ -70,9 +70,9 @@ fun ScanScreen(scan: Scan, canRead: Boolean, waiting: Int, onScan: (since: Local
 private const val A_DATE = 0
 
 @Composable
-private fun Choices(scan: Scan, canRead: Boolean, onScan: (LocalDate, Boolean) -> Unit) = Section("How far back?") {
-    var days by rememberSaveable { mutableIntStateOf(30) }
-    var date by rememberSaveable { mutableStateOf(LocalDate.now().minusDays(30)) }
+private fun Choices(scan: Scan, canRead: Boolean, from: LocalDate?, onScan: (LocalDate, Boolean) -> Unit) = Section("How far back?") {
+    var days by rememberSaveable { mutableIntStateOf(if (from != null) A_DATE else 30) }
+    var date by rememberSaveable { mutableStateOf(from ?: LocalDate.now().minusDays(30)) }
     var again by rememberSaveable { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (n in listOf(7, 30, 90)) FilterChip(days == n, { days = n }, { Text("$n days") })

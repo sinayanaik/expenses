@@ -57,10 +57,22 @@ and its limit. Cards that share one limit are counted once. After that:
 - **Record payment**, or the bank's SMS about one, lowers the bill and what you owe. A payment that your bank and the card both
   tell of counts once. When you pay only the minimum, the app says that interest runs on the rest.
 - **Every bill** is kept: paid on time or late, by month as a chart, and what you spent it on.
-- **Does it add up?** Tap a bill to compare it with the one before, plus purchases, less refunds and payments. A difference is
-  fees, interest, or an entry that is missing or here twice.
+- **Not accounted for** is what a bill has and your entries do not. The app compares each bill with the one before, plus purchases,
+  less refunds and payments, and shows what is left on the Credit tab, for all cards together and under each card. It is never
+  counted as spent. Tap it for every bill of the last 12 months that is off, and a bill for what it may be:
+  - a payment that still waits to be saved, an entry you deleted, or one that is on another card or on none,
+  - a purchase that no SMS told of: when the bank writes the limit that is left in its SMS, the app sees that it fell by more than
+    your entries say, by how much and between which days,
+  - interest and fees, when the bill before was paid late or in part,
+  - when the bill is *less* than your entries: a purchase that is here twice, a refund, or a payment that was for this card.
 
-The app does not work out interest or reward points. The web app shows what is due when you open it; the Android app also
+  Each of these has a button that puts it right. You can also add what is missing, save it as fees and interest, or **leave it**.
+  Then it no longer counts, until the sum changes. Nothing is changed until you tap, and what one tap changes has **Undo**.
+  When the difference is exactly the purchases or payments of a bill's last days, the app takes them to be in the next bill.
+- **The first bill** has nothing before it. Tap it and choose **Enter the bill before** to compare it too.
+
+The app does not work out interest or reward points, and it does not read statements. What a missing purchase was, only you or the
+statement can say. The web app shows what is due when you open it; the Android app also
 [reminds you](#reminders).
 
 ### Rent, loans and money you borrowed
@@ -111,7 +123,7 @@ Parser tests: open `http://localhost:8000/tests/parser.html`, or run
 6. After you have created your account, turn off **Allow new users to sign up**
    in Supabase Auth settings.
 
-**Already have a project from before the Credit tab?** Run [`supabase/update.sql`](supabase/update.sql) once more in the SQL Editor,
+**Already have a project?** After an update of the app, run [`supabase/update.sql`](supabase/update.sql) once more in the SQL Editor,
 also if you ran it or `accounts.sql` before. It only adds the columns and tables that are missing, and changes nothing else.
 Until then everything your project knows keeps syncing, the rest stays on each device, and both apps say what that is.
 
@@ -319,7 +331,7 @@ cd android
 
 `android/core` holds the parser, a port of `js/parser` that must give the same answers: the row ids depend on them. The
 rules for accounts, cards, commitments, totals, reminders, tidying up and the CSV are ported from `js/accounts.js`, `js/cards.js`,
-`js/commitments.js`, `js/filter.js`, `js/stats.js`, `js/reminders.js`, `js/tidy.js` and `js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
+`js/gaps.js`, `js/commitments.js`, `js/filter.js`, `js/stats.js`, `js/reminders.js`, `js/tidy.js` and `js/csv.js` in the same way. After changing any of them, run `node tests/export-golden.mjs`, which writes the web app's answers for the
 Android tests to compare against. `android/app` holds the screens and the database, with the same tables as the web app.
 The tests sync it with a pretend server in memory (`FakeSupabase.kt`), which refuses what `supabase/schema.sql` refuses.
 `android/phone_test.py` sends real SMS to an emulator and taps through the app.
@@ -341,13 +353,14 @@ js/parser/brands.js          one name for each known shop, however the bank writ
 js/parser/first.js           how the first version read an SMS. The ids of saved entries depend on it, so it never changes
 js/accounts.js               spent, income, refund, cashback or card bill; balances and bill days (pure functions)
 js/cards.js                  card bills, what is paid of them, and what you owe on each card and in all (pure functions)
+js/gaps.js                   what a card bill has and the entries do not, and what it may be (pure functions)
 js/commitments.js            rent, loans, purchases on EMI, money borrowed or lent: which months are paid and what counts (pure functions)
 js/reminders.js              bills and autopay: reading them, and which are still to be paid (pure functions)
 js/filter.js, js/stats.js    which entries a total is made of, and the totals (pure functions)
 js/tidy.js                   the shorter list of categories, merging accounts, reading saved SMS again (pure functions)
 js/csv.js                    the spreadsheet export (pure function)
 js/history.js                most-used categories and tags, last entry per merchant (pure functions)
-js/ui/                       add.js, list.js, cards.js, commitments.js, accounts.js, reminders.js, tidy.js, stats.js, nav.js, settings.js, dom.js, pickers.js, swipe.js, install.js
+js/ui/                       add.js, list.js, cards.js, gaps.js, commitments.js, accounts.js, reminders.js, tidy.js, stats.js, nav.js, settings.js, dom.js, pickers.js, swipe.js, install.js
 tests/fixtures.js            SMS samples + expected fields
 tests/*-cases.js, *-check.js samples and checks for the other rules
 tests/parser.html, run.mjs   test runners (browser / Node)

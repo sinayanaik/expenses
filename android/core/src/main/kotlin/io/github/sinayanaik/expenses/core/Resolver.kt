@@ -80,6 +80,8 @@ const val PEOPLE = "From people"
 const val SALARY = "Salary"
 /** What you borrow, lend, and pay or get back: neither spent nor received. Made when you first need it. */
 const val LENDING = "Borrowed & lent"
+/** What a card costs you, saved from a bill. Made when you first need it too. */
+const val CHARGES = "Fees & interest"
 
 /** The shorter list: where the detailed starter categories went. */
 val HOME_OF = mapOf(

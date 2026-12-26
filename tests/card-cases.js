@@ -2,23 +2,23 @@
 import { cardsOf } from '../js/cards.js';
 import { dayInIndia } from './money-cases.js';
 
-const card = (id, more) => ({ id, name: id, type: 'credit_card', bank: null, last4: null, keywords: [], archived: false, deleted_at: null, balance: null, balance_at: null, credit_limit: null,
+export const card = (id, more) => ({ id, name: id, type: 'credit_card', bank: null, last4: null, keywords: [], archived: false, deleted_at: null, balance: null, balance_at: null, credit_limit: null,
   bill_day: null, pays_from: null, due_day: null, due_after: null, limit_from: null, ...more });
 const bank = card('bank', { type: 'bank_account' });
-const bill = (id, card, amount, due_on, more) => ({ id, kind: 'card', payee: card, payee_key: null, amount, min_amount: null, due_on, billed_on: null, bank: null, last4: null, payment_method_id: card,
+export const bill = (id, card, amount, due_on, more) => ({ id, kind: 'card', payee: card, payee_key: null, amount, min_amount: null, due_on, billed_on: null, bank: null, last4: null, payment_method_id: card,
   raw_sms: null, done_at: null, created_at: '2026-12-06T06:00:00.000Z', deleted_at: null, ...more });
 let n = 0;
-const entry = (occurred_on, direction, amount, payment_method_id, category_id, more) => ({ id: `e${String(++n).padStart(3, '0')}`, occurred_on, direction, amount, payment_method_id, category_id, merchant: null, merchant_key: null,
+export const entry = (occurred_on, direction, amount, payment_method_id, category_id, more) => ({ id: `e${String(++n).padStart(3, '0')}`, occurred_on, direction, amount, payment_method_id, category_id, merchant: null, merchant_key: null,
   tags: [], notes: null, source: 'sms', raw_sms: null, ref_no: null, created_at: `${occurred_on}T07:00:00.000Z`, deleted_at: null, ...more });
-const spent = (day, amount, id, more) => entry(day, 'debit', amount, id, 'food', more);
-const back = (day, amount, id) => entry(day, 'credit', amount, id, 'food');
-const paid = (day, amount, id, more) => entry(day, 'credit', amount, id, 'pay', more);
-const sent = (day, amount, more) => entry(day, 'debit', amount, 'bank', 'pay', more);
+export const spent = (day, amount, id, more) => entry(day, 'debit', amount, id, 'food', more);
+export const back = (day, amount, id) => entry(day, 'credit', amount, id, 'food');
+export const paid = (day, amount, id, more) => entry(day, 'credit', amount, id, 'pay', more);
+export const sent = (day, amount, more) => entry(day, 'debit', amount, 'bank', 'pay', more);
 
 export const C_CATEGORIES = [{ id: 'food', name: 'Food & dining', kind: 'expense', icon: null }, { id: 'pay', name: 'Card bill payment', kind: 'transfer', icon: 'Card bill payment' },
   { id: 'move', name: 'Transfers', kind: 'transfer', icon: null }, { id: 'cash', name: 'Cashback', kind: 'income', icon: 'Cashback' }];
 
-const at = (day, time = '06:00:00') => `${day}T${time}.000Z`;
+export const at = (day, time = '06:00:00') => `${day}T${time}.000Z`;
 const dec5 = { bill_day: 5, due_day: 25 };                              // made on the 5th, due on the 25th
 const one = (name, today, card, reminders, rows, more) => ({ name, today, methods: [card, bank], reminders, rows, ...more });
 
@@ -97,8 +97,9 @@ export const SAME = [
 
 // Everything that the app shows, without the rows themselves
 const billOf = b => ({ id: b.reminder.id, account: b.account?.id ?? null, state: b.state, paid: b.paid, left: b.left, overdue: b.overdue, interest: b.interest, made: b.made, due: b.due, total: b.total, least: b.least, estimated: b.estimated,
-  paidOn: b.paidOn, late: b.late, payments: b.payments.map(t => t.id), check: b.check });
-export function cardAnswers({ today, methods, reminders, rows, commitments = [] }) {
-  const { due, cards, totals } = cardsOf({ today, methods, reminders: structuredClone(reminders), rows, commitments, categories: C_CATEGORIES, dayOf: dayInIndia });
-  return { due: due.map(b => b.reminder.id), totals, cards: cards.map(c => ({ id: c.card.id, owed: c.owed, known: c.known, limit: c.limit, left: c.left, emi: c.emi, shares: c.shares.map(m => m.id), since: c.since, next: c.next, bills: c.bills.map(billOf) })) };
+  paidOn: b.paidOn, late: b.late, payments: b.payments.map(t => t.id), check: b.check,
+  gap: b.gap && { ...b.gap, reasons: b.gap.reasons.map(r => ({ ...r, t: r.t?.id ?? null, other: r.other?.id ?? null })) }, first: b.first });
+export function cardAnswers({ today, methods, reminders, rows, commitments = [], deleted = [], waiting = [] }) {
+  const { due, cards, totals } = cardsOf({ today, methods, reminders: structuredClone(reminders), rows, commitments, deleted, waiting, categories: C_CATEGORIES, dayOf: dayInIndia });
+  return { due: due.map(b => b.reminder.id), totals, cards: cards.map(c => ({ id: c.card.id, owed: c.owed, known: c.known, limit: c.limit, left: c.left, emi: c.emi, shares: c.shares.map(m => m.id), missing: c.missing, extra: c.extra, jumps: c.jumps, since: c.since, next: c.next, bills: c.bills.map(billOf) })) };
 }

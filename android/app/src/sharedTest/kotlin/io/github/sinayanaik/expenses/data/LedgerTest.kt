@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.sinayanaik.expenses.core.AlertPlan
 import io.github.sinayanaik.expenses.core.DueState
 import io.github.sinayanaik.expenses.core.EntryForm
+import io.github.sinayanaik.expenses.core.plainAmount
+import io.github.sinayanaik.expenses.core.ReasonType
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.FIRST_OF
 import io.github.sinayanaik.expenses.core.HOME_OF
@@ -775,6 +777,115 @@ class LedgerTest {
         assertEquals(emptyList<Any>(), sbi().bills)
         ledger.undo(again)
         assertEquals(12_345_00L, sbi().bill!!.totalPaise)
+    }
+
+    // ---- What a bill has and the entries do not ----
+
+    private suspend fun bought(card: String?, paise: Long, merchant: String = "Zepto") =
+        saved(ledger.save(Target.Manual, EntryForm(plainAmount(paise), date = LocalDate.of(2026, 9, 12), merchant = merchant, methodId = card, categoryId = categoryId("Groceries")))).id
+    /** A bill of ₹5,000 that was paid in time, and the next one of [amount]. */
+    private suspend fun twoBills(amount: Long): String {
+        val card = ledger.saveMethod(ledger.known().methods.first { it.last4 == "1046" }.copy(limitPaise = 2_00_000_00))
+        ledger.saveBill(card, null, 5_000_00, null, LocalDate.of(2026, 9, 5), LocalDate.of(2026, 9, 25))
+        ledger.saveBill(card, null, amount, null, LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 25))
+        ledger.payCard(card, 5_000_00, LocalDate.of(2026, 9, 20))
+        return card
+    }
+    private suspend fun lastBill() = ledger.entries().cards.cards.first { it.card.last4 == "1046" }.bills.first()
+    private suspend fun why() = lastBill().gap?.let { g -> listOf(g.paise, g.rest) + g.reasons.map { it.type } }
+
+    @Test fun aBillHasWhatYouDeleted() = test {
+        val card = twoBills(1_640_00)
+        bought(card, 1_000_00); val tea = bought(card, 640_00)
+        assertNull(why())
+        val taken = ledger.delete(tea)
+        assertEquals("gone again at once: you took it back", listOf(640_00L, 640_00L), why())
+        ledger.undo(taken)
+        clock = clock.plusSeconds(3600)
+        ledger.delete(tea)
+        assertEquals(listOf(640_00L, 0L, ReasonType.DELETED), why())
+        dao.put(dao.transaction(tea)!!.let { it.copy(deletedAt = it.deletedAt!!.replace("Z", "+00:00")) })
+        assertEquals("as the server writes it", listOf(640_00L, 0L, ReasonType.DELETED), why())
+        assertEquals(tea, lastBill().gap!!.reasons.single().entry!!.id)
+        val undo = ledger.bringBack(tea)
+        assertNull(why())
+        ledger.undo(undo)
+        assertEquals("deleted again", listOf(640_00L, 0L, ReasonType.DELETED), why())
+    }
+
+    @Test fun aBillHasWhatIsOnNoAccount() = test {
+        val card = twoBills(1_640_00)
+        bought(card, 1_000_00); val tea = bought(null, 640_00)
+        assertEquals(listOf(640_00L, 0L, ReasonType.ELSEWHERE), why())
+        val undo = ledger.moveEntry(tea, card)
+        assertNull(why()); assertEquals(card, ledger.entry(tea)!!.paymentMethodId)
+        ledger.undo(undo)
+        assertNull(ledger.entry(tea)!!.paymentMethodId)
+    }
+
+    @Test fun aBillHasWhatWaitsToBeSaved() = test {
+        bought(twoBills(1_640_00), 1_000_00)
+        val sms = "Rs.640.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 12/09/26."
+        val id = ledger.addWaiting(sms, Instant.parse("2026-09-12T10:00:00Z")).id
+        assertEquals(listOf(640_00L, 0L, ReasonType.WAITING), why())
+        assertEquals("the sums are the same everywhere", 640_00L to 1, ledger.home().cards.totals.let { it.missing to it.gaps })
+        saved(ledger.saveAsShown(id, null))
+        assertNull(why())
+        ledger.saveBill(lastBill().cardId!!, lastBill(), 2_280_00, null, LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 25))
+        ledger.addWaiting(sms, Instant.parse("2026-09-12T10:00:00Z"))
+        assertEquals("one that is here already explains nothing", listOf(640_00L, 640_00L), why())
+    }
+
+    @Test fun theLimitTellsOfAPurchaseWithoutAnSms() = test {
+        for ((day, amount, left) in listOf(Triple("06-10-26", "1,000", 150000), Triple("11-10-26", "1,200", 146301)))
+            saved(ledger.saveAsShown(add("Spent INR $amount using Axis Bank Credit Card no. XX3040 on $day at ZEPTO. Avl limit: INR $left. Not you?"), null))
+        for ((made, due, total) in listOf(Triple("21-09-26", "27-10-26", "500.00"), Triple("21-10-26", "15-11-26", "5,199.00")))
+            remind("Your Axis Bank Credit Card ending 3040 statement dated $made is generated. Total Amount Due: Rs.$total, Minimum Amount Due: Rs.100.00. Due date: $due.")
+        suspend fun card() = ledger.entries().cards.cards.first { it.card.last4 == "3040" }
+        val jump = card().bills.first().gap!!.reasons.first { it.type == ReasonType.LIMIT }
+        assertEquals(listOf(2_499_00L, LocalDate.of(2026, 10, 6), LocalDate.of(2026, 10, 11)), listOf(jump.paise, jump.from, jump.to))
+        val card = card().card.id!!
+        saved(ledger.save(Target.Missing(card, jump.paise, jump.to!!), EntryForm(plainAmount(jump.paise), "debit", jump.to!!, methodId = card)))
+        assertNull(card().bills.first().gap)
+    }
+
+    @Test fun whatACardCostsYou() = test {
+        bought(twoBills(1_640_00), 1_000_00)
+        assertEquals(listOf(640_00L, 640_00L), why())
+        val undo = ledger.saveFees(lastBill(), 640_00)
+        assertNull(why())
+        val fees = ledger.entries().rows.first { it.merchant == "Interest and fees" }
+        assertEquals(listOf("2026-10-05", 640_00L, "debit", "Fees & interest", "expense"), listOf(fees.occurredOn, fees.amountPaise, fees.direction) + ledger.known().category(fees.categoryId)!!.let { listOf(it.name, it.kind) })
+        assertEquals("the web makes the same category", stableId("local:cat:Fees & interest"), fees.categoryId)
+        ledger.undo(undo)
+        assertEquals(listOf(640_00L, 640_00L), why())
+        ledger.saveCategory(fees.categoryId, "Bank charges", "expense")
+        ledger.saveFees(lastBill(), 640_00)
+        assertEquals("also with another name", 1, dao.categories().count { it.icon == "Fees & interest" })
+    }
+
+    @Test fun aPurchaseThatCameBack() = test {
+        val card = twoBills(1_000_00)
+        bought(card, 1_000_00); val shoes = bought(card, 640_00, "Myntra")
+        assertEquals(listOf(-640_00L, 0L, ReasonType.REFUND), why())
+        assertEquals(shoes, lastBill().gap!!.reasons.single().entry!!.id)
+        ledger.saveRefund(lastBill(), shoes)
+        assertNull(why())
+        assertEquals(listOf("credit", "myntra", categoryId("Groceries")), ledger.entries().rows.first { it.direction == "credit" && it.merchant == "Myntra" }.let { listOf(it.direction, it.merchantKey, it.categoryId) })
+    }
+
+    @Test fun whatYouLeftComesBackWhenItChanges() = test {
+        bought(twoBills(1_640_00), 1_000_00)
+        suspend fun off() = ledger.cards().totals.let { it.missing to it.gaps }
+        val undo = ledger.leaveGaps(listOf(lastBill()))
+        assertEquals(0L to 0, off()); assertTrue(lastBill().gap!!.ok)
+        ledger.undo(undo)
+        assertEquals(640_00L to 1, off())
+        ledger.leaveGaps(listOf(lastBill()))
+        ledger.saveBill(lastBill().cardId!!, lastBill(), 1_700_00, null, LocalDate.of(2026, 10, 5), LocalDate.of(2026, 10, 25))
+        assertEquals("another sum is told of again", 700_00L to 1, off())
+        ledger.leaveGaps(listOf(lastBill())); ledger.leaveGaps(listOf(lastBill()), false)
+        assertEquals(700_00L to 1, off())
     }
 
     @Test fun theBillOfACardThatIsNotInTheAppIsOnlyMarked() = test {

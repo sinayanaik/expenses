@@ -181,6 +181,18 @@ class BackupTest {
         assertEquals(2, due(new).size)
     }
 
+    @Test fun whatYouLeftOfABillIsInItToo() = test {
+        val old = Phone()
+        val sbi = old.ledger.known().methods.first().id!!
+        old.ledger.saveBill(sbi, null, 1_000_00, null, LocalDate.of(2026, 9, 20), LocalDate.of(2026, 10, 9))
+        old.ledger.saveBill(sbi, null, 700_50, null, LocalDate.of(2026, 10, 20), LocalDate.of(2026, 11, 9))
+        suspend fun Phone.gaps() = ledger.cards().cards.single().bills.mapNotNull { it.gap }.map { it.paise to it.ok }
+        old.ledger.leaveGaps(old.ledger.cards().cards.single().bills.filter { it.gap != null })
+        assertEquals("less than the entries say", listOf(-299_50L to true), old.gaps())
+        val new = Phone()
+        repeat(2) { new.backup.import(old.backup.export()); assertEquals(old.gaps(), new.gaps()) }
+    }
+
     @Test fun cardsBillsAndWhenToRemindAreInItToo() = test {
         val old = Phone()
         val sbi = old.ledger.saveMethod(old.ledger.known().methods.first().copy(limitPaise = 1_00_000_00, billDay = 20, dueDay = 9))

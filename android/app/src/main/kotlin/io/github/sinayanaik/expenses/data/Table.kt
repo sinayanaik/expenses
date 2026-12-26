@@ -97,12 +97,13 @@ val TRANSACTIONS = Table<TransactionRow>("transactions", { it.everyTransaction()
 val REMINDERS = Table<ReminderRow>("reminders", { it.everyReminder() }, { it.remindersToSend() }, { dao, id -> dao.reminder(id) }, { dao, r -> dao.put(r) }, { dao, id -> dao.dropReminder(id) },
     toJson = { json("id" to it.id, "kind" to it.kind, "payee" to it.payee, "payee_key" to it.payeeKey, "amount" to it.amountPaise?.let(::rupeesOf), "min_amount" to it.minPaise?.let(::rupeesOf),
         "due_on" to it.dueOn, "bank" to it.bank, "last4" to it.last4, "raw_sms" to it.rawSms, "done_at" to it.doneAt, "created_at" to it.createdAt, "deleted_at" to it.deletedAt,
-        "payment_method_id" to it.paymentMethodId, "billed_on" to it.billedOn, "commitment_id" to it.commitmentId) },
+        "payment_method_id" to it.paymentMethodId, "billed_on" to it.billedOn, "commitment_id" to it.commitmentId, "gap_ok" to it.gapOkPaise?.let(::rupeesOf)) },
     fromJson = { o, sync -> ReminderRow(o.getString("id"), o.getString("kind"), o.text("payee"), o.text("payee_key"), o.paise("amount"), o.paise("min_amount"), LocalDate.parse(o.getString("due_on")).toString(),
         o.text("bank"), o.text("last4"), o.text("raw_sms"), o.time("done_at"), o.time("created_at") ?: ISO_MILLIS.format(Instant.now()), o.text("deleted_at"), sync,
-        o.text("payment_method_id"), o.day("billed_on"), o.text("commitment_id")) },
+        o.text("payment_method_id"), o.day("billed_on"), o.text("commitment_id"), o.paise("gap_ok")) },
     moved = { r, to -> r.copy(id = to(r.id), paymentMethodId = r.paymentMethodId?.let(to), commitmentId = r.commitmentId?.let(to)) }, withSync = { r, sync -> r.copy(sync = sync) },
-    later = listOf(Later(listOf("payment_method_id", "billed_on"), "the card and date of a bill"), Later(listOf("commitment_id"), "single months of rent and loans")), laterName = "reminders")
+    later = listOf(Later(listOf("payment_method_id", "billed_on"), "the card and date of a bill"), Later(listOf("commitment_id"), "single months of rent and loans"),
+        Later(listOf("gap_ok"), "which bills may stay as they are")), laterName = "reminders")
 
 /** In the order of sending: what an entry refers to comes before it. */
 val TABLES = listOf(METHODS, CATEGORIES, RULES, COMMITMENTS, TRANSACTIONS, REMINDERS)

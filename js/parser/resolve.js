@@ -35,6 +35,7 @@ export function matchPaymentMethod(p, methods) {
 export const CASHBACK = 'Cashback', REFUNDS = 'Refunds', CARD_BILL = 'Card bill payment', PEOPLE = 'From people';
 export const SALARY = 'Salary';
 export const LENDING = 'Borrowed & lent';                    // what you borrow, lend, and pay or get back: neither spent nor received. Made when you first need it
+export const CHARGES = 'Fees & interest';                    // what a card costs you, saved from a bill. Made when you first need it too
 
 // Whether a category is one of those with a purpose. The starter rows carry it in `icon`, so that you can rename them.
 export const hasRole = (c, role) => !!c && (c.icon === role || c.name.toLowerCase() === role.toLowerCase());

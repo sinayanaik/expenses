@@ -284,6 +284,15 @@ dialog .actions button { padding-inline: 11px; }
 .sum-line.total { font-weight: 600; }
 .go { color: var(--muted); font-weight: 400; }                    /* the arrow of what you can tap */
 
+/* What a bill has and your entries do not */
+.gap-line { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; font-variant-numeric: tabular-nums; }
+.gap-line .sum-value { font-size: 18px; }
+.gap-line strong, .tx-sub.off { color: var(--warn-text); }
+.gap h4 { margin: 14px 0 2px; font-size: 14px; }
+.why { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.why .sum-label { flex-basis: 60%; }
+.why .mini { margin-left: auto; }
+
 /* Stats screen */
 .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; display: grid; gap: 2px; align-content: start; text-align: left; }

@@ -1,9 +1,11 @@
 // Credit cards and everything else that is still to be paid: each bill, what is left of it, and what you owe on each card.
 // One pass works all of it out. Every screen and every reminder reads it from here, so they cannot disagree.
 // Pure functions, sums in whole paise. android/core/.../Cards.kt has the same, and golden.json compares the two.
-import { flowOf, flows, paise, entriesOf, startOf, billCycle } from './accounts.js';
+import { flowOf, flows, paise, entriesOf, startOf, billCycle, refundsOf, accountOf as ownerOf } from './accounts.js';
 import { accountOf, addDays, daysBetween, whoOf, SAME_BILL } from './reminders.js';
 import { commitmentsOf, emiOf, inMonth } from './commitments.js';
+import { TINY, inTheNextBill, limitJumps, reasonsFor, isRecent } from './gaps.js';
+import { limitIn } from './parser/parse.js';
 
 const EARLY = { card: 20, bill: 10, loan: 7, autopay: 1 };            // a payment counts from that many days before the due date, or from the message
 const LATE = 45;                                                    // and until so many days after it. Then nobody needs to be reminded
@@ -45,6 +47,8 @@ export function limitOf(card, methods) {
 
 // ---- What is known, and what came after ------------------------------------------
 
+// on: its own day. day: the one that it counts from, which is later when the bank put it into the next bill
+const eventOf = t => ({ t, on: t.occurred_on, day: t.occurred_on, at: Date.parse(t.created_at), owe: (t.direction === 'credit' ? -1 : 1) * paise(t.amount) });
 const isAfter = (e, start) => e.day > start.day || (e.day === start.day && e.at > start.at);
 const later = (a, b) => (a.day !== b.day ? (a.day < b.day ? 1 : -1) : a.at === b.at ? 0 : a.at < b.at ? 1 : -1);
 // The newest of these figures up to the end of a day
@@ -59,16 +63,19 @@ const owedFrom = (c, k, day = '9999-12-31') => k.paise
 // { due, cards, commitments, totals }
 // due: what is still to be paid or was just paid, the next one first. Each is a bill:
 //   { reminder, account, state: 'open' | 'part' | 'paid', paid, left, overdue,          left is null when only a minimum is known
-//     made, due, total, least, estimated, interest, paidOn, late, payments, check }     estimated: from your entries, no bill was seen
-// cards: { card, entries, owed, counts, known, bills (newest first), bill, since, next, limit, left, shares, emi }
+//     made, due, total, least, estimated, interest, paidOn, late, payments, check,      estimated: from your entries, no bill was seen
+//     gap, first }                                     what is not accounted for, see explain(). first: the entries of a bill that has none before it
+// cards: { card, entries, owed, counts, known, bills (newest first), bill, since, next, limit, left, shares, emi, missing, extra, jumps }
 //   emi: what is still to come into its bills, of purchases that it takes in instalments
+//   missing, extra: what its bills have and your entries do not, and the other way round.   jumps: what the limit says is missing since the last bill
 // commitments: what js/commitments.js knows of rent, loans and the others. Their months are in `due` too.
-export function cardsOf({ reminders, rows, methods, categories, commitments = [], today, dayOf = localDay }) {
+// Only to say why a bill is off: deleted, entries that you removed; waiting, payments that are not saved yet: [{ day, direction, amount, payment_method_id }]
+export function cardsOf({ reminders, rows, methods, categories, commitments = [], deleted = [], waiting = [], today, dayOf = localDay }) {
   const live = methods.filter(m => !m.deleted_at), cat = new Map(categories.map(c => [c.id, c])), categoryOf = id => cat.get(id);
   const cards = live.filter(m => m.type === 'credit_card').map(card => {
     const entries = entriesOf(card, live, rows), start = startOf(card, entries, dayOf);
     return { card, entries, bills: [], emis: [], fromBank: [],                 // fromBank: payments that only your bank or you told of, not the card
-      moves: entries.map(t => ({ t, day: t.occurred_on, at: Date.parse(t.created_at), owe: (t.direction === 'credit' ? -1 : 1) * paise(t.amount) })),
+      moves: entries.map(eventOf),
       figures: start ? [{ day: start.day, at: start.at, paise: start.paise, bill: null }] : [] };
   });
 
@@ -116,6 +123,7 @@ export function cardsOf({ reminders, rows, methods, categories, commitments = []
     } else b.total = r.amount == null ? null : paise(r.amount);
     b.least = r.min_amount == null ? null : paise(r.min_amount);
     b.check = card && b.made ? check(b, categoryOf) : null;
+    b.first = card && b.made && b.total != null && !b.estimated && !b.check ? before(b) : null;
     if (card && b.made && b.total != null) card.figures.push({ day: b.made, at: END_OF_DAY, paise: b.total, bill: b });
 
     const from = first(b), until = next.get(b) ? addDays(first(next.get(b)), -1) : addDays(r.due_on, LATE);
@@ -129,6 +137,7 @@ export function cardsOf({ reminders, rows, methods, categories, commitments = []
     card?.bills.unshift(b);
   }
 
+  explain(cards, { rows, live, near, used, deleted, waiting, today, categoryOf });
   const shown = cards.map(c => finish(c, { live, today, categoryOf })).filter(c => !c.card.archived || (c.bill && !c.bill.estimated && c.bill.state !== 'paid'));
   for (const c of shown) {
     const group = cards.filter(o => !o.card.archived && limitOf(o.card, live).id === limitOf(c.card, live).id), limit = limitOf(c.card, live).credit_limit;
@@ -209,10 +218,10 @@ function pay(b, could, { used, until, dayOf }) {
     const credited = sumOf(by);
     if (sent && sent.sum > credited) {
       by = [sent];
-      card?.fromBank.push({ day: sent.day, at: Date.parse(sent.t.created_at), sum: sent.sum - credited, t: sent.t });
+      card?.fromBank.push({ on: sent.day, day: sent.day, at: Date.parse(sent.t.created_at), sum: sent.sum - credited, t: sent.t });
     }
     // You said that it is paid, and nothing else shows it
-    if (r.done_at && total > sumOf(by)) card?.fromBank.push({ day: [dayOf(r.done_at), until].sort()[0], at: Date.parse(r.done_at), sum: total - sumOf(by), t: null });
+    if (r.done_at && total > sumOf(by)) { const day = [dayOf(r.done_at), until].sort()[0]; card?.fromBank.push({ on: day, day, at: Date.parse(r.done_at), sum: total - sumOf(by), t: null }); }
   } else if (r.done_at) by = [];
   else {
     const named = out.filter(e => e.t.merchant_key && e.t.merchant_key === r.payee_key);
@@ -237,16 +246,70 @@ function pay(b, could, { used, until, dayOf }) {
 function check(b, categoryOf) {
   const c = b.card, before = newest(c.figures, b.made);
   if (!before) return null;
-  const moves = c.moves.filter(e => isAfter(e, before) && e.day <= b.made), expected = owedFrom(c, before, b.made);
-  return {
+  const here = e => isAfter(e, before) && e.day <= b.made, moves = c.moves.filter(here), bank = c.fromBank.filter(here), expected = owedFrom(c, before, b.made);
+  const k = {
     before: { paise: before.paise, day: before.day, bill: before.bill?.reminder.id ?? null, estimated: !!before.bill?.estimated },
     from: before.bill ? addDays(before.day, 1) : before.day,        // the days that these sums cover
-    sums: flows(moves.filter(e => e.t).map(e => e.t), categoryOf),
+    sums: flows(moves.filter(e => e.t && e.on === e.day).map(e => e.t), categoryOf),
     emi: emiMoves(moves),
-    bank: sumOf(c.fromBank.filter(e => isAfter(e, before) && e.day <= b.made)),
+    bank: sumOf(bank.filter(e => e.on === e.day)),
+    earlier: earlierOnes(moves, bank), later: 0,                    // from the last days of the bill before, and what is only in the next one
     expected, difference: b.estimated || b.total == null ? null : b.total - expected,
   };
+  if (k.difference == null || Math.abs(k.difference) < TINY) return k;
+  const next = inTheNextBill([...moves.filter(e => e.t && e.on === e.day), ...bank.filter(e => e.t && e.on === e.day).map(e => ({ t: e.t, day: e.day, at: e.at, owe: -e.sum, of: e }))], b.made, k.difference);
+  for (const e of next) (e.of ?? e).day = addDays(b.made, 1);
+  k.later = next.reduce((s, e) => s + e.owe, 0);
+  k.expected -= k.later;
+  k.difference += k.later;
+  return k;
 }
+
+const earlierOnes = (moves, bank) => moves.filter(e => e.t && e.on !== e.day).reduce((s, e) => s + e.owe, 0) - sumOf(bank.filter(e => e.on !== e.day));
+
+// A bill without one before it: what your entries of its month add up to. The rest may be from before.
+function before(b) {
+  const { card, moves } = b.card, from = addDays(card.bill_day ? inMonth(b.made, card.bill_day, -1) : addDays(b.made, -30), 1), own = moves.filter(e => e.day >= from && e.day <= b.made);
+  return { from, paise: own.reduce((s, e) => s + e.owe, 0), count: own.filter(e => e.t).length };
+}
+
+// Every bill gets its gap, or null: { paise, from, ok, reasons, rest }. paise: what the bill has and your entries do not, less than 0 when they have more.
+// from: the first day on which it may have come about. ok: you said that it can stay so. reasons, rest: see reasonsFor() in js/gaps.js
+function explain(cards, { rows, live, near, used, deleted, waiting, today, categoryOf }) {
+  for (const b of cards.flatMap(c => c.bills)) {
+    const off = b.check?.difference ?? null;
+    b.gap = off == null || Math.abs(off) < TINY ? null : { paise: off, from: b.check.from, ok: b.reminder.gap_ok != null && Math.abs(paise(b.reminder.gap_ok) - off) < TINY, reasons: [], rest: Math.max(0, off) };
+  }
+  const groups = Map.groupBy(cards, c => limitOf(c.card, live).id), home = new Map(live.map(m => [m.id, ownerOf(m, live).id]));
+  for (const group of groups.values()) {
+    const jumps = limitJumps(group.flatMap(c => c.moves.filter(e => e.t).map(e => ({ t: e.t, day: e.on, at: e.at, owe: e.owe, limit: e.t.raw_sms ? left(e.t.raw_sms) : null }))));
+    const claimed = new Set();                                      // one gap is told of once, also when cards share the limit
+    for (const c of group) Object.assign(c, { limits: jumps, claimed });
+  }
+  // Its message names the account, or the bill there adds up with it: then it is not from here
+  const certain = t => { const m = home.has(t.payment_method_id) ? live.find(m => m.id === t.payment_method_id) : null; return !!m?.last4 && !!t.raw_sms?.includes(m.last4); };
+  const fits = t => cards.find(c => c.card.id === home.get(t.payment_method_id))?.bills.some(b => b.check?.difference != null && !b.gap && t.occurred_on >= b.check.from && t.occurred_on <= b.made);
+  const open = cards.flatMap(c => c.bills.filter(b => b.gap && !b.gap.ok)).sort((a, b) => (a.made < b.made ? -1 : a.made > b.made ? 1 : a.reminder.id < b.reminder.id ? -1 : 1));
+  const events = open.length ? rows.map(t => ({ ...eventOf(t), flow: flowOf(t, categoryOf(t.category_id)) })) : [];
+  const { back } = open.length ? refundsOf(rows, categoryOf) : { back: null };
+  for (const b of open) {
+    const c = b.card, id = c.card.id, known = newest(c.figures.filter(f => f.day < b.made && !f.bill?.estimated));
+    b.gap.from = known?.bill ? addDays(known.day, 1) : known?.day ?? b.check.from;
+    Object.assign(b.gap, reasonsFor({ paise: b.gap.paise, from: b.gap.from, made: b.made, own: c.moves.filter(e => e.t),
+      others: events.filter(e => home.get(e.t.payment_method_id) !== id && !certain(e.t) && !fits(e.t)),
+      deleted: deleted.filter(t => home.get(t.payment_method_id) === id).map(eventOf), waiting: waiting.filter(w => home.get(w.payment_method_id) === id).map(w => ({ day: w.day, owe: (w.direction === 'credit' ? -1 : 1) * paise(w.amount) })),
+      jumps: c.limits, claimed: c.claimed, sent: near.filter(e => e.flow === 'bill' && e.t.direction === 'debit' && !used.has(e.t.id)).map(e => eventOf(e.t)), back,
+      prev: c.bills.find(o => o.reminder.id === b.check.before.bill) ?? null, emi: c.moves.filter(e => !e.t && e.owe > 0 && e.day >= b.check.from && e.day <= b.made).reduce((s, e) => s + e.owe, 0) }));
+  }
+  for (const c of cards) {
+    const last = c.bills.find(b => b.made)?.made ?? null, recent = c.bills.filter(b => b.gap && !b.gap.ok && isRecent(b.made, today));
+    c.missing = recent.reduce((s, b) => s + Math.max(0, b.gap.paise), 0);
+    c.extra = recent.reduce((s, b) => s + Math.max(0, -b.gap.paise), 0);
+    c.off = recent.length;
+    c.jumps = c.limits.filter(j => j.paise > 0 && last && j.to > last && !c.claimed.has(j));
+  }
+}
+const left = raw => { const limit = limitIn(raw); return limit == null ? null : paise(limit); };
 
 // What follows once all bills of a card are known
 function finish(c, { live, today, categoryOf }) {
@@ -270,7 +333,8 @@ function finish(c, { live, today, categoryOf }) {
   c.counts = c.owed ?? (bill && bill.state !== 'paid' ? bill.left : null);
   const last = bills.find(b => b.made)?.made ?? null;
   const from = last ? addDays(last, 1) : card.bill_day ? billCycle(card.bill_day, today).from : null;
-  c.since = from && { from, ...flows(entries.filter(t => t.occurred_on >= from), categoryOf), emi: emiMoves(c.moves.filter(e => e.day >= from)) };
+  c.since = from && { from, ...flows(entries.filter(t => t.occurred_on >= from), categoryOf), emi: emiMoves(c.moves.filter(e => e.day >= from)),
+    earlier: earlierOnes(...[c.moves, c.fromBank].map(list => list.filter(e => e.on < from && e.day >= from))) };
   let day = card.bill_day ? billCycle(card.bill_day, today).bill : null;
   if (day && last && daysBetween(last, day) <= SAME_BILL) day = billCycle(card.bill_day, addDays(day, 1)).bill;       // this month's was made already
   c.next = day && { made: day, due: dueAfter(card, day) };
@@ -285,6 +349,7 @@ function byNextDay(a, b) {
 }
 
 // Everything together. minimum is of cards only and leaves out the bills in `noMinimum`; owed leaves out the cards in `notKnown`, and has only the bill of those in `billOnly`.
+// missing, extra, gaps: what is not accounted for in the bills of a year, what your entries have too much, and how many bills are off.
 // cardBills: how many of the bills are of cards. promised: how much of owed is no card's. lent: what others owe you
 function totals(cards, due, methods, months, states) {
   const now = cards.filter(c => !c.card.archived);
@@ -299,6 +364,7 @@ function totals(cards, due, methods, months, states) {
     cardBills: open.length, promised, lent: lent.length ? lent.reduce((s, x) => s + x.left, 0) : null,
     minimum: open.reduce((s, b) => s + (b.least == null ? 0 : Math.min(Math.max(0, b.least - b.paid), b.left ?? Infinity)), 0), noMinimum: open.filter(b => b.least == null).length,
     owed: known.length || promised != null ? known.reduce((s, c) => s + c.counts, promised ?? 0) : null, notKnown: now.length - known.length, billOnly: known.filter(c => c.owed == null).length,
+    missing: now.reduce((s, c) => s + c.missing, 0), extra: now.reduce((s, c) => s + c.extra, 0), gaps: now.reduce((s, c) => s + c.off, 0),
     limit: limits.length ? limits.reduce((s, c) => s + c.limit, 0) : null, used: limits.length ? limits.reduce((s, c) => s + c.limit - c.left, 0) : null,
   };
 }

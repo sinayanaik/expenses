@@ -158,14 +158,18 @@ def tap(text, exact=True, seconds=30):
     shell(f"input tap {at[0]} {at[1]}")
 
 
-def reach(text):
-    """Taps something that may be further down, below the edge of the screen."""
+def bring(text):
+    """Scrolls down to something that may be below the edge of the screen."""
     for _ in range(5):
         at = find(text, exact=True)
         if at and at[1] < 2000:                      # of 2400, and the bar at the bottom starts at about 2130
             break
         shell("input swipe 540 1600 540 900 1000")
         time.sleep(0.7)
+
+
+def reach(text):
+    bring(text)
     tap(text)
 
 
@@ -709,11 +713,43 @@ def rent():
     see("Coming up (1)")
     swipe("House rent", 600)
     see("Paid for ")
+    bring("₹15,000.00 at House rent")
     see("₹15,000.00 at House rent")
     tap("Credit")
     reach("House rent")
     see("Paid. The next one is due")
     screenshot("18-rent-paid")
+    check_app_is_healthy()
+
+
+@scenario
+def missing():
+    """A card bill has more than the entries. The limit in the SMS says how much and when, and one tap adds it"""
+    day = lambda n: time.strftime("%d-%m-%y", time.localtime(time.time() + n * 86400))
+    open_app()
+    tap("Home")
+    for days_ago, amount, left in ((20, "1,000", 150000), (15, "1,200", 146301)):     # 3,699 less, of which 1,200 is known
+        sms(f"Spent INR {amount} using Axis Bank Credit Card no. XX3040 on {day(-days_ago)} at ZEPTO. Avl limit: INR {left}. Not you?")
+        swipe(f"₹{amount}.00 at Zepto", 600)
+        see(f"Saved ₹{amount}.00 at Zepto")
+    for made, due, total in ((-35, 1, "500.00"), (-5, 20, "5,199.00")):
+        sms(f"Your Axis Bank Credit Card ending 3040 statement dated {day(made)} is generated. Total Amount Due: Rs.{total}, Minimum Amount Due: Rs.100.00. Due date: {day(due)}.")
+    tap("Credit")
+    reach("Not accounted for")
+    see("₹2,499.00")
+    tap("Bill of ", exact=False)
+    see("Your entries say ₹2,700.00 of ₹5,199.00")
+    see("What it may be")
+    see("Spent between ")
+    screenshot("18-missing")
+    reach("Add")
+    see("New entry")
+    see("2499.00")
+    screenshot("18-missing-entry")
+    tap("Save")
+    wait("nothing is missing any more", lambda: find("How it adds up") and not find("Not accounted for"))
+    bring("Every entry is here.")
+    see("Every entry is here.")
     check_app_is_healthy()
 
 

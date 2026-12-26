@@ -95,7 +95,7 @@ private fun ColumnScope.EntryCard(entry: EntryViewModel, form: EntryForm, onClos
         Text(when (entry.target) {
             is Target.Waiting -> "Check this payment"
             is Target.Saved -> "Edit entry"
-            Target.Manual -> "New entry"
+            Target.Manual, is Target.Missing -> "New entry"
         }, style = MaterialTheme.typography.titleLarge)
         entry.duplicate?.let {
             Warning("Possible duplicate", "${it.title}, ${shortDate(it.date)}, ${if (it.savedId == null) "is also waiting." else "is already saved."}")
@@ -143,7 +143,7 @@ private fun ColumnScope.EntryCard(entry: EntryViewModel, form: EntryForm, onClos
         when (entry.target) {
             is Target.Waiting -> TextButton(entry::skip) { Text("Skip") }
             is Target.Saved -> TextButton({ deleting = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
-            Target.Manual -> TextButton(onClose) { Text("Cancel") }
+            Target.Manual, is Target.Missing -> TextButton(onClose) { Text("Cancel") }
         }
         Spacer(Modifier.weight(1f))
         Button(entry::save) { Text(if (entry.duplicate != null) "Save anyway" else "Save") }

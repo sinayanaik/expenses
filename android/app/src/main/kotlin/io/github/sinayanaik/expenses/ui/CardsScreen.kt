@@ -53,6 +53,7 @@ import io.github.sinayanaik.expenses.core.Known
 import io.github.sinayanaik.expenses.core.Method
 import io.github.sinayanaik.expenses.core.NONE
 import io.github.sinayanaik.expenses.core.Period
+import io.github.sinayanaik.expenses.core.Reason
 import io.github.sinayanaik.expenses.core.Side
 import io.github.sinayanaik.expenses.core.accepts
 import io.github.sinayanaik.expenses.core.accountSums
@@ -68,8 +69,8 @@ import java.time.format.DateTimeFormatter
 /** What you can do on the Credit tab. */
 interface CardActions {
     fun openCards(to: CardPlace)
-    /** Asks for the bill of a card, or corrects [bill]. */
-    fun enterBill(card: CardState, bill: Due? = null)
+    /** Asks for the bill of a card, or corrects [bill]. [made]: when it was made, for an older one. */
+    fun enterBill(card: CardState, bill: Due? = null, made: LocalDate? = null)
     fun recordPayment(card: CardState)
     fun removeBill(bill: Due)
     /** You had marked it as paid, but it is not. */
@@ -87,6 +88,15 @@ interface CardActions {
     fun settle(state: CommitmentState, done: Boolean)
     fun removeCommitment(state: CommitmentState)
     fun openEntry(id: String)
+    /** Does what a [reason] for a bill that is off suggests. */
+    fun fix(bill: Due, reason: Reason)
+    /** Asks for a new entry on a card, with how much and when filled in. Less than 0: money that came back. */
+    fun addMissing(cardId: String, paise: Long, day: LocalDate)
+    fun saveFees(bill: Due, paise: Long)
+    /** What is off about these bills is not told of any more, or it is again. */
+    fun leaveGaps(bills: List<Due>, leave: Boolean)
+    /** Looks for payments in the SMS since that day. */
+    fun scanFrom(day: LocalDate)
 }
 
 private const val ADD = "new"                                    // in place of an id. With "/" and the id of a reminder: the card of that bill
@@ -130,6 +140,7 @@ fun CardsScreen(entries: Entries?, place: CardPlace, plans: AlertPlans?, actions
                 bill != null -> { PageTitle(billName(bill), onBack); BillPage(bill, card, entries.known, actions) }
                 card != null -> { PageTitle(card.card.name, onBack); CardPage(card, entries.cards.commitments, entries.known, plans, actions) { editing = card.card.id } }
                 commitment != null -> { PageTitle(commitment.commitment.name, onBack); CommitmentPage(commitment, entries.known, plans, actions) }
+                place.gaps -> { PageTitle("Not accounted for", onBack); GapPage(entries.cards.cards, actions) }
                 else -> Overview(entries, plans, actions, dues) { editing = it }
             }
         }
@@ -167,6 +178,7 @@ private fun Overview(entries: Entries, plans: AlertPlans?, actions: CardActions,
             return@LazyColumn
         }
         item(key = "sums") { Totals(entries.cards.totals, hasCards = cards.isNotEmpty(), hasLimit = cards.any { it.limit != null && !it.card.archived }) }
+        if (entries.cards.totals.gaps > 0) item(key = "gaps") { GapLine(entries.cards.totals) { actions.openCards(CardPlace(gaps = true)) } }
         for ((title, some) in listOf("Credit cards" to cards.filterNot { it.card.payLater }, "Pay later" to cards.filter { it.card.payLater })) if (some.isNotEmpty()) item(key = title) {
             Section(title) { some.forEachIndexed { i, c -> if (i > 0) HorizontalDivider(); Line(c) { actions.openCards(CardPlace(c.card.id)) } } }
         }
@@ -233,6 +245,7 @@ private fun Line(c: CardState, onClick: () -> Unit) = Column(Modifier.fillMaxWid
             val state = if (b == null) nextBill(c) ?: "Enter the day its bill is made" else listOfNotNull(billState(b), if (b.isOpen) null else nextBill(c)).joinToString(" · ")
             Text(state.replaceFirstChar { it.uppercase() }, style = MaterialTheme.typography.bodySmall, color = if (late) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
             Note(c.owed.let { if (it == null) { if (c.counts == null) "What you owe is not known yet" else "Enter the day its bill is made to see all you owe" } else if (it < 0) owedWords(it) else "You owe ${rupees(it)}" })
+            CardGap(c)
         }
         if (b != null) {
             val pay = b.toPay
@@ -350,6 +363,8 @@ private fun CardPage(c: CardState, commitments: List<CommitmentState>, known: Kn
             Section(if (b?.made != null) "Since that bill" else "Since ${shortDate(since)}") {
                 Sums(c, c.since, days(since, FAR), known, actions::see)
                 Emi(c.sinceEmi)
+                if (c.sinceEarlier != 0L) Fact("From the last days before that bill", (if (c.sinceEarlier < 0) "+" else "") + rupees(kotlin.math.abs(c.sinceEarlier)), color = if (c.sinceEarlier < 0) creditColor() else Color.Unspecified, note = "it does not have them yet")
+                SinceJumps(c, actions)
                 if (c.entries.none { it.date >= since }) Note("No entries yet.")
                 c.next?.let { next ->
                     val owed = c.owed ?: 0
@@ -406,6 +421,9 @@ private fun BillLines(b: Due, c: CardState, actions: CardActions) {
 
 // ---- One bill ---------------------------------------------------------------------------
 
+/** What it does to what you owe. */
+private fun signed(paise: Long) = (if (paise < 0) "−" else "+") + rupees(kotlin.math.abs(paise))
+
 @Composable
 private fun BillPage(b: Due, c: CardState, known: Known, actions: CardActions) {
     val k = b.check
@@ -423,21 +441,23 @@ private fun BillPage(b: Due, c: CardState, known: Known, actions: CardActions) {
                 }
             }
         }
+        if (b.gap != null) item(key = "gap") { GapSection(b, c, known, actions) }
         if (made != null) item(key = "check") {
             Section("How it adds up") {
-                if (k == null || days == null) { Note("There is nothing to compare it with yet. The next bill is compared with this one."); return@Section }
+                if (k == null || days == null) { FirstBillLines(b, c, actions); return@Section }
                 val before = k.beforeBill
                 Fact(if (before != null) "Bill of ${shortDate(k.beforeDay)}" else "What you owed on ${shortDate(k.beforeDay)}", rupees(k.beforePaise), note = if (k.beforeEstimated) "worked out from your entries" else null,
                     onClick = if (before != null) ({ actions.openCards(CardPlace(c.card.id, before)) }) else null)
                 Sums(c, k.sums, days, known, actions::see, signs = true)
                 Emi(k.emi, signs = true)
                 if (k.bankPaise != 0L) Fact("Paid, but the card did not tell of it", "−${rupees(k.bankPaise)}", color = creditColor(), note = "your bank or you said so")
+                if (k.earlier != 0L) Fact("From the last days before", signed(k.earlier), color = if (k.earlier < 0) creditColor() else Color.Unspecified, note = "they were not in the bill before")
+                if (k.later != 0L) Fact("Of the last days, not in this bill", signed(-k.later), color = if (k.later > 0) creditColor() else Color.Unspecified, note = "the next one has them")
                 Fact("So it should be", rupees(k.expected), strong = true)
                 val off = k.difference ?: return@Section
                 Fact("The bill", rupees(b.totalPaise ?: 0))
                 Fact("Difference", (if (off > 0) "+" else "") + rupees(off), strong = true)
-                Note(if (off == 0L) "Every entry is here." else if (off > 0) "The bill is higher: fees, interest, tax on them, or purchases that are not in the app."
-                    else "The bill is lower: a refund, cashback or payment that is not in the app, or a purchase that is here twice.")
+                if (b.gap == null) Note(if (off == 0L) "Every entry is here." else "Every entry is here. The rest is rounding.")
             }
         }
         if (days != null) spentOn(c, days, "What this bill is made of", known, actions)

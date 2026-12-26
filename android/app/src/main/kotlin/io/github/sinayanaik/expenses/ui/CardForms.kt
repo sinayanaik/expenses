@@ -52,8 +52,8 @@ fun ColumnScope.BillForm(open: CardForm.Bill, onSave: (amount: Long, least: Long
     val today = LocalDate.now()
     val c = open.card
     val told = open.bill?.takeIf { !it.estimated }
-    val here = open.bill ?: c.bill?.takeIf { it.estimated }
-    val was = here?.made ?: c.next?.made?.takeIf { it <= today } ?: today
+    val here = open.bill ?: c.bill?.takeIf { it.estimated && open.made == null }
+    val was = open.made ?: here?.made ?: c.next?.made?.takeIf { it <= today } ?: today
     var amount by rememberSaveable { mutableStateOf(typed(told?.totalPaise)) }
     var least by rememberSaveable { mutableStateOf(typed(told?.reminder?.minPaise)) }
     var made by rememberSaveable { mutableStateOf(was.toString()) }

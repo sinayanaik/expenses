@@ -183,9 +183,16 @@ private fun refIn(s: String, first: String?): String? =
 private val BALANCE = i("""\b(?:avl|avail(?:able)?|a\/c|acct?|clr|closing|current|updated|net|total)\.?\s*bal(?:ance)?\.?\s*(?:is|:|-)?\s*(?:Rs\.?|INR|₹)\s*(-?[\d,]*\d(?:\.\d{1,2})?)""")
 fun balanceIn(raw: String?): Long? {
     if (raw == null || !raw.contains("bal", ignoreCase = true)) return null
-    val text = BALANCE.find(raw.collapseSpaces())?.groupValues?.get(1)?.replace(",", "") ?: return null
+    return sumIn(BALANCE, raw)
+}
+private fun sumIn(pattern: Regex, raw: String): Long? {
+    val text = pattern.find(raw.collapseSpaces())?.groupValues?.get(1)?.replace(",", "") ?: return null
     return parsePaise(text.removePrefix("-"))?.let { if (text.startsWith("-")) -it else it }
 }
+
+/** "Avl Lmt: INR 1,23,456.00", "Your available limit is Rs.55,000.00": what is left of a card's limit after this payment. Not the whole limit. */
+private val LIMIT = i("""\b(?:avl|avail(?:able)?|avbl|remaining)\.?\s*(?:(?:credit|cr|card|spend)\.?\s*)?(?:limit|lmt)\.?\s*(?:is|:|-|=)?\s*(?:now\s+)?(?:Rs\.?|INR|₹)\s*(-?[\d,]*\d(?:\.\d{1,2})?)""")
+fun limitIn(raw: String?): Long? = if (raw == null || !(raw.contains("limit", ignoreCase = true) || raw.contains("lmt", ignoreCase = true))) null else sumIn(LIMIT, raw)
 
 private fun bankIn(text: String) = BANKS.firstOrNull { (_, re) -> re.containsMatchIn(text) }?.first
 private val CARD_OR_ACCOUNT = i("""\b(?:card|a\/c|acct?|account)\b""")
