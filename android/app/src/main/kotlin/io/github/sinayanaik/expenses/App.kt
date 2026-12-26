@@ -18,6 +18,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
@@ -40,6 +41,9 @@ class App : Application() {
         sendChanges()
         watchBills()
     }
+
+    /** Android never calls this on a phone, only the desktop tests do: what one of them has started must not go on in the next. */
+    override fun onTerminate() { background.cancel(); super.onTerminate() }
 
     /** Sets the alarm for the next card bill anew after every change, also one that an SMS or a sync made. That reads every entry, so it is not done each time an SMS wakes the app. */
     private fun watchBills() {
