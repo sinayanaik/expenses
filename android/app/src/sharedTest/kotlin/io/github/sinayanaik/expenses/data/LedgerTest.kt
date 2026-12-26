@@ -18,8 +18,13 @@ import io.github.sinayanaik.expenses.core.draftReminder
 import io.github.sinayanaik.expenses.core.Flows
 import io.github.sinayanaik.expenses.core.Receipt
 import io.github.sinayanaik.expenses.core.stableId
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -31,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val ZEPTO = "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on 26/10/26."
 private const val CHAI = "Rs.60.00 spent on your HDFC Bank Credit Card ending 4321 at CHAI POINT on 26/10/26."
@@ -74,6 +80,32 @@ class LedgerTest {
         assertEquals(listOf("sms", ZEPTO, "2026-10-26T10:00:00.000Z"), listOf(row.source, row.rawSms, row.createdAt))
         assertEquals(listOf(row), dao.transactions())
         assertNull("no longer waiting", ledger.review(review.id))
+    }
+
+    /** Everything is worked out again each time, so not for what no screen shows. */
+    @Test fun whatTheAppNotesDownForItselfRedrawsNothing() = test {
+        val replica = Replica(db)
+        ledger.known()                                           // the starter categories
+        val drawings = AtomicInteger(); fun drawn() = drawings.get()
+        val screen = CoroutineScope(Dispatchers.IO).launch { ledger.home.collect { drawings.incrementAndGet() } }
+        suspend fun until(times: Int) = withTimeout(10_000) { while (drawn() < times) delay(10) }
+        until(1); delay(300); val before = drawn()
+        ledger.setAlarmAt(clock); ledger.setLookedOn(LocalDate.of(2026, 10, 26)); replica.synced(clock); replica.setStuck(3)
+        delay(700)
+        assertEquals("nothing to see", before, drawn())
+        ledger.setBudget("all", 1000_00); until(before + 1)
+        assertEquals(1, ledger.home.first().month.budgets.size)
+        delay(300); val then = drawn()
+        add(ZEPTO); until(then + 1)
+        screen.cancel()
+    }
+
+    @Test fun whatTheAppNotesDownStays() = test {
+        assertEquals(listOf(null, null), listOf(ledger.alarmAt(), ledger.lookedOn()))
+        repeat(2) { ledger.setAlarmAt(clock); ledger.setLookedOn(LocalDate.of(2026, 10, 26)) }
+        assertEquals(listOf(clock, LocalDate.of(2026, 10, 26)), listOf(ledger.alarmAt(), ledger.lookedOn()))
+        ledger.setAlarmAt(clock.plusSeconds(60)); assertEquals(clock.plusSeconds(60), ledger.alarmAt())
+        ledger.setAlarmAt(null); assertNull(ledger.alarmAt())
     }
 
     @Test fun aDoubleTapSavesOnce() = test {

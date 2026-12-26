@@ -10,6 +10,7 @@ import io.github.sinayanaik.expenses.core.SmsVerdict
 import io.github.sinayanaik.expenses.core.checkSms
 import io.github.sinayanaik.expenses.data.Review
 import io.github.sinayanaik.expenses.ledger
+import io.github.sinayanaik.expenses.survives
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -27,7 +28,8 @@ class SmsReceiver : BroadcastReceiver() {
         val parts = Telephony.Sms.Intents.getMessagesFromIntent(intent).orEmpty().filterNotNull()
         inBackground {
             for ((sender, sms) in parts.groupBy { it.originatingAddress })
-                handleSms(context, sender, sms.joinToString("") { it.messageBody.orEmpty() })
+                if (!survives { handleSms(context, sender, sms.joinToString("") { it.messageBody.orEmpty() }) })
+                    LastSms.save(context, LastSms(Instant.now(), "Something went wrong with it. If it was a payment, tap Scan old SMS"))
         }
     }
 }
@@ -44,7 +46,7 @@ suspend fun handleSms(context: Context, sender: String?, body: String, now: Inst
     LastSms.save(context, LastSms(now, when (verdict) {
         is SmsVerdict.Ignored -> "Ignored: ${verdict.reason}"
         is SmsVerdict.Later -> if (context.ledger.addReminder(verdict.reminder, now)) {
-            if (verdict.reminder.kind == "card") BillAlerts(context).arrived(verdict.reminder)
+            BillAlerts(context).run { if (verdict.reminder.kind == "card") arrived(verdict.reminder); check() }          // here, as Android may end the app right after this
             "A reminder, now under Coming up"
         } else "A reminder you already have"
         // Stored first: if the banner is missed, or the phone restarts, it is still under "To review"
@@ -66,7 +68,7 @@ private fun notify(context: Context, review: Review, bannerAfter: Duration): Boo
     context.background.launch {
         delay(bannerAfter)
         // Not if you already opened it, swiped it away or saved it
-        if (notifier.isShown(review.id)) context.ledger.review(review.id)?.let { notifier.show(it) }
+        survives { if (notifier.isShown(review.id)) context.ledger.review(review.id)?.let { notifier.show(it) } }
     }
     return true
 }
@@ -74,5 +76,5 @@ private fun notify(context: Context, review: Review, bannerAfter: Duration): Boo
 /** Keeps the app running until [work] is done, which Android allows for about ten seconds. */
 internal fun BroadcastReceiver.inBackground(work: suspend () -> Unit) {
     val running = goAsync()
-    CoroutineScope(Dispatchers.IO).launch { try { work() } finally { running.finish() } }
+    CoroutineScope(Dispatchers.IO).launch { try { survives(work) } finally { running.finish() } }
 }

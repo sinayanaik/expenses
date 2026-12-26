@@ -29,7 +29,8 @@ class BillAlarm : BroadcastReceiver() {
             when (intent.action) {
                 PAID -> alerts.paid(about.substringAfter('/'), LocalDate.parse(about.substringBefore('/')))
                 LATER -> alerts.later(about)
-                RING, in SYSTEM -> alerts.check()
+                RING -> alerts.start()                           // looks at all bills, unless the start of the app has just done so
+                in SYSTEM -> alerts.check()
             }
         }
     }

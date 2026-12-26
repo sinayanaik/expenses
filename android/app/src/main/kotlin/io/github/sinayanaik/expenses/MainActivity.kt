@@ -29,7 +29,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -136,7 +136,7 @@ class MainActivity : ComponentActivity(), HomeActions {
         if (savedInstanceState == null) openFrom(intent)
         enableEdgeToEdge()
         setContent {
-            val home by model.home.collectAsState()
+            val home by model.home.collectAsStateWithLifecycle()
             val back = model::back
             BackHandler(model.screen != Screen.Home || model.choosing != null || model.reminding != null || model.cardForm != null, back)
             val tabs = @Composable { Tabs(model.screen, ::goToTab) }
@@ -173,13 +173,13 @@ class MainActivity : ComponentActivity(), HomeActions {
                     Screen.Scan -> ScanScreen(model.scan, access.sms, home?.waiting.orEmpty().size, model::startScan, onCheck = { model.show(Screen.Check) },
                         onAdd = { sms -> model.addAnyway(sms) { edit(Target.Waiting(it)) } }, onRemind = model::remindAnyway, onBack = back, from = model.scanSince)
                     Screen.Check -> CheckScreen(home, model, onOpen = { edit(Target.Waiting(it.id), chooseCategory = it.draft.categoryId == null) }, onBack = back, messages)
-                    Screen.Entries -> EntriesScreen(model.entries.collectAsState().value, model.look, { model.look = it }, onSee = model::see, onBack = back, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
+                    Screen.Entries -> EntriesScreen(model.entries.collectAsStateWithLifecycle().value, model.look, { model.look = it }, onSee = model::see, onBack = back, onOpen = { edit(Target.Saved(it.id)) }, onDelete = model::delete,
                         onCategory = { row, known -> model.chooseCategory(row, known) }, messages, tabs)
-                    Screen.Accounts -> AccountsScreen(model.entries.collectAsState().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::see, onMerge = model::merge, onCards = { model.openCards(CardPlace(it)) }, onBack = back, dues = model, messages, tabs)
-                    Screen.Cards -> CardsScreen(model.entries.collectAsState().value, model.place, model.alertPlans.collectAsState().value, actions = model, dues = model, onSave = settings::saveMethod, onBack = back, messages, tabs)
-                    Screen.Alerts -> AlertsScreen(model.entries.collectAsState().value, model.alertPlans.collectAsState().value, model.alertsOf, access, model::setAlertPlan, onOne = model::openAlerts, onAllow = ::allowBillAlerts, onExact = ::allowExactAlarms,
+                    Screen.Accounts -> AccountsScreen(model.entries.collectAsStateWithLifecycle().value, model.account, model::openAccount, model.accountMonth, { model.accountMonth = it }, onSave = settings::saveMethod, onSee = model::see, onMerge = model::merge, onCards = { model.openCards(CardPlace(it)) }, onBack = back, dues = model, messages, tabs)
+                    Screen.Cards -> CardsScreen(model.entries.collectAsStateWithLifecycle().value, model.place, model.alertPlans.collectAsStateWithLifecycle().value, actions = model, dues = model, onSave = settings::saveMethod, onBack = back, messages, tabs)
+                    Screen.Alerts -> AlertsScreen(model.entries.collectAsStateWithLifecycle().value, model.alertPlans.collectAsStateWithLifecycle().value, model.alertsOf, access, model::setAlertPlan, onOne = model::openAlerts, onAllow = ::allowBillAlerts, onExact = ::allowExactAlarms,
                         onSample = { BillNotifier(this).showSample() }, onBack = back)
-                    Screen.Stats -> StatsScreen(model.entries.collectAsState().value, model.period, { model.period = it }, onSee = model::see, onBudgets = model::budgets, tabs)
+                    Screen.Stats -> StatsScreen(model.entries.collectAsStateWithLifecycle().value, model.period, { model.period = it }, onSee = model::see, onBudgets = model::budgets, tabs)
                     Screen.Settings -> SettingsScreen(settings, model::show, onFile = ::file, onBack = back, messages)
                     Screen.Sync -> SyncScreen(settings, back)
                     Screen.Methods -> MethodsScreen(settings, back)

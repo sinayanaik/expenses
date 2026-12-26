@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import io.github.sinayanaik.expenses.alerts.BillAlerts
 import io.github.sinayanaik.expenses.data.SaveResult
 import io.github.sinayanaik.expenses.ledger
 
@@ -21,7 +22,10 @@ class ReviewActions : BroadcastReceiver() {
         inBackground {
             val notifier = ReviewNotifier(context)
             when (val result = context.ledger.saveAsShown(waiting, categoryId)) {
-                is SaveResult.Saved -> notifier.showSaved(waiting, result.row, context.ledger.known(), context.ledger.budgetOf(result.row))
+                is SaveResult.Saved -> {
+                    notifier.showSaved(waiting, result.row, context.ledger.known(), context.ledger.budgetOf(result.row))
+                    BillAlerts(context).check()                  // it may have paid a bill, and Android may end the app right after this
+                }
                 is SaveResult.NeedsCheck -> context.ledger.review(waiting)?.let { notifier.show(it) }          // now with the duplicate warning
                 SaveResult.AlreadyDone -> notifier.cancel(waiting)
             }

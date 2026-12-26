@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.RECEIVE_SMS" />
     <!-- "Scan old SMS" -->
     <uses-permission android:name="android.permission.READ_SMS" />
-    <!-- Sync with your own Supabase project. ML Kit, which reads receipts, also uses it to send Google usage statistics, never the image -->
+    <!-- Sync with your own Supabase project. ML Kit, which reads receipts, would also use it for statistics about its use: see the end of this file -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -89,5 +89,11 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
+
+        <!-- ML Kit, which reads receipts, would start together with the app, so with every SMS. PhoneReader starts it when there is a receipt -->
+        <provider android:name="com.google.mlkit.common.internal.MlKitInitProvider" android:authorities="${applicationId}.mlkitinitprovider" tools:node="remove" />
+        <!-- And it would send Google statistics about its use. Without this it finds nothing to send them with, and drops them. Leave its JobInfoSchedulerService where it is:
+             a phone that still has statistics of an older version stops the app without it, and gets rid of them with it -->
+        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />
     </application>
 </manifest>

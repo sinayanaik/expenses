@@ -52,7 +52,7 @@ class SyncTest {
     private var clock = Instant.parse("2026-10-26T10:00:00Z")
     private val phones = mutableListOf<Phone>()
 
-    private inner class Phone(name: String, private val to: FakeSupabase = server) {
+    private inner class Phone(name: String, val to: FakeSupabase = server) {
         val db = Db.inMemory(context)
         val dao = db.dao()
         val ledger = Ledger(db) { clock }
@@ -199,6 +199,28 @@ class SyncTest {
         val status = phone.syncer.sync() as SyncStatus.Failed
         assertTrue(status.why, status.why.startsWith("1 could not be sent. The first: transactions: insert on transactions violates foreign key"))
         assertEquals(listOf("Good"), server.live("transactions").map { it.getString("merchant") })
+    }
+
+    /** Otherwise every SMS that wakes the app would start another sync that ends the same way. */
+    @Test fun whatTheServerDoesNotTakeIsKnown() = test {
+        val phone = Phone("a", FakeSupabase().also { it.sql = 2 })
+        suspend fun more() = phone.replica.editsToSend.first() - phone.replica.stuck()
+        phone.byHand("Tea")
+        assertTrue("not tried yet", more() > 0)
+        phone.signIn()
+        assertEquals(listOf(0L, 0L), listOf(more(), phone.replica.stuck()))
+
+        phone.ledger.saveCommitment(CommitmentForm(CommitmentKind.FIXED, "House rent", "15000", LocalDate.of(2026, 11, 1), madeOn = LocalDate.of(2026, 10, 1)))
+        assertTrue(more() > 0)
+        assertTrue(phone.syncer.sync() is SyncStatus.Failed)
+        assertTrue("it waits", phone.replica.toSend.first() > 0); assertEquals("but there is no use in trying again", 0L, more())
+        phone.byHand("Bun"); assertTrue("something else can go", more() > 0)
+        assertTrue(phone.syncer.sync() is SyncStatus.Failed); assertEquals(0L, more())
+        val waiting = phone.replica.toSend.first()
+        phone.ledger.settle(phone.ledger.cards().commitments.single().commitment.id, true)
+        assertEquals("no more rows than before", waiting, phone.replica.toSend.first()); assertTrue("but another edit may go through", more() > 0)
+        phone.to.sql = NEWEST
+        phone.sync(); assertEquals(listOf(0L, 0L), listOf(more(), phone.replica.stuck()))
     }
 
     @Test fun manyRowsComeInPages() = test {

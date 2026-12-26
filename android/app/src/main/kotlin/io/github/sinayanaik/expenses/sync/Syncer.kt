@@ -10,6 +10,7 @@ import io.github.sinayanaik.expenses.data.Table
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -98,6 +99,7 @@ class Syncer(private val account: Account, private val replica: Replica, private
             waits.clear()
             problems = TABLES.flatMap { push(it) }
         } while (problems.isEmpty() && waits.isEmpty() && ++tries < 3 && TABLES.any { replica.toSend(it).isNotEmpty() })   // edited meanwhile
+        replica.setStuck(if (problems.isEmpty() && waits.isEmpty()) 0 else replica.editsToSend.first())
         for (table in TABLES) eachPage(table, replica.seenUpTo(table)) { replica.pulled(table, it) }
         replica.synced(now())
         return when {

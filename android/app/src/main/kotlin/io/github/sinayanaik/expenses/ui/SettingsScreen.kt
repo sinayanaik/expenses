@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sinayanaik.expenses.CsvPeriod
 import io.github.sinayanaik.expenses.R
 import io.github.sinayanaik.expenses.Screen
@@ -55,8 +55,8 @@ enum class FileAction { Csv, Backup, Import }
 /** The web app's js/ui/settings.js. */
 @Composable
 fun SettingsScreen(model: SettingsViewModel, onGo: (Screen) -> Unit, onFile: (FileAction) -> Unit, onBack: () -> Unit, messages: @Composable () -> Unit) = Scaffold(snackbarHost = messages) { inner ->
-    val lists by model.lists.collectAsState()
-    val sync by model.sync.collectAsState()
+    val lists by model.lists.collectAsStateWithLifecycle()
+    val sync by model.sync.collectAsStateWithLifecycle()
     LazyColumn(Modifier.padding(inner).fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { PageTitle("Settings", onBack) }
         item { Card(Modifier.fillMaxWidth()) { Link("Sync with your other devices", inShort(sync)) { onGo(Screen.Sync) } } }
@@ -130,7 +130,7 @@ internal fun ListPage(title: String, onBack: () -> Unit, at: LazyListState, mess
 /** What the parser reads from a message, and whether the app would have asked about it. */
 @Composable
 fun TesterScreen(model: SettingsViewModel, onBack: () -> Unit) = Scaffold { inner ->
-    val lists by model.lists.collectAsState()
+    val lists by model.lists.collectAsStateWithLifecycle()
     var text by rememberSaveable { mutableStateOf("") }
     Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
         PageTitle("Test an SMS", onBack)

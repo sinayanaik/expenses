@@ -36,6 +36,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.time.Duration
 
 /** Reminders of card bills as the phone sees them: the alarm that is set, and what appears. Which days and times these are is tested in core. */
 @RunWith(AndroidJUnit4::class)
@@ -165,6 +166,43 @@ class BillAlertsTest {
             app.sendBroadcast(Intent(action).setClass(app, BillAlarm::class.java))
             until("$action does not set it") { alarm() == at(2, "09:00") }
         }
+    }
+
+    // ---- Without reading everything each time an SMS wakes the app ----
+
+    private fun forgetAlarm() = app.getSystemService(AlarmManager::class.java).cancel(PendingIntent.getBroadcast(app, 0, BillAlarm.ring(app), PendingIntent.FLAG_IMMUTABLE)).also { assertNull(alarm()) }
+    private fun startApp(days: Long, time: String) { now = at(days, time); runBlocking { alerts().start() } }
+
+    @Test fun startingTheAppOnlySetsTheSameAlarmAgain() {
+        bill(5)
+        look(0, "08:00"); assertEquals(at(2, "09:00"), alarm())
+        // Nobody tells the alerts of this, so what the alarm says shows whether the bills were looked at
+        runBlocking { app.ledger.setAlertPlan(null, AlertPlan(days = setOf(4))) }
+        forgetAlarm()
+        startApp(0, "08:05"); assertEquals("some phones drop the alarm", at(2, "09:00"), alarm())
+        startApp(1, "08:00"); assertEquals("once a day it looks", at(1, "09:00"), alarm())
+        startApp(1, "09:00"); assertEquals("the alarm is due", 1, shown().size); assertEquals(at(1, "19:00"), alarm())
+        app.getSystemService(NotificationManager::class.java).cancelAll()
+        startApp(1, "09:00"); assertTrue("not a second time", shown().isEmpty()); assertEquals(at(1, "19:00"), alarm())
+    }
+
+    @Test fun withNothingToPayThereIsNoAlarmToSetAgain() {
+        startApp(0, "08:00"); assertNull(alarm())
+        startApp(0, "08:05"); assertNull(alarm())
+    }
+
+    /** Android may end the app as soon as the SMS or the button is dealt with. */
+    @Test fun aReminderSetsTheAlarmBeforeTheAppCanEnd() {
+        assertNull(alarm())
+        runBlocking { handleSms(app, "VM-SBICRD", "Your SBI Credit Card ending 1046 statement is generated. Total Amount Due: Rs.12,345.00, Minimum Amount Due: Rs.617.00. Due date: ${today.plusDays(18).format(DateTimeFormatter.ofPattern("dd-MM-yy"))}.") }
+        assertEquals(at(15, "09:00"), alarm())
+    }
+
+    @Test fun savingFromTheBannerLooksAtTheBills() {
+        bill(5); assertNull(alarm())
+        runBlocking { handleSms(app, "VM-SBICRD", "Rs.1,002.00 spent on your SBI Credit Card ending 1046 at ZEPTO on ${today.format(DateTimeFormatter.ofPattern("dd/MM/yy"))}.", bannerAfter = Duration.ZERO) }
+        press("Save")
+        until("not looked at") { alarm() == at(2, "09:00") }
     }
 
     @Test fun aPhoneThatDoesNotAllowExactTimes() {

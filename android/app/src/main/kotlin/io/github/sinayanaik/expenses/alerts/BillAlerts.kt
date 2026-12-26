@@ -29,7 +29,19 @@ class BillAlerts(private val context: Context, private val now: () -> Instant = 
     private val notifier = BillNotifier(context)
 
     /** Shows what is due by now, also what was missed while the phone was off, and sets the next alarm. Run it whenever something may have changed. */
-    suspend fun check() = one.withLock {
+    suspend fun check() = one.withLock { lookAtAll() }
+
+    /**
+     * When nothing has changed, as far as is known: the app was started, or the alarm went off. Most often it only has to set the same alarm again, because some phones
+     * drop it. Looks at all bills when the alarm is due, and once a day: the app can have been ended before it had looked at a change.
+     */
+    suspend fun start() = one.withLock {
+        val at = now()
+        val next = ledger.alarmAt()
+        if (next != null && next <= at || ledger.lookedOn() != at.here().toLocalDate()) lookAtAll() else setAlarm(next)
+    }
+
+    private suspend fun lookAtAll() {
         val at = now()
         val all = ledger.cards().ahead.toRemindOf()
         val plans = ledger.alertPlans()
@@ -47,6 +59,7 @@ class BillAlerts(private val context: Context, private val now: () -> Instant = 
         for (b in ring.values) notifier.show(b)
         notifier.keepOnly(all)
         ledger.setAlarmAt(next)
+        ledger.setLookedOn(at.here().toLocalDate())
         setAlarm(next)
     }
 

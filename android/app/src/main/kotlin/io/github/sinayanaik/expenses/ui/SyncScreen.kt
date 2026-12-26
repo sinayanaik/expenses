@@ -18,7 +18,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.sinayanaik.expenses.SettingsViewModel
 import io.github.sinayanaik.expenses.core.masked
 import io.github.sinayanaik.expenses.sync.SyncStatus
@@ -36,7 +36,7 @@ import io.github.sinayanaik.expenses.words
 /** Connect, sign in, then see how the sync is doing: one step at a time. */
 @Composable
 fun SyncScreen(model: SettingsViewModel, onBack: () -> Unit) = Scaffold { inner ->
-    val sync by model.sync.collectAsState()
+    val sync by model.sync.collectAsStateWithLifecycle()
     Column(Modifier.padding(inner).fillMaxSize().imePadding()) {
         PageTitle("Sync", onBack)
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -102,8 +102,8 @@ private fun SignIn(model: SettingsViewModel, ended: String?) = Section("Sign in 
 
 @Composable
 private fun Status(model: SettingsViewModel, email: String, status: SyncStatus) = Section("Signed in as $email") {
-    val waiting by model.toSend.collectAsState()
-    val last by model.lastSync.collectAsState()
+    val waiting by model.toSend.collectAsStateWithLifecycle()
+    val last by model.lastSync.collectAsStateWithLifecycle()
     Text(status.words, color = if (status is SyncStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
     if (status == SyncStatus.Running) LinearProgressIndicator(Modifier.fillMaxWidth())
     Note("Last synced: ${last?.let { DateUtils.getRelativeTimeSpanString(it.toEpochMilli()) } ?: "never"} · ${counted(waiting, "change")} to send")
@@ -113,8 +113,8 @@ private fun Status(model: SettingsViewModel, email: String, status: SyncStatus) 
 
 @Composable
 private fun Leave(model: SettingsViewModel, signedIn: Boolean) = Column {
-    val waiting by model.toSend.collectAsState()
-    val clears by model.joined.collectAsState()
+    val waiting by model.toSend.collectAsStateWithLifecycle()
+    val clears by model.joined.collectAsStateWithLifecycle()
     var asking by rememberSaveable { mutableStateOf<String?>(null) }
     if (signedIn) TextButton({ asking = "Sign out" }, enabled = !model.busy) { Text("Sign out", color = MaterialTheme.colorScheme.error) }
     TextButton({ asking = "Remove" }, enabled = !model.busy) { Text("Remove connection", color = MaterialTheme.colorScheme.error) }

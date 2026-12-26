@@ -10,6 +10,7 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
@@ -30,15 +31,25 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlin.math.abs
 
-/** Image -> the text in it. The real one only works on a phone, so the desktop tests put another one in [App.reader]. */
-fun interface ImageReader {
+/** Image -> the text in it. The real one only works on a phone, so the desktop tests put another one in [App.reader]. Close it when all images are read: it takes a lot of memory. */
+fun interface ImageReader : AutoCloseable {
     /** @throws Exception when the image cannot be opened or read */
     suspend fun read(image: Uri): ImageText
+    override fun close() {}
 }
 
 /** Google's reader, with its model inside the app: nothing is downloaded, and the image does not leave the phone. */
 class PhoneReader(private val context: Context) : ImageReader {
-    private val recognizer by lazy { TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val loading = lazy { startOnce(context); TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS) }
+    private val recognizer by loading
+
+    override fun close() { if (loading.isInitialized()) recognizer.close() }
+
+    private companion object {
+        private var started = false
+        /** By itself it would start together with the app, so with every SMS. The manifest prevents that. It does not allow a second time. */
+        @Synchronized fun startOnce(context: Context) { if (!started) MlKit.initialize(context.applicationContext); started = true }
+    }
 
     override suspend fun read(image: Uri): ImageText {
         val bitmap = withContext(Dispatchers.IO) { context.contentResolver.bitmap(image) }
