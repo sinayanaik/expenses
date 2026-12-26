@@ -72,6 +72,7 @@ dependencies {
     implementation(project(":core"))
     implementation(libs.androidx.core)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.compose)              // screens stop working while they are not on screen
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.androidx.room.runtime)

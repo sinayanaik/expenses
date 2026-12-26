@@ -74,6 +74,9 @@ import io.github.sinayanaik.expenses.core.transactionKey
 import io.github.sinayanaik.expenses.core.wrongRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -201,17 +204,19 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     // ---- Reading -------------------------------------------------------------------
 
-    /** Emits now and after every change. */
-    private fun <T> watch(read: suspend () -> T): Flow<T> = db.invalidationTracker
-        .createFlow("pending_sms", "transactions", "categories", "payment_methods", "merchant_rules", "reminders", "commitments", "meta").map { read() }
+    /** Emits now and after every change, but not when only the time of the last sync or of the next alarm is noted down: everything would be worked out again for nothing. */
+    private fun <T> watch(read: suspend () -> T): Flow<T> = combine(
+        db.invalidationTracker.createFlow("pending_sms", "transactions", "categories", "payment_methods", "merchant_rules", "reminders", "commitments"),
+        dao.settings().distinctUntilChanged(),
+    ) { _, _ -> }.conflate().map { read() }
 
     val home: Flow<Home> = watch { home() }
     val entries: Flow<Entries> = watch { entries() }
     val lists: Flow<Lists> = watch { lists() }
 
     suspend fun home(): Home = db.withTransaction {
-        val known = known()
         val rows = dao.transactions()
+        val known = known(rows)
         val month = thisMonth(rows, known)
         val money = rows.map { it.toMoney() }
         val cards = cards(known, money)
@@ -244,7 +249,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
     }
 
     /** Every bill as it is now, also for the alerts. */
-    suspend fun cards(): Cards = db.withTransaction { cards(known(), dao.transactions().map { it.toMoney() }) }
+    suspend fun cards(): Cards = db.withTransaction { dao.transactions().let { rows -> cards(known(rows), rows.map { it.toMoney() }) } }
 
     private suspend fun thisMonth(rows: List<TransactionRow>, known: Known): ThisMonth {
         val month = YearMonth.from(now().day())
@@ -254,38 +259,45 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     /** Of this month's budgets that the entry counts towards (its category's and the one for everything), the one with least room. */
     suspend fun budgetOf(row: TransactionRow): BudgetUse? = db.withTransaction {
-        val known = known()
+        if (budgets().isEmpty()) return@withTransaction null
+        val rows = dao.transactions()
+        val known = known(rows)
         if (!isSpending(row.toMoney(), known)) return@withTransaction null
-        thisMonth(dao.transactions(), known).takeIf { row.occurredOn.startsWith("${it.month}-") }?.budgets
+        thisMonth(rows, known).takeIf { row.occurredOn.startsWith("${it.month}-") }?.budgets
             ?.filter { it.key == row.categoryId || it.key == EVERYTHING }?.maxByOrNull { it.spentPaise.toDouble() / it.limitPaise }
     }
 
     suspend fun entries(): Entries = db.withTransaction {
-        val rows = dao.transactions().sortedWith(compareByDescending<TransactionRow> { it.occurredOn }.thenByDescending { it.createdAt })
-        val known = known()
+        val all = dao.transactions()
+        val known = known(all)
+        val rows = all.sortedWith(compareByDescending<TransactionRow> { it.occurredOn }.thenByDescending { it.createdAt })
         Entries(rows, known, budgets(), cardsWithReasons(known, rows))
     }
 
-    suspend fun known(): Known = db.withTransaction {
+    suspend fun known(): Known = db.withTransaction { known(dao.transactions()) }
+
+    /** [rows]: every saved entry. Who has read them already need not read them again: they are by far the most there is. */
+    private suspend fun known(rows: List<TransactionRow>): Known {
         ensureSeed()
-        Known(
+        return Known(
             methods = dao.methods().map { it.toCore() },
             categories = dao.categories().map { it.toCore() },
             rules = dao.rules().map { Rule(it.merchantKey, it.categoryId, it.paymentMethodId) },
-            entries = dao.transactions().map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt, direction = it.direction, refNo = it.refNo, sms = it.rawSms) },
+            entries = rows.map { PastEntry(it.id, it.categoryId, it.paymentMethodId, it.merchantKey, it.tags, it.occurredOn, it.createdAt, direction = it.direction, refNo = it.refNo, sms = it.rawSms) },
             commitments = dao.commitments().map { it.toCore() },
         )
     }
 
     suspend fun lists(): Lists = db.withTransaction {
-        val known = known()
+        val rows = dao.transactions()
+        val known = known(rows)
         Lists(dao.methods(), dao.categories().sortedWith(compareBy<CategoryRow> { it.sortOrder }.thenBy { it.name.lowercase() }), dao.rules().sortedBy { it.merchantKey },
-            known, budgets(), keepSms(), balances(known))
+            known, budgets(), keepSms(), balances(rows, known))
     }
 
-    private suspend fun balances(known: Known): Map<String, Long> {
+    private suspend fun balances(rows: List<TransactionRow>, known: Known): Map<String, Long> {
         val methods = known.allMethods
-        val money = dao.transactions().map { it.toMoney() }
+        val money = rows.map { it.toMoney() }
         val cards = cards(known, money).cards.associateBy { it.card.id }
         return methods.mapNotNull { m -> (cards[m.id].let { c -> if (c != null) c.owed else balanceOf(m, entriesOf(m, methods, money), ZoneId.systemDefault()) })?.let { m.id!! to it } }.toMap()
     }
@@ -718,7 +730,7 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     /** Saved entries that this version reads better than the one that saved them, newest first. Reads every SMS again, so not in the database's thread. */
     suspend fun improvements(): List<Improvement> {
-        val (rows, known) = db.withTransaction { entries().rows to known() }
+        val (rows, known) = entries().let { it.rows to it.known }
         return withContext(Dispatchers.Default) { rows.mapNotNull { row -> betterEntry(row.fromSms(), known.rules, known.categories)?.let { Improvement(row, it) } } }
     }
 
@@ -951,8 +963,8 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     // ---- When to remind of what is due: only on this phone ------------------------------------
 
-    /** What the alerts depend on has changed. */
-    val billsChanged: Flow<Unit> = db.invalidationTracker.createFlow("transactions", "categories", "payment_methods", "reminders", "commitments").map { }
+    /** What the alerts depend on has changed. Says nothing until then. */
+    val billsChanged: Flow<Unit> = db.invalidationTracker.createFlow("transactions", "categories", "payment_methods", "reminders", "commitments", emitInitialState = false).map { }
     val alertPlans: Flow<AlertPlans> = watch { alertPlans() }
 
     suspend fun alertPlans(): AlertPlans = dao.metaStarting(ALERT).mapNotNull { row -> AlertPlan.of(row.value)?.let { row.key.removePrefix(ALERT) to it } }.toMap()
@@ -963,7 +975,11 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
 
     /** The time that the alarm is set for. If it is past, the phone was off then. */
     suspend fun alarmAt(): Instant? = dao.meta(ALARM_AT)?.let { runCatching { Instant.parse(it) }.getOrNull() }
-    suspend fun setAlarmAt(at: Instant?) { if (at == null) dao.dropMeta(ALARM_AT) else dao.put(MetaRow(ALARM_AT, at.toString())) }
+    suspend fun setAlarmAt(at: Instant?) { if (at == alarmAt()) return; if (at == null) dao.dropMeta(ALARM_AT) else dao.put(MetaRow(ALARM_AT, at.toString())) }
+
+    /** The day on which every bill was last looked at. */
+    suspend fun lookedOn(): LocalDate? = dao.meta(LOOKED_ON)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+    suspend fun setLookedOn(day: LocalDate) { if (day != lookedOn()) dao.put(MetaRow(LOOKED_ON, day.toString())) }
 
     /** "In 3 hours", by [alertKey]. */
     suspend fun snoozed(): Map<String, Instant> = dao.metaStarting(SNOOZED).mapNotNull { row -> runCatching { Instant.parse(row.value) }.getOrNull()?.let { row.key.removePrefix(SNOOZED) to it } }.toMap()
@@ -1029,7 +1045,8 @@ class Ledger(private val db: Db, private val now: () -> Instant = Instant::now) 
         internal const val SHORT_LIST = "shortList"
         internal const val ALERT = "alert:"                      // and the id of a card or commitment, or ALL_CARDS
         internal const val ALL_CARDS = "all"
-        private const val ALARM_AT = "alarmAt"
+        internal const val ALARM_AT = "alarmAt"
+        internal const val LOOKED_ON = "lookedOn"
         private const val SNOOZED = "snoozed:"
         private const val NEVER = "1970-01-01"
         private const val RECENT = 5

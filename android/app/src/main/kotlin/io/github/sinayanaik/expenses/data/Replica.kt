@@ -24,6 +24,12 @@ class Replica(private val db: Db) {
 
     /** How many rows wait to be sent. Emits after every change. */
     val toSend: Flow<Int> = dao.toSend()
+    /** Counts the edits in them. It grows with every edit here, and falls when something is sent. */
+    val editsToSend: Flow<Long> = dao.editsToSend()
+
+    /** How much of [editsToSend] the last sync could not send although it reached the server. Trying that again and again helps nobody, so only what comes on top of it starts a sync by itself. */
+    suspend fun stuck(): Long = dao.meta(STUCK)?.toLongOrNull() ?: 0
+    suspend fun setStuck(edits: Long) { if (edits == stuck()) return; if (edits == 0L) dao.dropMeta(STUCK) else dao.put(MetaRow(STUCK, edits.toString())) }
 
     /** The account whose entries these are, or null before the first sync. */
     suspend fun user(): String? = dao.meta(Ledger.USER)
@@ -131,9 +137,10 @@ class Replica(private val db: Db) {
         dao.put(MetaRow(Ledger.USER, user))
     }
 
-    private companion object {
+    internal companion object {
         const val PULLED = "pulled:"
         const val LAST_SYNC = "lastSyncAt"
-        const val BEGINNING = "1970-01-01T00:00:00Z"
+        const val STUCK = "stuck"
+        private const val BEGINNING = "1970-01-01T00:00:00Z"
     }
 }

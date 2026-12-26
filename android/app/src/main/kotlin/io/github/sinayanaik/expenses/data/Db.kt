@@ -250,6 +250,9 @@ interface LedgerDao {
     @Query("SELECT * FROM commitments WHERE dirty") suspend fun commitmentsToSend(): List<CommitmentRow>
     @Query("SELECT (SELECT COUNT(*) FROM payment_methods WHERE dirty) + (SELECT COUNT(*) FROM categories WHERE dirty) + (SELECT COUNT(*) FROM merchant_rules WHERE dirty) + (SELECT COUNT(*) FROM transactions WHERE dirty) + (SELECT COUNT(*) FROM reminders WHERE dirty) + (SELECT COUNT(*) FROM commitments WHERE dirty)")
     fun toSend(): Flow<Int>
+    /** The same, but every edit counts: it also grows when a row that waits already is edited again. */
+    @Query("SELECT (SELECT TOTAL(_v) FROM payment_methods WHERE dirty) + (SELECT TOTAL(_v) FROM categories WHERE dirty) + (SELECT TOTAL(_v) FROM merchant_rules WHERE dirty) + (SELECT TOTAL(_v) FROM transactions WHERE dirty) + (SELECT TOTAL(_v) FROM reminders WHERE dirty) + (SELECT TOTAL(_v) FROM commitments WHERE dirty)")
+    fun editsToSend(): Flow<Long>
 
     // Only for a row that gets another id. To delete one, set deleted_at.
     @Query("DELETE FROM payment_methods WHERE id = :id") suspend fun dropMethod(id: String)
@@ -268,6 +271,9 @@ interface LedgerDao {
 
     @Query("SELECT value FROM meta WHERE `key` = :key") suspend fun meta(key: String): String?
     @Query("SELECT * FROM meta WHERE substr(`key`, 1, length(:prefix)) = :prefix") suspend fun metaStarting(prefix: String): List<MetaRow>
+    /** All but what the app keeps book of for itself, which no screen shows. */
+    @Query("SELECT * FROM meta WHERE `key` NOT IN ('${Ledger.ALARM_AT}', '${Ledger.LOOKED_ON}', '${Replica.LAST_SYNC}', '${Replica.STUCK}') AND substr(`key`, 1, length('${Replica.PULLED}')) <> '${Replica.PULLED}' ORDER BY `key`")
+    fun settings(): Flow<List<MetaRow>>
     @Query("DELETE FROM meta WHERE `key` = :key") suspend fun dropMeta(key: String)
     @Upsert suspend fun put(row: MetaRow)
 

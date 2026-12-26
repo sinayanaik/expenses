@@ -41,12 +41,15 @@ class App : Application() {
         watchBills()
     }
 
-    /** Sets the alarm for the next card bill anew after every change, also one that an SMS or a sync made. */
+    /** Sets the alarm for the next card bill anew after every change, also one that an SMS or a sync made. That reads every entry, so it is not done each time an SMS wakes the app. */
     private fun watchBills() {
         watching = background.launch {
-            ledger.billsChanged.conflate().collect {
-                delay(SETTLE)
-                try { BillAlerts(this@App).check() } catch (e: CancellationException) { throw e } catch (e: RuntimeException) { Log.w("Expenses", "The reminders could not be set", e) }     // no reason for the app to stop
+            launch { delay(SETTLE); survives { BillAlerts(this@App).start() } }
+            survives {
+                ledger.billsChanged.conflate().collect {
+                    delay(SETTLE)
+                    survives { BillAlerts(this@App).check() }
+                }
             }
         }
     }
@@ -61,10 +64,22 @@ class App : Application() {
         sending?.cancel()
         if (!syncer.signedIn) return SyncJob.cancel(this)
         sending = background.launch {
-            var before = 0
-            replica.toSend.collect { n -> if (n > before) SyncJob.schedule(this@App); before = n }
+            survives {
+                var before = replica.stuck()
+                replica.editsToSend.collect { n -> if (n > before) SyncJob.schedule(this@App); before = n }
+            }
         }
     }
+}
+
+/**
+ * Whether [work] got through. What goes wrong in the background is no reason for the app to stop. Only where it went wrong goes to the log: what exactly could quote an SMS.
+ * Android ends a search through a text that is too much for it with a StackOverflowError.
+ */
+internal suspend fun survives(work: suspend () -> Unit): Boolean {
+    val problem = try { work(); return true } catch (e: CancellationException) { throw e } catch (e: Exception) { e } catch (e: StackOverflowError) { e }
+    Log.w("Expenses", "Failed in the background: ${problem.javaClass.name} at ${problem.stackTrace.let { at -> at.firstOrNull { "sinayanaik" in it.className } ?: at.firstOrNull() }}")
+    return false
 }
 
 private val Context.app get() = applicationContext as App
