@@ -208,8 +208,8 @@ It does everything the web app does, and more. Use it alone, or let both share o
   the app reads from an SMS.
 - **Other ways in:** *Paste SMS*, *+ Add manually*, or Messages → long-press an SMS → Share → *Expenses*.
 - **Private:** the text of an SMS that is not a payment is never stored, and skipping a payment erases its text. Receipts are read
-  on the phone and the images are not kept. The reader is Google's ML Kit, which can send Google statistics about its use, but not
-  the image or its text.
+  on the phone and the images are not kept. The reader is Google's ML Kit. The part of it that sends Google statistics about its
+  use is left out of the app.
 
 ### Reminders
 

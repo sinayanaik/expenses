@@ -3,6 +3,7 @@ package io.github.sinayanaik.expenses
 import android.Manifest
 import android.app.job.JobScheduler
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import android.provider.Telephony
@@ -101,6 +102,12 @@ class BackgroundTest {
         // The app ended before that sync could run, and the phone restarted
         jobs.cancelAll(); app.sendChanges()
         until("the entry is forgotten") { jobs.allPendingJobs.size == 1 }
+    }
+
+    /** See the manifest for why one of them stays. */
+    @Test fun theReaderOfReceiptsDoesNotStartWithTheAppAndTellsGoogleNothing() {
+        val parts = app.packageManager.getPackageInfo(app.packageName, PackageManager.GET_PROVIDERS or PackageManager.GET_SERVICES).run { providers.orEmpty().toList() + services.orEmpty() }.map { it.name.substringAfterLast('.') }
+        assertEquals(listOf("JobInfoSchedulerService"), parts.filter { it in listOf("MlKitInitProvider", "TransportBackendDiscovery", "JobInfoSchedulerService") })
     }
 
     @Test fun aScreenYouDoNotSeeRestsAndIsUpToDateWhenYouComeBack() {

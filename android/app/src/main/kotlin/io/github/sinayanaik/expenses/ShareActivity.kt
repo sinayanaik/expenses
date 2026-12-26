@@ -46,10 +46,12 @@ private fun Intent.images(files: ContentResolver): List<Uri> {
 /** Reads shared receipts and opens what they hold. The images are not kept. */
 private suspend fun ComponentActivity.openReceipts(shared: List<Uri>) {
     val images = shared.take(MAX_IMAGES)
-    val found = images.map { image ->
-        try { readReceipt(reader.read(image)) }
-        catch (e: CancellationException) { throw e }
-        catch (e: Exception) { Log.w("Receipt", "Not read", e); ReceiptVerdict.No("This image could not be opened") }
+    val found = newReader().use { reader ->
+        images.map { image ->
+            try { readReceipt(reader.read(image)) }
+            catch (e: CancellationException) { throw e }
+            catch (e: Exception) { Log.w("Receipt", "Not read", e); ReceiptVerdict.No("This image could not be opened") }
+        }
     }
     val added = found.filterIsInstance<ReceiptVerdict.Paid>().map { ledger.addReceipt(it.receipt) }.distinctBy { it.id }
     val not = found.filterIsInstance<ReceiptVerdict.No>()

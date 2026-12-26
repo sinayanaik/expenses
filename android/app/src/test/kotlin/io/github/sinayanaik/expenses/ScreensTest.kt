@@ -1317,7 +1317,11 @@ class ScreensTest {
 
     /** Shares images from another app, and gives the address of what opened, if anything did. */
     private fun shareImages(vararg images: Pair<Uri, List<TextLine>?>, type: String = "image/jpeg"): String? {
-        app.reader = ImageReader { uri -> ImageText(1272, images.first { it.first == uri }.second ?: throw IOException("gone")) }
+        var closed = 0
+        app.reader = object : ImageReader {
+            override suspend fun read(image: Uri) = ImageText(1272, images.first { it.first == image }.second ?: throw IOException("gone"))
+            override fun close() { closed++ }
+        }
         val uris = images.map { it.first }
         val share = Intent(app, ShareActivity::class.java).setType(type).putExtra(Intent.EXTRA_TEXT, "Paid with my UPI app. Get it too!")
         if (uris.size == 1) share.setAction(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris.single())
@@ -1326,6 +1330,7 @@ class ScreensTest {
             var done = false
             until("still reading") { shared.state == Lifecycle.State.DESTROYED || run { shared.onActivity { done = it.isFinishing }; done } }
         }
+        assertEquals("the reader stays in memory", 1, closed)
         return shadowOf(app).nextStartedActivity?.let { it.dataString ?: it.component!!.className }
     }
     private fun stillWaiting() = runBlocking { app.ledger.home().waiting }

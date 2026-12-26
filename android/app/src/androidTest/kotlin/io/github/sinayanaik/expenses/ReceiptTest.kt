@@ -1,5 +1,6 @@
 package io.github.sinayanaik.expenses
 
+import android.app.job.JobScheduler
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -36,17 +37,19 @@ class ReceiptTest {
     }
 
     private fun readsEvery(folder: String, right: (name: String) -> Receipt) = runBlocking {
-        val reader = PhoneReader(context)
         val file = File(context.cacheDir, "receipt")
-        val wrong = images.list(folder)!!.sorted().mapNotNull { name ->
-            images.open("$folder/$name").use { from -> file.outputStream().use { from.copyTo(it) } }
-            val text = reader.read(Uri.fromFile(file))
-            val paise = Regex("""\d+(\.\d+)?""").find(name)!!.value.toBigDecimal().movePointRight(2).toLong()
-            readReceipt(text).takeIf { it != ReceiptVerdict.Paid(right(name).copy(amountPaise = paise)) }?.let {
-                "$name gave $it\n  from ${text.lines.joinToString(" | ") { l -> l.text }}\n  with ${text.lines.filter { l -> l.shapes.isNotEmpty() }.joinToString("\n       ")}"
+        val wrong = PhoneReader(context).use { reader ->         // each test has its own, so this also shows that one can follow another
+            images.list(folder)!!.sorted().mapNotNull { name ->
+                images.open("$folder/$name").use { from -> file.outputStream().use { from.copyTo(it) } }
+                val text = reader.read(Uri.fromFile(file))
+                val paise = Regex("""\d+(\.\d+)?""").find(name)!!.value.toBigDecimal().movePointRight(2).toLong()
+                readReceipt(text).takeIf { it != ReceiptVerdict.Paid(right(name).copy(amountPaise = paise)) }?.let {
+                    "$name gave $it\n  from ${text.lines.joinToString(" | ") { l -> l.text }}\n  with ${text.lines.filter { l -> l.shapes.isNotEmpty() }.joinToString("\n       ")}"
+                }
             }
         }
         file.delete()
         assertEquals("", wrong.joinToString("\n"))
+        assertEquals("no statistics for Google wait to be sent", emptyList<String>(), context.getSystemService(JobScheduler::class.java).allPendingJobs.map { it.service.className }.filter { it.startsWith("com.google") })
     }
 }
