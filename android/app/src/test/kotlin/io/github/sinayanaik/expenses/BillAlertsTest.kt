@@ -245,7 +245,7 @@ class BillAlertsTest {
 
     @Test fun rentIsAnnouncedToo() {
         val id = rent(3)
-        look(0, "08:00"); assertEquals("also before the first of its month", at(0, "09:00"), alarm())
+        look(0, "08:00"); assertEquals("also when it is due next month", at(0, "09:00"), alarm())
         look(0, "09:00")
         val alert = shown().single()
         assertEquals(listOf("₹15,000.00 · House rent", "Due ${shortDate(today.plusDays(3))}, in 3 days", "A payment is due"), listOf(alert.title(), alert.text(), alert.publicVersion.title()))

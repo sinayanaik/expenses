@@ -16,6 +16,10 @@ const NEAR = 7;                                                     // the right
 const NEARLY = 0.9;                                                 // ₹2,950 to the maid instead of ₹3,000 is that month's
 const SAME_MONTH = 15;                                              // what is kept about one month belongs to the due date at most so far away
 const MOST = 600;                                                   // fifty years of months
+const SOON = 10;                                                    // it is to be paid now from that many days before the due date
+
+// The first day on which something that is due then is among what is to be paid now
+export const soonFrom = due => addDays(due, -SOON);
 
 // ---- The days --------------------------------------------------------------------
 
@@ -69,9 +73,10 @@ export function commitmentsOf({ commitments, reminders, rows, today, dayOf, isCa
     const open = dues.filter(b => b.state !== 'paid' && !b.skipped), gone = dues.length - open.length;
     const timesLeft = c.done_at ? 0 : c.times == null ? null : Math.max(0, c.times - gone);
     const still = open.reduce((s, b) => s + b.left, 0);
-    // Of a loan all that is still to come, as far as you said how often. Of anything else the months up to this one.
+    // Of a loan all that is still to come, as far as you said how often. Of anything else the months that are open.
+    // What you owe is never without the next one: when no month is open, that one counts.
     const left = timesLeft == null ? still : still + (timesLeft - open.length) * wanted - (next?.paid ?? 0);
-    return { commitment: c, dues: dues.filter(b => !b.skipped), due: open[0] ?? null, next, left, counts: c.kind === 'loan' ? left : still,
+    return { commitment: c, dues: dues.filter(b => !b.skipped), due: open[0] ?? null, next, left, counts: c.kind === 'loan' && timesLeft != null ? left : open.length ? still : next?.left ?? 0,
       timesLeft, finished: timesLeft === 0, overdue: open.some(b => b.overdue), payments: own.map(e => e.t) };
 
     function month(i) {
@@ -85,7 +90,7 @@ export function commitmentsOf({ commitments, reminders, rows, today, dayOf, isCa
         id: row?.id ?? `due|${c.id}|${day}`, kind: c.kind === 'loan' ? 'loan' : 'bill', payee: c.name, payee_key: c.payee_key ?? null, amount: row?.amount ?? c.amount, due_on: due, commitment_id: c.id, payment_method_id: null },
         commitment: c, day, account: null, card: null, stored: !!row, skipped: !!row?.deleted_at, made: null, due, least: null, estimated: false, interest: false, check: null };
       b.total = paise(b.reminder.amount);
-      b.now = due.slice(0, 7) <= today.slice(0, 7) || (message && !row.deleted_at);         // it counts from the first of its month, or from when a message told of it
+      b.now = today >= soonFrom(due) || (message && !row.deleted_at);                       // it is to be paid now from some days before, or from when a message told of it
       const by = [];
       let paid = 0;
       const take = (e, sum) => { by.push({ e, sum }); paid += sum; };
@@ -133,7 +138,7 @@ function personal(c, own, today) {
   const b = { reminder: { id: `due|${c.id}`, kind: c.kind, payee: c.name, payee_key: c.payee_key ?? null, amount: total / 100, min_amount: null, due_on: due ?? c.made_on ?? today, billed_on: null, bank: null, last4: null,
     raw_sms: null, done_at: c.done_at ?? null, created_at: null, deleted_at: null, commitment_id: c.id, payment_method_id: null },
     commitment: c, day: due, account: null, card: null, stored: false, skipped: false, made: null, due, least: null, estimated: false, interest: false, check: null, total, payments: by.map(e => e.t), paid,
-    state: !left ? 'paid' : paid ? 'part' : 'open', left, overdue: left > 0 && !!due && due < today, paidOn: left ? null : last, late: !left && !!due && !!last && last > due, now: !!due && due.slice(0, 7) <= today.slice(0, 7) };
+    state: !left ? 'paid' : paid ? 'part' : 'open', left, overdue: left > 0 && !!due && due < today, paidOn: left ? null : last, late: !left && !!due && !!last && last > due, now: !!due && today >= soonFrom(due) };
   return { commitment: c, dues: [b], due: left && b.now ? b : null, next: left && due && !b.now ? b : null, left, counts: left, timesLeft: null, finished: !left, overdue: b.overdue, payments: own.map(e => e.t) };
 }
 

@@ -60,7 +60,7 @@ function overview({ cards, commitments, due, totals: t }) {
   const notes = {
     due: [t.bills ? plural(t.bills, 'bill', 'bills') : 'Nothing to pay', t.overdue && `${t.overdue} overdue`, t.noAmount && `${t.noAmount} without an amount`].filter(Boolean).join(' · '),
     minimum: t.noMinimum ? `not known for ${plural(t.noMinimum, 'bill', 'bills')}` : t.cardBills ? 'pay all of it to pay no interest' : 'Nothing to pay',
-    owed: [t.promised && t.owed > t.promised && `${fromPaise(t.owed - t.promised)} on cards`, t.promised && t.owed > t.promised && `${fromPaise(t.promised)} besides them`, t.billOnly && `of ${plural(t.billOnly, 'card', 'cards')} only the bill`, t.notKnown && `not known for ${plural(t.notKnown, 'card', 'cards')}`].filter(Boolean).join(' · ') || (cards.length ? 'the bills and what came after them' : 'the months up to now, and all of a loan'),
+    owed: [t.promised && t.owed > t.promised && `${fromPaise(t.owed - t.promised)} on cards`, t.promised && t.owed > t.promised && `${fromPaise(t.promised)} besides them`, t.billOnly && `of ${plural(t.billOnly, 'card', 'cards')} only the bill`, t.notKnown && `not known for ${plural(t.notKnown, 'card', 'cards')}`].filter(Boolean).join(' · ') || (cards.length ? 'the bills and what came after them' : 'the next payment of each, and all of a loan'),
     used: t.limit ? `${Math.round((t.used / t.limit) * 100)}% of ${fromPaise(t.limit)}` : now.some(c => c.limit != null) ? 'enter what you owe on each card' : 'enter the limits under Edit',
   };
   return [

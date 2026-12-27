@@ -230,7 +230,7 @@ private fun RowScope.Owed(t: CardTotals, hasCards: Boolean) = Tile("You owe in a
     val owed = t.owed ?: 0
     val besides = t.promised?.takeIf { it > 0 && owed > it }
     Note(listOfNotNull(besides?.let { "${rupees(owed - it)} on cards" }, besides?.let { "${rupees(it)} besides them" }, "of ${counted(t.billOnly, "card")} only the bill".takeIf { t.billOnly > 0 },
-        "not known for ${counted(t.notKnown, "card")}".takeIf { t.notKnown > 0 }).joinToString(" · ").ifEmpty { if (hasCards) "the bills and what came after them" else "the months up to now, and all of a loan" })
+        "not known for ${counted(t.notKnown, "card")}".takeIf { t.notKnown > 0 }).joinToString(" · ").ifEmpty { if (hasCards) "the bills and what came after them" else "the next payment of each, and all of a loan" })
 }
 
 private fun nextBill(c: CardState) = c.next?.let { "next bill on ${shortDate(it.made)}" }

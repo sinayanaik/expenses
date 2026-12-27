@@ -82,13 +82,15 @@ app never makes one up.
 
 | What | Counts in *You owe in all* |
 |---|---|
-| **Fixed payment:** rent, school fees, insurance. Every 1, 2, 3, 4, 6 or 12 months | From the first of the month it is due in until it is paid. A missed month stays, so two can count |
-| **Loan or EMI** | All instalments that are left. Without their number, the unpaid months only |
+| **Fixed payment:** rent, school fees, insurance. Every 1, 2, 3, 4, 6 or 12 months | Always at least one: when this month's is paid, the next one counts. A missed month stays, so two can count |
+| **Loan or EMI** | All instalments that are left. Without their number, the next one, or the unpaid months |
 | **Pay later app:** LazyPay, Simpl, Amazon Pay Later | As a credit card |
 | **Card purchase on EMI** | The instalments that are not in a bill yet. Those in a bill are part of that bill |
 | **Money you borrowed** | What you have not paid back |
 | **Money you lent** | Never. It has a total of its own, *Others owe you* |
 
+- **Due now** and *Coming up* have rent, instalments and what you borrowed from 10 days before the due date, or from when the bank's
+  SMS told of it.
 - **Paid** is worked out from your entries. The payment's SMS ticks off the oldest unpaid month when the name fits what you entered
   under *Paid to*, or when the amount fits and it comes within a week of the due date.
 - **No SMS?** Swipe right under *Coming up*, or tap **Record payment** for another amount or a part. That saves an entry.

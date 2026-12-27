@@ -2,7 +2,6 @@ package io.github.sinayanaik.expenses.core
 
 import java.time.Instant
 import java.time.LocalDate
-import java.time.YearMonth
 import java.time.ZoneOffset
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -67,6 +66,10 @@ private const val NEAR = 7L                                      // the right am
 private const val NEARLY = 0.9                                   // ₹2,950 to the maid instead of ₹3,000 is that month's
 private const val SAME_MONTH = 15L                               // what is kept about one month belongs to the due date at most so far away
 private const val MOST = 600                                     // fifty years of months
+private const val SOON = 10L                                     // it is to be paid now from that many days before the due date
+
+/** The first day on which something that is [due] then is among what is to be paid now. */
+fun soonFrom(due: LocalDate): LocalDate = due.minusDays(SOON)
 
 /** The due date number [i] of a commitment, the first one is 0. */
 private fun dueDate(c: Commitment, i: Int, day: Int = c.dueDay ?: c.startsOn!!.dayOfMonth) = inMonth(c.startsOn!!, day, i.toLong() * max(1, c.every))
@@ -149,7 +152,7 @@ internal fun commitmentsOf(commitments: List<Commitment>, reminders: List<Remind
             val paidOn = if (state != DueState.PAID) null else by.maxOfOrNull { it.t.date } ?: dayOf(r.doneAt!!)
             return Due(r, null, state, paid, left, overdue = left > 0 && due < today, due = due, paidOn = paidOn, late = by.isNotEmpty() && paidOn != null && paidOn > due, payments = by.map { it.t },
                 commitment = c, day = day, stored = row != null, skipped = skipped,
-                now = YearMonth.from(due) <= YearMonth.from(today) || (message && !skipped))       // it counts from the first of its month, or from when a message told of it
+                now = today >= soonFrom(due) || (message && !skipped))       // it is to be paid now from some days before, or from when a message told of it
         }
 
         var next: Due? = null
@@ -161,9 +164,11 @@ internal fun commitmentsOf(commitments: List<Commitment>, reminders: List<Remind
         val open = dues.filter { it.isOpen && !it.skipped }
         val timesLeft = if (c.doneAt != null) 0 else c.times?.let { max(0, it - (dues.size - open.size)) }
         val still = open.sumOf { it.leftPaise!! }
-        // Of a loan all that is still to come, as far as you said how often. Of anything else the months up to this one.
+        // Of a loan all that is still to come, as far as you said how often. Of anything else the months that are open.
         val left = if (timesLeft == null) still else still + (timesLeft - open.size) * c.amountPaise - (next?.paidPaise ?: 0)
-        return CommitmentState(c, dues.filterNot { it.skipped }, open.firstOrNull(), next, left, if (c.kind == CommitmentKind.LOAN) left else still, timesLeft, timesLeft == 0, open.any { it.overdue }, own.map { it.t })
+        // What you owe is never without the next one: when no month is open, that one counts
+        val counts = if (c.kind == CommitmentKind.LOAN && timesLeft != null) left else if (open.isNotEmpty()) still else next?.leftPaise ?: 0
+        return CommitmentState(c, dues.filterNot { it.skipped }, open.firstOrNull(), next, left, counts, timesLeft, timesLeft == 0, open.any { it.overdue }, own.map { it.t })
     }
 
     for (c in live.filter { it.kind != CommitmentKind.CARD_EMI }.sortedWith(compareBy<Commitment, LocalDate?>(nullsFirst()) { it.startsOn }.thenBy { it.id })) {
@@ -184,7 +189,7 @@ private fun personal(c: Commitment, own: List<Money>, today: LocalDate): Commitm
     val last = by.lastOrNull()?.date
     val r = Reminder(c.kind.key, c.name, c.payeeKey, total, null, due ?: c.madeOn ?: today, id = "due|${c.id}", doneAt = c.doneAt, commitmentId = c.id)
     val b = Due(r, null, if (left == 0L) DueState.PAID else if (paid > 0) DueState.PART else DueState.OPEN, paid, left, overdue = left > 0 && due != null && due < today, due = due, paidOn = last.takeIf { left == 0L },
-        late = left == 0L && due != null && last != null && last > due, payments = by, commitment = c, day = due, stored = false, now = due != null && YearMonth.from(due) <= YearMonth.from(today))
+        late = left == 0L && due != null && last != null && last > due, payments = by, commitment = c, day = due, stored = false, now = due != null && today >= soonFrom(due))
     return CommitmentState(c, listOf(b), b.takeIf { left > 0 && it.now }, b.takeIf { left > 0 && due != null && !it.now }, left, left, null, left == 0L, b.overdue, own)
 }
 

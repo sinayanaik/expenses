@@ -51,16 +51,18 @@ class CommitmentsTest {
     private fun Due.told() = listOf(due.toString(), totalPaise, state.name)
     private suspend fun months(name: String = "House rent") = the(name).dues.map { it.told() }
 
-    @Test fun rentIsOwedFromTheFirstOfItsMonth() = test {
+    @Test fun theNextRentIsAlwaysOwedAndDueTenDaysBefore() = test {
         assertNull("nothing to owe", ledger.home().owe)
-        ledger.saveCommitment(rent())
-        assertEquals(listOf(0L, null, day("2026-11-05")), the("House rent").let { listOf(it.counts, it.due, it.next?.due) })
-        assertEquals("nothing is due yet, and that is known", 0L to 0, ledger.home().let { it.owe to it.due.size })
-        assertEquals("but an alert may ring before the first", listOf(day("2026-11-05")), ledger.cards().ahead.toRemindOf().map { it.due })
-        on("2026-11-01")
+        ledger.saveCommitment(rent("2026-11-20"))
+        assertEquals(listOf(15_000_00L, null, day("2026-11-20")), the("House rent").let { listOf(it.counts, it.due, it.next?.due) })
+        assertEquals("owed, but not to be paid now", 15_000_00L to 0, ledger.home().let { it.owe to it.due.size })
+        assertEquals("and an alert may ring before that", listOf(day("2026-11-20")), ledger.cards().ahead.toRemindOf().map { it.due })
+        on("2026-11-10")
         assertEquals(listOf(15_000_00L, 15_000_00L), ledger.home().let { listOf(it.owe, it.due.single().toPay) })
-        on("2026-12-02")
-        assertEquals("a missed month stays", listOf(30_000_00L, listOf(day("2026-11-05"), day("2026-12-05"))), ledger.home().let { listOf(it.owe, it.due.map { b -> b.due }) })
+        on("2026-12-09")
+        assertEquals("a missed month stays", listOf(15_000_00L, listOf(day("2026-11-20"))), ledger.home().let { listOf(it.owe, it.due.map { b -> b.due }) })
+        on("2026-12-10")
+        assertEquals("and the next one comes on top", listOf(30_000_00L, listOf(day("2026-11-20"), day("2026-12-20"))), ledger.home().let { listOf(it.owe, it.due.map { b -> b.due }) })
     }
 
     @Test fun paidIsAnEntryForTheOldestMonth() = test {
@@ -87,7 +89,7 @@ class CommitmentsTest {
         val review = ledger.addWaiting(RENT_SMS.replace("15,000.00", "15,500.00"))
         val saved = ledger.save(Target.Waiting(review.id), EntryForm.of(review.draft).withCommitment(the("House rent").commitment.id)) as SaveResult.Saved
         assertEquals(listOf("RAVI KUMAR", "ravi kumar"), the("House rent").commitment.let { listOf(it.payee, it.payeeKey) })
-        assertEquals("a little more is still that month's", listOf(0L, "PAID"), the("House rent").let { listOf(it.counts, it.dues.single().state.name) })
+        assertEquals("a little more is still that month's, and all of the next one is owed", listOf(15_000_00L, "PAID"), the("House rent").let { listOf(it.counts, it.dues.single().state.name) })
         ledger.undo(saved.undo)
         assertEquals(listOf(null, null, "OPEN"), the("House rent").let { listOf(it.commitment.payee, it.commitment.payeeKey, it.dues.single().state.name) })
 
@@ -134,7 +136,7 @@ class CommitmentsTest {
         assertEquals("the paid one is not asked for again", listOf(listOf("2026-11-05", 16_500_00L, "OPEN")), months())
         clock = clock.plusSeconds(60)
         ledger.payOldest(before.commitment.id)
-        assertEquals(Triple(0L, day("2026-12-05"), 2), the("House rent").let { Triple(it.counts, it.next?.due, it.payments.size) })
+        assertEquals(Triple(16_500_00L, day("2026-12-05"), 2), the("House rent").let { Triple(it.counts, it.next?.due, it.payments.size) })
         ledger.undo(undo)
         assertEquals("the rows are as before, with one payment more", listOf(15_000_00L, "2026-10-05"), dao.commitments().single().let { listOf(it.amountPaise, it.startsOn) })
 
@@ -158,7 +160,7 @@ class CommitmentsTest {
         ledger.undo(done)
 
         val skipped = ledger.skipMonth(the("House rent").due!!)
-        assertEquals(listOf(emptyList<Due>(), 0L, day("2026-12-05")), the("House rent").let { listOf(it.dues, it.counts, it.next?.due) })
+        assertEquals(listOf(emptyList<Due>(), 15_000_00L, day("2026-12-05")), the("House rent").let { listOf(it.dues, it.counts, it.next?.due) })
         ledger.undo(skipped)
         assertEquals(15_000_00L, the("House rent").counts)
         assertEquals("nothing else is in the list", 1, ledger.home().due.size)
@@ -220,7 +222,7 @@ class CommitmentsTest {
         val form = CommitmentForm.new(FIXED, known, day("2026-10-26"), fees.toMoney())
         assertEquals(listOf("DPS School", "9000", day("2026-11-10"), "DPS School", bank), listOf(form.name, form.amount, form.startsOn, form.payee, form.methodId))
         ledger.saveCommitment(form.copy(every = 3), entryId = fees.id)
-        assertEquals("the one you have paid is not one of those to come", Triple(0L, day("2026-11-10"), 1) to "dps school", the("DPS School").let { Triple(it.counts, it.next?.due, it.payments.size) to it.commitment.payeeKey })
+        assertEquals("the one you have paid is not one of those to come", Triple(9_000_00L, day("2026-11-10"), 1) to "dps school", the("DPS School").let { Triple(it.counts, it.next?.due, it.payments.size) to it.commitment.payeeKey })
     }
 
     @Test fun aPurchaseOnEmiLeavesTheRunningBill() = test {

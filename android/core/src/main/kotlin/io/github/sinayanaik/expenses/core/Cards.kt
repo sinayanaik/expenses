@@ -80,7 +80,7 @@ data class CardTotals(val due: Long, val bills: Int, val noAmount: Int, val over
 
 /** [due]: what is still to be paid or was just paid, the next one first. [commitments]: rent, loans and the others. Their months are in [due] too. */
 data class Cards(val due: List<Due> = emptyList(), val cards: List<CardState> = emptyList(), val totals: CardTotals = CardTotals(0, 0, 0, 0, 0, 0, null, 0, null, null, 0), val commitments: List<CommitmentState> = emptyList()) {
-    /** What an alert can be about: also the next month of a commitment, which is not due before its first day. */
+    /** What an alert can be about: also the next month of a commitment, which is not among [due] until some days before. */
     val ahead: List<Due> get() = due + commitments.mapNotNull { it.next }
 }
 
