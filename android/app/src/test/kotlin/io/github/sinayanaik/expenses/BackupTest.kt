@@ -86,7 +86,7 @@ class BackupTest {
         old.ledger.skipMonth(rent.due!!)
         old.ledger.setAlertPlan(rent.commitment.id, AlertPlan(on = false))
         suspend fun Phone.credit() = ledger.cards().run { commitments.map { s -> listOf(s.commitment.name, s.counts, s.dues.size, s.payments.map { it.amountPaise }, ledger.known().methodName(s.commitment.methodId)) } to totals.lent }
-        assertEquals(listOf(listOf("House rent", 0L, 0, emptyList<Long>(), "HDFC"), listOf("Meera", 700_00L, 1, listOf(700_00L), null)) to 700_00L, old.credit())
+        assertEquals("October is skipped, November is left", listOf(listOf("House rent", 15_000_00L, 1, emptyList<Long>(), "HDFC"), listOf("Meera", 700_00L, 1, listOf(700_00L), null)) to 700_00L, old.credit())
         new.backup.import(old.backup.export())
         assertEquals(old.credit(), new.credit())
         assertEquals(listOf(listOf("LazyPay"), old.ledger.alertPlans().own, 1), listOf(new.ledger.known().methods.filter { it.payLater }.map { it.name }, new.ledger.alertPlans().own, new.ledger.known().categories.count { it.name == "Borrowed & lent" }))

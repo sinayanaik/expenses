@@ -2,7 +2,7 @@
 // Which months are paid, and what still counts, is worked out in js/commitments.js.
 import { db, liveRows, saveMany, saveRow, saveStable } from '../db.js';
 import { owner } from '../supabase.js';
-import { KINDS, isPersonal, isRegular, inMonth, goesOn, countsFrom } from '../commitments.js';
+import { KINDS, isPersonal, isRegular, inMonth, goesOn, countsFrom, soonFrom } from '../commitments.js';
 import { paise, accountOf } from '../accounts.js';
 import { daysBetween, addDays } from '../reminders.js';
 import { merchantKey } from '../parser/parse.js';
@@ -34,8 +34,8 @@ export function standing(s, now = today()) {
   return `${s.dues.some(b => b.payments.length || b.reminder.done_at) ? 'Paid. The next' : 'The first'} one is due ${shortDate(next.due)}`;
 }
 
-// What is to be paid now, or for one that ends all that is left
-const amountOf = s => (isRegular(s.commitment) ? s.dues.reduce((sum, b) => sum + b.left, 0) : s.left);
+// What is to be paid now or else next, or for one that ends all that is left
+const amountOf = s => (!isRegular(s.commitment) ? s.left : s.due ? s.dues.reduce((sum, b) => sum + b.left, 0) : s.next?.left ?? 0);
 
 export function commitmentLine(s, open) {
   const { commitment: c } = s, amount = amountOf(s);
@@ -44,7 +44,7 @@ export function commitmentLine(s, open) {
       h('span', { class: 'tx-title' }, c.name),
       h('span', { class: `tx-sub ${s.overdue ? 'error' : ''}` }, standing(s)),
       c.kind === 'loan' && !s.finished && s.timesLeft != null && h('span', { class: 'tx-sub' }, `${plural(s.timesLeft, 'instalment', 'instalments')} left, ${fromPaise(s.left)} in all`)),
-    h('span', { class: `tx-amt ${s.overdue ? 'error' : ''}` }, amount ? fromPaise(amount) : !s.finished && s.dues.length ? 'Paid' : ''));
+    h('span', { class: `tx-amt ${s.overdue ? 'error' : ''}` }, amount ? fromPaise(amount) : ''));
 }
 
 // ---- One of them --------------------------------------------------------------------
@@ -70,7 +70,7 @@ export function commitmentPage(s, { methods, categories }) {
         !s.finished && h('button', { class: 'primary', onclick: () => step('Payment saved', askPaid(s)) }, c.kind === 'lent' ? 'Money came back' : 'Record payment'))),
     regular && months.length > 0 && h('section', { class: 'card' },
       h('h3', {}, 'Every payment that was due'),
-      months.map(b => sumLine({ label: `Due ${shortDate(b.due)}`, note: b.now || !isOpen(b) || b.paid ? billState(b) : 'Counts from the first of its month', value: fromPaise(b.total), cls: b.overdue ? 'late' : '', see: () => step('Changed', askMonth(b)) })),
+      months.map(b => sumLine({ label: `Due ${shortDate(b.due)}`, note: b.now || !isOpen(b) || b.paid ? billState(b) : `In Due now from ${shortDate(soonFrom(b.due))}`, value: fromPaise(b.total), cls: b.overdue ? 'late' : '', see: () => step('Changed', askMonth(b)) })),
       h('p', { class: 'muted' }, `Tap one to change its amount or day, ${c.kind === 'fixed' ? 'to skip it, ' : ''}or to say that it is paid without an entry.`)),
     s.payments.length > 0 && h('section', { class: 'card' },
       h('h3', {}, c.kind === 'card_emi' ? 'The purchase' : person ? 'What went back and forth' : 'Entries that you put here'),

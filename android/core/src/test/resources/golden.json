@@ -36136,8 +36136,8 @@
   ],
   "cases": [
    {
-    "name": "a month before it starts",
-    "today": "2026-09-30",
+    "name": "eleven days before the first one",
+    "today": "2026-09-24",
     "methods": [
      {
       "id": "bank",
@@ -36191,11 +36191,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -36225,7 +36225,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -36235,8 +36235,8 @@
     }
    },
    {
-    "name": "from the first of its month",
-    "today": "2026-10-01",
+    "name": "ten days before the first one",
+    "today": "2026-09-25",
     "methods": [
      {
       "id": "bank",
@@ -36519,8 +36519,8 @@
     }
    },
    {
-    "name": "the next month is not there before its first day",
-    "today": "2026-11-30",
+    "name": "one paid, one missed, and the next one is near",
+    "today": "2026-12-26",
     "methods": [
      {
       "id": "bank",
@@ -36605,19 +36605,20 @@
     ],
     "expect": {
      "due": [
-      "due|rent|2026-11-05"
+      "due|rent|2026-12-05",
+      "due|rent|2027-01-05"
      ],
      "totals": {
-      "due": 0,
-      "bills": 0,
+      "due": 3000000,
+      "bills": 2,
       "noAmount": 0,
-      "overdue": 0,
+      "overdue": 1,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 3000000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 3000000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -36662,12 +36663,40 @@
          "payments": [
           "p003"
          ]
+        },
+        {
+         "id": "due|rent|2026-12-05",
+         "day": "2026-12-05",
+         "state": "open",
+         "paid": 0,
+         "left": 1500000,
+         "overdue": true,
+         "total": 1500000,
+         "now": true,
+         "stored": false,
+         "paidOn": null,
+         "late": false,
+         "payments": []
+        },
+        {
+         "id": "due|rent|2027-01-05",
+         "day": "2027-01-05",
+         "state": "open",
+         "paid": 0,
+         "left": 1500000,
+         "overdue": false,
+         "total": 1500000,
+         "now": true,
+         "stored": false,
+         "paidOn": null,
+         "late": false,
+         "payments": []
         }
        ],
-       "due": null,
+       "due": "due|rent|2026-12-05",
        "next": {
-        "id": "due|rent|2026-12-05",
-        "day": "2026-12-05",
+        "id": "due|rent|2027-02-05",
+        "day": "2027-02-05",
         "state": "open",
         "paid": 0,
         "left": 1500000,
@@ -36679,11 +36708,11 @@
         "late": false,
         "payments": []
        },
-       "left": 0,
-       "counts": 0,
+       "left": 3000000,
+       "counts": 3000000,
        "timesLeft": null,
        "finished": false,
-       "overdue": false,
+       "overdue": true,
        "payments": [
         "p002",
         "p003"
@@ -36693,8 +36722,8 @@
     }
    },
    {
-    "name": "paid late: it is the month that was missed",
-    "today": "2026-12-20",
+    "name": "all paid: the next one is to come",
+    "today": "2026-11-20",
     "methods": [
      {
       "id": "bank",
@@ -36760,6 +36789,531 @@
      },
      {
       "id": "p005",
+      "occurred_on": "2026-11-04",
+      "direction": "debit",
+      "amount": 15000,
+      "payment_method_id": "bank",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "commitment_id": "rent",
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-11-04T07:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "expect": {
+     "due": [
+      "due|rent|2026-11-05"
+     ],
+     "totals": {
+      "due": 0,
+      "bills": 0,
+      "noAmount": 0,
+      "overdue": 0,
+      "cardBills": 0,
+      "promised": 1500000,
+      "lent": null,
+      "minimum": 0,
+      "noMinimum": 0,
+      "owed": 1500000,
+      "notKnown": 0,
+      "billOnly": 0,
+      "missing": 0,
+      "extra": 0,
+      "gaps": 0,
+      "limit": null,
+      "used": null
+     },
+     "cards": [],
+     "commitments": [
+      {
+       "id": "rent",
+       "dues": [
+        {
+         "id": "due|rent|2026-10-05",
+         "day": "2026-10-05",
+         "state": "paid",
+         "paid": 1500000,
+         "left": 0,
+         "overdue": false,
+         "total": 1500000,
+         "now": true,
+         "stored": false,
+         "paidOn": "2026-10-04",
+         "late": false,
+         "payments": [
+          "p004"
+         ]
+        },
+        {
+         "id": "due|rent|2026-11-05",
+         "day": "2026-11-05",
+         "state": "paid",
+         "paid": 1500000,
+         "left": 0,
+         "overdue": false,
+         "total": 1500000,
+         "now": true,
+         "stored": false,
+         "paidOn": "2026-11-04",
+         "late": false,
+         "payments": [
+          "p005"
+         ]
+        }
+       ],
+       "due": null,
+       "next": {
+        "id": "due|rent|2026-12-05",
+        "day": "2026-12-05",
+        "state": "open",
+        "paid": 0,
+        "left": 1500000,
+        "overdue": false,
+        "total": 1500000,
+        "now": false,
+        "stored": false,
+        "paidOn": null,
+        "late": false,
+        "payments": []
+       },
+       "left": 0,
+       "counts": 1500000,
+       "timesLeft": null,
+       "finished": false,
+       "overdue": false,
+       "payments": [
+        "p004",
+        "p005"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "all paid, and a part of the next one",
+    "today": "2026-10-20",
+    "methods": [
+     {
+      "id": "bank",
+      "name": "bank",
+      "type": "bank_account",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     }
+    ],
+    "reminders": [],
+    "commitments": [
+     {
+      "id": "rent",
+      "kind": "fixed",
+      "name": "rent",
+      "payee": null,
+      "payee_key": null,
+      "amount": 15000,
+      "price": null,
+      "every": 1,
+      "starts_on": "2026-10-05",
+      "due_day": 5,
+      "times": null,
+      "times_all": null,
+      "counts_from": null,
+      "made_on": null,
+      "payment_method_id": null,
+      "category_id": null,
+      "done_at": null,
+      "created_at": "2026-10-01T06:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "rows": [
+     {
+      "id": "p006",
+      "occurred_on": "2026-10-04",
+      "direction": "debit",
+      "amount": 15000,
+      "payment_method_id": "bank",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "commitment_id": "rent",
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-10-04T07:00:00.000Z",
+      "deleted_at": null
+     },
+     {
+      "id": "p007",
+      "occurred_on": "2026-10-10",
+      "direction": "debit",
+      "amount": 5000,
+      "payment_method_id": "bank",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "commitment_id": "rent",
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-10-10T07:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "expect": {
+     "due": [
+      "due|rent|2026-10-05"
+     ],
+     "totals": {
+      "due": 0,
+      "bills": 0,
+      "noAmount": 0,
+      "overdue": 0,
+      "cardBills": 0,
+      "promised": 1000000,
+      "lent": null,
+      "minimum": 0,
+      "noMinimum": 0,
+      "owed": 1000000,
+      "notKnown": 0,
+      "billOnly": 0,
+      "missing": 0,
+      "extra": 0,
+      "gaps": 0,
+      "limit": null,
+      "used": null
+     },
+     "cards": [],
+     "commitments": [
+      {
+       "id": "rent",
+       "dues": [
+        {
+         "id": "due|rent|2026-10-05",
+         "day": "2026-10-05",
+         "state": "paid",
+         "paid": 1500000,
+         "left": 0,
+         "overdue": false,
+         "total": 1500000,
+         "now": true,
+         "stored": false,
+         "paidOn": "2026-10-04",
+         "late": false,
+         "payments": [
+          "p006"
+         ]
+        }
+       ],
+       "due": null,
+       "next": {
+        "id": "due|rent|2026-11-05",
+        "day": "2026-11-05",
+        "state": "part",
+        "paid": 500000,
+        "left": 1000000,
+        "overdue": false,
+        "total": 1500000,
+        "now": false,
+        "stored": false,
+        "paidOn": null,
+        "late": false,
+        "payments": [
+         "p007"
+        ]
+       },
+       "left": 0,
+       "counts": 1000000,
+       "timesLeft": null,
+       "finished": false,
+       "overdue": false,
+       "payments": [
+        "p006",
+        "p007"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "a card bill and the rent on the same day of next month",
+    "today": "2026-12-27",
+    "methods": [
+     {
+      "id": "bank",
+      "name": "bank",
+      "type": "bank_account",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     },
+     {
+      "id": "card",
+      "name": "card",
+      "type": "credit_card",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     }
+    ],
+    "reminders": [
+     {
+      "id": "b1",
+      "kind": "card",
+      "payee": "card",
+      "payee_key": null,
+      "amount": 6319.7,
+      "min_amount": 3413,
+      "due_on": "2027-01-02",
+      "billed_on": null,
+      "bank": null,
+      "last4": null,
+      "payment_method_id": "card",
+      "commitment_id": null,
+      "raw_sms": null,
+      "done_at": null,
+      "created_at": "2026-12-06T06:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "rows": [],
+    "commitments": [
+     {
+      "id": "rent",
+      "kind": "fixed",
+      "name": "rent",
+      "payee": null,
+      "payee_key": null,
+      "amount": 22000,
+      "price": null,
+      "every": 1,
+      "starts_on": "2027-01-02",
+      "due_day": 2,
+      "times": null,
+      "times_all": null,
+      "counts_from": null,
+      "made_on": null,
+      "payment_method_id": null,
+      "category_id": null,
+      "done_at": null,
+      "created_at": "2026-10-01T06:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "expect": {
+     "due": [
+      "b1",
+      "due|rent|2027-01-02"
+     ],
+     "totals": {
+      "due": 2831970,
+      "bills": 2,
+      "noAmount": 0,
+      "overdue": 0,
+      "cardBills": 1,
+      "promised": 2200000,
+      "lent": null,
+      "minimum": 341300,
+      "noMinimum": 0,
+      "owed": 2831970,
+      "notKnown": 0,
+      "billOnly": 1,
+      "missing": 0,
+      "extra": 0,
+      "gaps": 0,
+      "limit": null,
+      "used": null
+     },
+     "cards": [
+      {
+       "id": "card",
+       "owed": null,
+       "known": null,
+       "limit": null,
+       "left": null,
+       "emi": 0,
+       "shares": [],
+       "missing": 0,
+       "extra": 0,
+       "jumps": [],
+       "since": null,
+       "next": null,
+       "bills": [
+        {
+         "id": "b1",
+         "account": "card",
+         "state": "open",
+         "paid": 0,
+         "left": 631970,
+         "overdue": false,
+         "interest": false,
+         "made": null,
+         "due": "2027-01-02",
+         "total": 631970,
+         "least": 341300,
+         "estimated": false,
+         "paidOn": null,
+         "late": false,
+         "payments": [],
+         "check": null,
+         "gap": null,
+         "first": null
+        }
+       ]
+      }
+     ],
+     "commitments": [
+      {
+       "id": "rent",
+       "dues": [
+        {
+         "id": "due|rent|2027-01-02",
+         "day": "2027-01-02",
+         "state": "open",
+         "paid": 0,
+         "left": 2200000,
+         "overdue": false,
+         "total": 2200000,
+         "now": true,
+         "stored": false,
+         "paidOn": null,
+         "late": false,
+         "payments": []
+        }
+       ],
+       "due": "due|rent|2027-01-02",
+       "next": {
+        "id": "due|rent|2027-02-02",
+        "day": "2027-02-02",
+        "state": "open",
+        "paid": 0,
+        "left": 2200000,
+        "overdue": false,
+        "total": 2200000,
+        "now": false,
+        "stored": false,
+        "paidOn": null,
+        "late": false,
+        "payments": []
+       },
+       "left": 2200000,
+       "counts": 2200000,
+       "timesLeft": null,
+       "finished": false,
+       "overdue": false,
+       "payments": []
+      }
+     ]
+    }
+   },
+   {
+    "name": "paid late: it is the month that was missed",
+    "today": "2026-12-20",
+    "methods": [
+     {
+      "id": "bank",
+      "name": "bank",
+      "type": "bank_account",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     }
+    ],
+    "reminders": [],
+    "commitments": [
+     {
+      "id": "rent",
+      "kind": "fixed",
+      "name": "rent",
+      "payee": null,
+      "payee_key": null,
+      "amount": 15000,
+      "price": null,
+      "every": 1,
+      "starts_on": "2026-10-05",
+      "due_day": 5,
+      "times": null,
+      "times_all": null,
+      "counts_from": null,
+      "made_on": null,
+      "payment_method_id": null,
+      "category_id": null,
+      "done_at": null,
+      "created_at": "2026-10-01T06:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "rows": [
+     {
+      "id": "p008",
+      "occurred_on": "2026-10-04",
+      "direction": "debit",
+      "amount": 15000,
+      "payment_method_id": "bank",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "commitment_id": "rent",
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-10-04T07:00:00.000Z",
+      "deleted_at": null
+     },
+     {
+      "id": "p009",
       "occurred_on": "2026-12-02",
       "direction": "debit",
       "amount": 15000,
@@ -36819,7 +37373,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p004"
+          "p008"
          ]
         },
         {
@@ -36835,7 +37389,7 @@
          "paidOn": "2026-12-02",
          "late": true,
          "payments": [
-          "p005"
+          "p009"
          ]
         },
         {
@@ -36874,8 +37428,8 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p004",
-        "p005"
+        "p008",
+        "p009"
        ]
       }
      ]
@@ -36930,7 +37484,7 @@
     ],
     "rows": [
      {
-      "id": "p006",
+      "id": "p010",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 5000,
@@ -36948,7 +37502,7 @@
       "deleted_at": null
      },
      {
-      "id": "p007",
+      "id": "p011",
       "occurred_on": "2026-10-09",
       "direction": "debit",
       "amount": 4000.5,
@@ -37007,8 +37561,8 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p006",
-          "p007"
+          "p010",
+          "p011"
          ]
         }
        ],
@@ -37033,8 +37587,8 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p006",
-        "p007"
+        "p010",
+        "p011"
        ]
       }
      ]
@@ -37089,7 +37643,7 @@
     ],
     "rows": [
      {
-      "id": "p008",
+      "id": "p012",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 5000,
@@ -37107,7 +37661,7 @@
       "deleted_at": null
      },
      {
-      "id": "p009",
+      "id": "p013",
       "occurred_on": "2026-10-09",
       "direction": "debit",
       "amount": 10000,
@@ -37135,11 +37689,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -37166,8 +37720,8 @@
          "paidOn": "2026-10-09",
          "late": true,
          "payments": [
-          "p008",
-          "p009"
+          "p012",
+          "p013"
          ]
         }
        ],
@@ -37187,13 +37741,13 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
        "payments": [
-        "p008",
-        "p009"
+        "p012",
+        "p013"
        ]
       }
      ]
@@ -37248,7 +37802,7 @@
     ],
     "rows": [
      {
-      "id": "p010",
+      "id": "p014",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 15500,
@@ -37307,7 +37861,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p010"
+          "p014"
          ]
         },
         {
@@ -37346,7 +37900,7 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p010"
+        "p014"
        ]
       }
      ]
@@ -37401,7 +37955,7 @@
     ],
     "rows": [
      {
-      "id": "p011",
+      "id": "p015",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 5000,
@@ -37419,7 +37973,7 @@
       "deleted_at": null
      },
      {
-      "id": "p012",
+      "id": "p016",
       "occurred_on": "2026-11-04",
       "direction": "debit",
       "amount": 20000,
@@ -37478,8 +38032,8 @@
          "paidOn": "2026-11-04",
          "late": true,
          "payments": [
-          "p011",
-          "p012"
+          "p015",
+          "p016"
          ]
         },
         {
@@ -37495,7 +38049,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p012"
+          "p016"
          ]
         }
        ],
@@ -37520,8 +38074,8 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p011",
-        "p012"
+        "p015",
+        "p016"
        ]
       }
      ]
@@ -37576,7 +38130,7 @@
     ],
     "rows": [
      {
-      "id": "p013",
+      "id": "p017",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 3000,
@@ -37594,7 +38148,7 @@
       "deleted_at": null
      },
      {
-      "id": "p014",
+      "id": "p018",
       "occurred_on": "2026-11-04",
       "direction": "debit",
       "amount": 15000,
@@ -37653,8 +38207,8 @@
          "paidOn": "2026-11-04",
          "late": true,
          "payments": [
-          "p013",
-          "p014"
+          "p017",
+          "p018"
          ]
         },
         {
@@ -37670,7 +38224,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p014"
+          "p018"
          ]
         }
        ],
@@ -37695,8 +38249,8 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p013",
-        "p014"
+        "p017",
+        "p018"
        ]
       }
      ]
@@ -37751,7 +38305,7 @@
     ],
     "rows": [
      {
-      "id": "p015",
+      "id": "p019",
       "occurred_on": "2026-11-04",
       "direction": "debit",
       "amount": 30500,
@@ -37811,7 +38365,7 @@
          "paidOn": "2026-11-04",
          "late": true,
          "payments": [
-          "p015"
+          "p019"
          ]
         },
         {
@@ -37827,7 +38381,7 @@
          "paidOn": "2026-11-04",
          "late": false,
          "payments": [
-          "p015"
+          "p019"
          ]
         },
         {
@@ -37866,7 +38420,7 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p015"
+        "p019"
        ]
       }
      ]
@@ -37921,7 +38475,7 @@
     ],
     "rows": [
      {
-      "id": "p016",
+      "id": "p020",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 30000,
@@ -37949,11 +38503,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -37980,7 +38534,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p016"
+          "p020"
          ]
         },
         {
@@ -37996,7 +38550,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p016"
+          "p020"
          ]
         }
        ],
@@ -38016,12 +38570,12 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
        "payments": [
-        "p016"
+        "p020"
        ]
       }
      ]
@@ -38076,7 +38630,7 @@
     ],
     "rows": [
      {
-      "id": "p017",
+      "id": "p021",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 45000,
@@ -38104,11 +38658,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -38135,7 +38689,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p017"
+          "p021"
          ]
         },
         {
@@ -38151,7 +38705,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p017"
+          "p021"
          ]
         },
         {
@@ -38167,7 +38721,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p017"
+          "p021"
          ]
         }
        ],
@@ -38187,12 +38741,12 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
        "payments": [
-        "p017"
+        "p021"
        ]
       }
      ]
@@ -38247,7 +38801,7 @@
     ],
     "rows": [
      {
-      "id": "p018",
+      "id": "p022",
       "occurred_on": "2026-10-12",
       "direction": "debit",
       "amount": 15000,
@@ -38275,11 +38829,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -38306,7 +38860,7 @@
          "paidOn": "2026-10-12",
          "late": true,
          "payments": [
-          "p018"
+          "p022"
          ]
         }
        ],
@@ -38326,7 +38880,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -38384,7 +38938,7 @@
     ],
     "rows": [
      {
-      "id": "p019",
+      "id": "p023",
       "occurred_on": "2026-10-13",
       "direction": "debit",
       "amount": 15000,
@@ -38519,7 +39073,7 @@
     ],
     "rows": [
      {
-      "id": "p020",
+      "id": "p024",
       "occurred_on": "2026-09-24",
       "direction": "debit",
       "amount": 15000,
@@ -38654,7 +39208,7 @@
     ],
     "rows": [
      {
-      "id": "p021",
+      "id": "p025",
       "occurred_on": "2026-08-05",
       "direction": "debit",
       "amount": 15000,
@@ -38672,7 +39226,7 @@
       "deleted_at": null
      },
      {
-      "id": "p022",
+      "id": "p026",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -38807,7 +39361,7 @@
     ],
     "rows": [
      {
-      "id": "p023",
+      "id": "p027",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -38835,11 +39389,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -38866,7 +39420,7 @@
          "paidOn": "2026-10-05",
          "late": false,
          "payments": [
-          "p023"
+          "p027"
          ]
         }
        ],
@@ -38886,7 +39440,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -38897,7 +39451,7 @@
    },
    {
     "name": "the landlord, long after the day",
-    "today": "2026-10-31",
+    "today": "2026-10-25",
     "methods": [
      {
       "id": "bank",
@@ -38944,7 +39498,7 @@
     ],
     "rows": [
      {
-      "id": "p024",
+      "id": "p028",
       "occurred_on": "2026-10-24",
       "direction": "debit",
       "amount": 15000,
@@ -38972,11 +39526,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -39003,7 +39557,7 @@
          "paidOn": "2026-10-24",
          "late": true,
          "payments": [
-          "p024"
+          "p028"
          ]
         }
        ],
@@ -39023,7 +39577,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -39034,7 +39588,7 @@
    },
    {
     "name": "the landlord, a bit less",
-    "today": "2026-10-31",
+    "today": "2026-10-25",
     "methods": [
      {
       "id": "bank",
@@ -39081,7 +39635,7 @@
     ],
     "rows": [
      {
-      "id": "p025",
+      "id": "p029",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 13500,
@@ -39109,11 +39663,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -39140,7 +39694,7 @@
          "paidOn": "2026-10-05",
          "late": false,
          "payments": [
-          "p025"
+          "p029"
          ]
         }
        ],
@@ -39160,7 +39714,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -39171,7 +39725,7 @@
    },
    {
     "name": "the landlord, half of it",
-    "today": "2026-10-31",
+    "today": "2026-10-25",
     "methods": [
      {
       "id": "bank",
@@ -39218,7 +39772,7 @@
     ],
     "rows": [
      {
-      "id": "p026",
+      "id": "p030",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 7500,
@@ -39277,7 +39831,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p026"
+          "p030"
          ]
         }
        ],
@@ -39308,7 +39862,7 @@
    },
    {
     "name": "the landlord, twice in a month",
-    "today": "2026-11-30",
+    "today": "2026-11-20",
     "methods": [
      {
       "id": "bank",
@@ -39355,7 +39909,7 @@
     ],
     "rows": [
      {
-      "id": "p027",
+      "id": "p031",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -39373,7 +39927,7 @@
       "deleted_at": null
      },
      {
-      "id": "p028",
+      "id": "p032",
       "occurred_on": "2026-10-15",
       "direction": "debit",
       "amount": 800,
@@ -39391,7 +39945,7 @@
       "deleted_at": null
      },
      {
-      "id": "p029",
+      "id": "p033",
       "occurred_on": "2026-11-05",
       "direction": "debit",
       "amount": 15000,
@@ -39419,11 +39973,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -39450,7 +40004,7 @@
          "paidOn": "2026-10-05",
          "late": false,
          "payments": [
-          "p027"
+          "p031"
          ]
         },
         {
@@ -39466,7 +40020,7 @@
          "paidOn": "2026-11-05",
          "late": false,
          "payments": [
-          "p029"
+          "p033"
          ]
         }
        ],
@@ -39486,7 +40040,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -39563,7 +40117,7 @@
     ],
     "rows": [
      {
-      "id": "p030",
+      "id": "p034",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -39699,7 +40253,7 @@
     ],
     "rows": [
      {
-      "id": "p031",
+      "id": "p035",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -39855,7 +40409,7 @@
     ],
     "rows": [
      {
-      "id": "p032",
+      "id": "p036",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -39884,11 +40438,11 @@
       "noAmount": 0,
       "overdue": 1,
       "cardBills": 0,
-      "promised": 1500000,
+      "promised": 3000000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 1500000,
+      "owed": 3000000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -39915,7 +40469,7 @@
          "paidOn": "2026-10-05",
          "late": false,
          "payments": [
-          "p032"
+          "p036"
          ]
         }
        ],
@@ -39935,7 +40489,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -40054,7 +40608,7 @@
     ],
     "rows": [
      {
-      "id": "p033",
+      "id": "p037",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -40083,11 +40637,11 @@
       "noAmount": 0,
       "overdue": 1,
       "cardBills": 0,
-      "promised": 1500000,
+      "promised": 3000000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 1500000,
+      "owed": 3000000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -40154,7 +40708,7 @@
          "paidOn": "2026-10-05",
          "late": false,
          "payments": [
-          "p033"
+          "p037"
          ]
         }
        ],
@@ -40174,12 +40728,12 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
        "payments": [
-        "p033"
+        "p037"
        ]
       }
      ]
@@ -40255,7 +40809,7 @@
     ],
     "rows": [
      {
-      "id": "p034",
+      "id": "p038",
       "occurred_on": "2026-10-05",
       "direction": "debit",
       "amount": 15000,
@@ -40283,11 +40837,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -40314,7 +40868,7 @@
          "paidOn": "2026-10-05",
          "late": false,
          "payments": [
-          "p034"
+          "p038"
          ]
         }
        ],
@@ -40334,7 +40888,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -40411,7 +40965,7 @@
     ],
     "rows": [
      {
-      "id": "p035",
+      "id": "p039",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 15000,
@@ -40429,7 +40983,7 @@
       "deleted_at": null
      },
      {
-      "id": "p036",
+      "id": "p040",
       "occurred_on": "2026-12-04",
       "direction": "debit",
       "amount": 15000,
@@ -40457,11 +41011,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -40488,7 +41042,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p035"
+          "p039"
          ]
         },
         {
@@ -40504,7 +41058,7 @@
          "paidOn": "2026-12-04",
          "late": false,
          "payments": [
-          "p036"
+          "p040"
          ]
         }
        ],
@@ -40524,13 +41078,13 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
        "payments": [
-        "p035",
-        "p036"
+        "p039",
+        "p040"
        ]
       }
      ]
@@ -40604,7 +41158,7 @@
     ],
     "rows": [
      {
-      "id": "p037",
+      "id": "p041",
       "occurred_on": "2026-11-04",
       "direction": "debit",
       "amount": 15000,
@@ -40632,11 +41186,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -40677,7 +41231,7 @@
          "paidOn": "2026-11-04",
          "late": false,
          "payments": [
-          "p037"
+          "p041"
          ]
         }
        ],
@@ -40697,12 +41251,12 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
        "payments": [
-        "p037"
+        "p041"
        ]
       }
      ]
@@ -40776,7 +41330,7 @@
     ],
     "rows": [
      {
-      "id": "p038",
+      "id": "p042",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 15000,
@@ -40794,7 +41348,7 @@
       "deleted_at": null
      },
      {
-      "id": "p039",
+      "id": "p043",
       "occurred_on": "2026-11-10",
       "direction": "debit",
       "amount": 9000,
@@ -40853,7 +41407,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p038"
+          "p042"
          ]
         },
         {
@@ -40869,7 +41423,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p039"
+          "p043"
          ]
         }
        ],
@@ -40894,8 +41448,8 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p038",
-        "p039"
+        "p042",
+        "p043"
        ]
       }
      ]
@@ -41111,7 +41665,7 @@
     ],
     "rows": [
      {
-      "id": "p040",
+      "id": "p044",
       "occurred_on": "2026-10-14",
       "direction": "debit",
       "amount": 9000,
@@ -41170,7 +41724,7 @@
          "paidOn": "2026-10-14",
          "late": false,
          "payments": [
-          "p040"
+          "p044"
          ]
         },
         {
@@ -41209,15 +41763,15 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p040"
+        "p044"
        ]
       }
      ]
     }
    },
    {
-    "name": "every year",
-    "today": "2027-10-01",
+    "name": "every year, just paid",
+    "today": "2026-10-20",
     "methods": [
      {
       "id": "bank",
@@ -41264,7 +41818,146 @@
     ],
     "rows": [
      {
-      "id": "p041",
+      "id": "p045",
+      "occurred_on": "2026-10-14",
+      "direction": "debit",
+      "amount": 12000,
+      "payment_method_id": "bank",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "commitment_id": "insurance",
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-10-14T07:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "expect": {
+     "due": [
+      "due|insurance|2026-10-15"
+     ],
+     "totals": {
+      "due": 0,
+      "bills": 0,
+      "noAmount": 0,
+      "overdue": 0,
+      "cardBills": 0,
+      "promised": 1200000,
+      "lent": null,
+      "minimum": 0,
+      "noMinimum": 0,
+      "owed": 1200000,
+      "notKnown": 0,
+      "billOnly": 0,
+      "missing": 0,
+      "extra": 0,
+      "gaps": 0,
+      "limit": null,
+      "used": null
+     },
+     "cards": [],
+     "commitments": [
+      {
+       "id": "insurance",
+       "dues": [
+        {
+         "id": "due|insurance|2026-10-15",
+         "day": "2026-10-15",
+         "state": "paid",
+         "paid": 1200000,
+         "left": 0,
+         "overdue": false,
+         "total": 1200000,
+         "now": true,
+         "stored": false,
+         "paidOn": "2026-10-14",
+         "late": false,
+         "payments": [
+          "p045"
+         ]
+        }
+       ],
+       "due": null,
+       "next": {
+        "id": "due|insurance|2027-10-15",
+        "day": "2027-10-15",
+        "state": "open",
+        "paid": 0,
+        "left": 1200000,
+        "overdue": false,
+        "total": 1200000,
+        "now": false,
+        "stored": false,
+        "paidOn": null,
+        "late": false,
+        "payments": []
+       },
+       "left": 0,
+       "counts": 1200000,
+       "timesLeft": null,
+       "finished": false,
+       "overdue": false,
+       "payments": [
+        "p045"
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "name": "every year",
+    "today": "2027-10-05",
+    "methods": [
+     {
+      "id": "bank",
+      "name": "bank",
+      "type": "bank_account",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     }
+    ],
+    "reminders": [],
+    "commitments": [
+     {
+      "id": "insurance",
+      "kind": "fixed",
+      "name": "insurance",
+      "payee": null,
+      "payee_key": null,
+      "amount": 12000,
+      "price": null,
+      "every": 12,
+      "starts_on": "2026-10-15",
+      "due_day": 15,
+      "times": null,
+      "times_all": null,
+      "counts_from": null,
+      "made_on": null,
+      "payment_method_id": null,
+      "category_id": null,
+      "done_at": null,
+      "created_at": "2026-10-01T06:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "rows": [
+     {
+      "id": "p046",
       "occurred_on": "2026-10-14",
       "direction": "debit",
       "amount": 12000,
@@ -41323,7 +42016,7 @@
          "paidOn": "2026-10-14",
          "late": false,
          "payments": [
-          "p041"
+          "p046"
          ]
         },
         {
@@ -41362,7 +42055,7 @@
        "finished": false,
        "overdue": false,
        "payments": [
-        "p041"
+        "p046"
        ]
       }
      ]
@@ -41417,7 +42110,7 @@
     ],
     "rows": [
      {
-      "id": "p042",
+      "id": "p047",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 15000,
@@ -41435,7 +42128,7 @@
       "deleted_at": null
      },
      {
-      "id": "p043",
+      "id": "p048",
       "occurred_on": "2026-11-04",
       "direction": "debit",
       "amount": 15000,
@@ -41453,7 +42146,7 @@
       "deleted_at": null
      },
      {
-      "id": "p044",
+      "id": "p049",
       "occurred_on": "2026-12-04",
       "direction": "debit",
       "amount": 15000,
@@ -41510,7 +42203,7 @@
          "paidOn": "2026-10-04",
          "late": false,
          "payments": [
-          "p042"
+          "p047"
          ]
         },
         {
@@ -41526,7 +42219,7 @@
          "paidOn": "2026-11-04",
          "late": false,
          "payments": [
-          "p043"
+          "p048"
          ]
         },
         {
@@ -41542,7 +42235,7 @@
          "paidOn": "2026-12-04",
          "late": false,
          "payments": [
-          "p044"
+          "p049"
          ]
         }
        ],
@@ -41554,9 +42247,9 @@
        "finished": true,
        "overdue": false,
        "payments": [
-        "p042",
-        "p043",
-        "p044"
+        "p047",
+        "p048",
+        "p049"
        ]
       }
      ]
@@ -41611,7 +42304,7 @@
     ],
     "rows": [
      {
-      "id": "p045",
+      "id": "p050",
       "occurred_on": "2026-10-04",
       "direction": "debit",
       "amount": 15000,
@@ -41663,7 +42356,7 @@
        "finished": true,
        "overdue": false,
        "payments": [
-        "p045"
+        "p050"
        ]
       }
      ]
@@ -41718,7 +42411,7 @@
     ],
     "rows": [
      {
-      "id": "p046",
+      "id": "p051",
       "occurred_on": "2026-11-28",
       "direction": "debit",
       "amount": 15000,
@@ -41736,7 +42429,7 @@
       "deleted_at": null
      },
      {
-      "id": "p047",
+      "id": "p052",
       "occurred_on": "2026-12-04",
       "direction": "debit",
       "amount": 15000,
@@ -41754,7 +42447,7 @@
       "deleted_at": null
      },
      {
-      "id": "p048",
+      "id": "p053",
       "occurred_on": "2026-12-10",
       "direction": "debit",
       "amount": 15000,
@@ -41836,7 +42529,7 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p046"
+        "p051"
        ]
       }
      ]
@@ -41891,7 +42584,7 @@
     ],
     "rows": [
      {
-      "id": "p049",
+      "id": "p054",
       "occurred_on": "2026-12-10",
       "direction": "debit",
       "amount": 15000,
@@ -41919,11 +42612,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 1500000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 1500000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -41950,7 +42643,7 @@
          "paidOn": "2026-12-10",
          "late": true,
          "payments": [
-          "p049"
+          "p054"
          ]
         }
        ],
@@ -41970,7 +42663,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 1500000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -42028,7 +42721,7 @@
     ],
     "rows": [
      {
-      "id": "p050",
+      "id": "p055",
       "occurred_on": "2026-10-10",
       "direction": "debit",
       "amount": 4200,
@@ -42088,7 +42781,7 @@
          "paidOn": "2026-10-10",
          "late": false,
          "payments": [
-          "p050"
+          "p055"
          ]
         },
         {
@@ -42127,7 +42820,7 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p050"
+        "p055"
        ]
       }
      ]
@@ -42182,7 +42875,7 @@
     ],
     "rows": [
      {
-      "id": "p051",
+      "id": "p056",
       "occurred_on": "2026-10-10",
       "direction": "debit",
       "amount": 4200,
@@ -42200,7 +42893,7 @@
       "deleted_at": null
      },
      {
-      "id": "p052",
+      "id": "p057",
       "occurred_on": "2026-11-11",
       "direction": "debit",
       "amount": 4200,
@@ -42260,7 +42953,7 @@
          "paidOn": "2026-10-10",
          "late": false,
          "payments": [
-          "p051"
+          "p056"
          ]
         },
         {
@@ -42276,7 +42969,7 @@
          "paidOn": "2026-11-11",
          "late": true,
          "payments": [
-          "p052"
+          "p057"
          ]
         }
        ],
@@ -42437,6 +43130,181 @@
     }
    },
    {
+    "name": "a loan without an end, all paid",
+    "today": "2026-11-20",
+    "methods": [
+     {
+      "id": "bank",
+      "name": "bank",
+      "type": "bank_account",
+      "bank": null,
+      "last4": null,
+      "keywords": [],
+      "archived": false,
+      "deleted_at": null,
+      "balance": null,
+      "balance_at": null,
+      "credit_limit": null,
+      "bill_day": null,
+      "pays_from": null,
+      "due_day": null,
+      "due_after": null,
+      "limit_from": null
+     }
+    ],
+    "reminders": [],
+    "commitments": [
+     {
+      "id": "loan",
+      "kind": "loan",
+      "name": "loan",
+      "payee": null,
+      "payee_key": null,
+      "amount": 4200,
+      "price": null,
+      "every": 1,
+      "starts_on": "2026-10-10",
+      "due_day": 10,
+      "times": null,
+      "times_all": null,
+      "counts_from": null,
+      "made_on": null,
+      "payment_method_id": null,
+      "category_id": null,
+      "done_at": null,
+      "created_at": "2026-10-01T06:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "rows": [
+     {
+      "id": "p058",
+      "occurred_on": "2026-10-10",
+      "direction": "debit",
+      "amount": 4200,
+      "payment_method_id": "bank",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "commitment_id": "loan",
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-10-10T07:00:00.000Z",
+      "deleted_at": null
+     },
+     {
+      "id": "p059",
+      "occurred_on": "2026-11-10",
+      "direction": "debit",
+      "amount": 4200,
+      "payment_method_id": "bank",
+      "category_id": "food",
+      "merchant": null,
+      "merchant_key": null,
+      "commitment_id": "loan",
+      "tags": [],
+      "notes": null,
+      "source": "sms",
+      "raw_sms": null,
+      "ref_no": null,
+      "created_at": "2026-11-10T07:00:00.000Z",
+      "deleted_at": null
+     }
+    ],
+    "expect": {
+     "due": [
+      "due|loan|2026-10-10",
+      "due|loan|2026-11-10"
+     ],
+     "totals": {
+      "due": 0,
+      "bills": 0,
+      "noAmount": 0,
+      "overdue": 0,
+      "cardBills": 0,
+      "promised": 420000,
+      "lent": null,
+      "minimum": 0,
+      "noMinimum": 0,
+      "owed": 420000,
+      "notKnown": 0,
+      "billOnly": 0,
+      "missing": 0,
+      "extra": 0,
+      "gaps": 0,
+      "limit": null,
+      "used": null
+     },
+     "cards": [],
+     "commitments": [
+      {
+       "id": "loan",
+       "dues": [
+        {
+         "id": "due|loan|2026-10-10",
+         "day": "2026-10-10",
+         "state": "paid",
+         "paid": 420000,
+         "left": 0,
+         "overdue": false,
+         "total": 420000,
+         "now": true,
+         "stored": false,
+         "paidOn": "2026-10-10",
+         "late": false,
+         "payments": [
+          "p058"
+         ]
+        },
+        {
+         "id": "due|loan|2026-11-10",
+         "day": "2026-11-10",
+         "state": "paid",
+         "paid": 420000,
+         "left": 0,
+         "overdue": false,
+         "total": 420000,
+         "now": true,
+         "stored": false,
+         "paidOn": "2026-11-10",
+         "late": false,
+         "payments": [
+          "p059"
+         ]
+        }
+       ],
+       "due": null,
+       "next": {
+        "id": "due|loan|2026-12-10",
+        "day": "2026-12-10",
+        "state": "open",
+        "paid": 0,
+        "left": 420000,
+        "overdue": false,
+        "total": 420000,
+        "now": false,
+        "stored": false,
+        "paidOn": null,
+        "late": false,
+        "payments": []
+       },
+       "left": 0,
+       "counts": 420000,
+       "timesLeft": null,
+       "finished": false,
+       "overdue": false,
+       "payments": [
+        "p058",
+        "p059"
+       ]
+      }
+     ]
+    }
+   },
+   {
     "name": "a loan that is paid in full",
     "today": "2026-12-20",
     "methods": [
@@ -42485,7 +43353,7 @@
     ],
     "rows": [
      {
-      "id": "p053",
+      "id": "p060",
       "occurred_on": "2026-10-10",
       "direction": "debit",
       "amount": 4200,
@@ -42503,7 +43371,7 @@
       "deleted_at": null
      },
      {
-      "id": "p054",
+      "id": "p061",
       "occurred_on": "2026-11-10",
       "direction": "debit",
       "amount": 4200,
@@ -42562,7 +43430,7 @@
          "paidOn": "2026-10-10",
          "late": false,
          "payments": [
-          "p053"
+          "p060"
          ]
         },
         {
@@ -42578,7 +43446,7 @@
          "paidOn": "2026-11-10",
          "late": false,
          "payments": [
-          "p054"
+          "p061"
          ]
         }
        ],
@@ -42643,7 +43511,7 @@
     ],
     "rows": [
      {
-      "id": "p055",
+      "id": "p062",
       "occurred_on": "2026-10-10",
       "direction": "debit",
       "amount": 4200,
@@ -42661,7 +43529,7 @@
       "deleted_at": null
      },
      {
-      "id": "p056",
+      "id": "p063",
       "occurred_on": "2026-10-11",
       "direction": "debit",
       "amount": 4200,
@@ -42720,7 +43588,7 @@
          "paidOn": "2026-10-10",
          "late": false,
          "payments": [
-          "p055"
+          "p062"
          ]
         },
         {
@@ -42736,7 +43604,7 @@
          "paidOn": "2026-10-11",
          "late": false,
          "payments": [
-          "p056"
+          "p063"
          ]
         }
        ],
@@ -42761,8 +43629,8 @@
        "finished": false,
        "overdue": false,
        "payments": [
-        "p055",
-        "p056"
+        "p062",
+        "p063"
        ]
       }
      ]
@@ -42817,7 +43685,7 @@
     ],
     "rows": [
      {
-      "id": "p057",
+      "id": "p064",
       "occurred_on": "2026-10-10",
       "direction": "debit",
       "amount": 4200,
@@ -42835,7 +43703,7 @@
       "deleted_at": null
      },
      {
-      "id": "p058",
+      "id": "p065",
       "occurred_on": "2026-10-11",
       "direction": "debit",
       "amount": 200,
@@ -42894,7 +43762,7 @@
          "paidOn": "2026-10-10",
          "late": false,
          "payments": [
-          "p057"
+          "p064"
          ]
         }
        ],
@@ -42912,7 +43780,7 @@
         "paidOn": null,
         "late": false,
         "payments": [
-         "p058"
+         "p065"
         ]
        },
        "left": 4600000,
@@ -42921,8 +43789,8 @@
        "finished": false,
        "overdue": false,
        "payments": [
-        "p057",
-        "p058"
+        "p064",
+        "p065"
        ]
       }
      ]
@@ -43267,7 +44135,7 @@
     ],
     "rows": [
      {
-      "id": "p059",
+      "id": "p066",
       "occurred_on": "2026-12-03",
       "direction": "debit",
       "amount": 1234,
@@ -43295,11 +44163,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 90000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 90000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -43326,7 +44194,7 @@
          "paidOn": "2026-12-03",
          "late": false,
          "payments": [
-          "p059"
+          "p066"
          ]
         }
        ],
@@ -43346,7 +44214,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 90000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -43356,8 +44224,8 @@
     }
    },
    {
-    "name": "a message before the month has started",
-    "today": "2026-12-28",
+    "name": "a message long before the day",
+    "today": "2026-12-20",
     "methods": [
      {
       "id": "bank",
@@ -43565,11 +44433,11 @@
       "noAmount": 0,
       "overdue": 0,
       "cardBills": 0,
-      "promised": 0,
+      "promised": 90000,
       "lent": null,
       "minimum": 0,
       "noMinimum": 0,
-      "owed": 0,
+      "owed": 90000,
       "notKnown": 0,
       "billOnly": 0,
       "missing": 0,
@@ -43599,7 +44467,7 @@
         "payments": []
        },
        "left": 0,
-       "counts": 0,
+       "counts": 90000,
        "timesLeft": null,
        "finished": false,
        "overdue": false,
@@ -43657,7 +44525,7 @@
     ],
     "rows": [
      {
-      "id": "p060",
+      "id": "p067",
       "occurred_on": "2026-12-01",
       "direction": "debit",
       "amount": 2000,
@@ -43714,7 +44582,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p060"
+          "p067"
          ]
         }
        ],
@@ -43732,7 +44600,7 @@
         "paidOn": null,
         "late": false,
         "payments": [
-         "p060"
+         "p067"
         ]
        },
        "left": 300000,
@@ -43741,15 +44609,15 @@
        "finished": false,
        "overdue": false,
        "payments": [
-        "p060"
+        "p067"
        ]
       }
      ]
     }
    },
    {
-    "name": "borrowed, and the month has come",
-    "today": "2027-01-02",
+    "name": "borrowed, and the day is near",
+    "today": "2026-12-31",
     "methods": [
      {
       "id": "bank",
@@ -43796,7 +44664,7 @@
     ],
     "rows": [
      {
-      "id": "p061",
+      "id": "p068",
       "occurred_on": "2026-12-01",
       "direction": "debit",
       "amount": 2000,
@@ -43855,7 +44723,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p061"
+          "p068"
          ]
         }
        ],
@@ -43867,7 +44735,7 @@
        "finished": false,
        "overdue": false,
        "payments": [
-        "p061"
+        "p068"
        ]
       }
      ]
@@ -44025,7 +44893,7 @@
     ],
     "rows": [
      {
-      "id": "p062",
+      "id": "p069",
       "occurred_on": "2026-11-20",
       "direction": "credit",
       "amount": 1500,
@@ -44043,7 +44911,7 @@
       "deleted_at": null
      },
      {
-      "id": "p063",
+      "id": "p070",
       "occurred_on": "2026-12-01",
       "direction": "debit",
       "amount": 2000,
@@ -44100,7 +44968,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p063"
+          "p070"
          ]
         }
        ],
@@ -44112,8 +44980,8 @@
        "finished": false,
        "overdue": false,
        "payments": [
-        "p062",
-        "p063"
+        "p069",
+        "p070"
        ]
       }
      ]
@@ -44168,7 +45036,7 @@
     ],
     "rows": [
      {
-      "id": "p064",
+      "id": "p071",
       "occurred_on": "2026-12-01",
       "direction": "debit",
       "amount": 2000,
@@ -44186,7 +45054,7 @@
       "deleted_at": null
      },
      {
-      "id": "p065",
+      "id": "p072",
       "occurred_on": "2026-12-12",
       "direction": "debit",
       "amount": 3000,
@@ -44245,8 +45113,8 @@
          "paidOn": "2026-12-12",
          "late": true,
          "payments": [
-          "p064",
-          "p065"
+          "p071",
+          "p072"
          ]
         }
        ],
@@ -44258,8 +45126,8 @@
        "finished": true,
        "overdue": false,
        "payments": [
-        "p064",
-        "p065"
+        "p071",
+        "p072"
        ]
       }
      ]
@@ -44314,7 +45182,7 @@
     ],
     "rows": [
      {
-      "id": "p066",
+      "id": "p073",
       "occurred_on": "2026-12-20",
       "direction": "debit",
       "amount": 5000,
@@ -44436,7 +45304,7 @@
     ],
     "rows": [
      {
-      "id": "p067",
+      "id": "p074",
       "occurred_on": "2026-12-02",
       "direction": "credit",
       "amount": 1000,
@@ -44454,7 +45322,7 @@
       "deleted_at": null
      },
      {
-      "id": "p068",
+      "id": "p075",
       "occurred_on": "2026-12-03",
       "direction": "credit",
       "amount": 2000,
@@ -44511,7 +45379,7 @@
          "paidOn": null,
          "late": false,
          "payments": [
-          "p067"
+          "p074"
          ]
         }
        ],
@@ -44523,7 +45391,7 @@
        "finished": false,
        "overdue": true,
        "payments": [
-        "p067"
+        "p074"
        ]
       }
      ]
@@ -44869,7 +45737,7 @@
     ],
     "rows": [
      {
-      "id": "p070",
+      "id": "p077",
       "occurred_on": "2026-11-20",
       "direction": "debit",
       "amount": 24000,
@@ -44887,7 +45755,7 @@
       "deleted_at": null
      },
      {
-      "id": "p071",
+      "id": "p078",
       "occurred_on": "2026-12-20",
       "direction": "credit",
       "amount": 7200,
@@ -44905,7 +45773,7 @@
       "deleted_at": null
      },
      {
-      "id": "p072",
+      "id": "p079",
       "occurred_on": "2026-12-22",
       "direction": "debit",
       "amount": 500,
@@ -45069,7 +45937,7 @@
          "paidOn": "2026-12-20",
          "late": false,
          "payments": [
-          "p071"
+          "p078"
          ],
          "check": null,
          "gap": null,
@@ -45094,7 +45962,7 @@
        "finished": false,
        "overdue": false,
        "payments": [
-        "p070"
+        "p077"
        ]
       }
      ]
@@ -45308,7 +46176,7 @@
     "reminders": [],
     "rows": [
      {
-      "id": "p073",
+      "id": "p080",
       "occurred_on": "2026-11-20",
       "direction": "debit",
       "amount": 24000,
@@ -45326,7 +46194,7 @@
       "deleted_at": null
      },
      {
-      "id": "p074",
+      "id": "p081",
       "occurred_on": "2026-12-20",
       "direction": "debit",
       "amount": 22500,
@@ -45535,7 +46403,7 @@
        "finished": true,
        "overdue": false,
        "payments": [
-        "p073"
+        "p080"
        ]
       }
      ]
@@ -45641,7 +46509,7 @@
     ],
     "rows": [
      {
-      "id": "p075",
+      "id": "p082",
       "occurred_on": "2026-12-10",
       "direction": "debit",
       "amount": 450,
@@ -45659,7 +46527,7 @@
       "deleted_at": null
      },
      {
-      "id": "p076",
+      "id": "p083",
       "occurred_on": "2026-12-18",
       "direction": "debit",
       "amount": 50,
@@ -46299,7 +47167,7 @@
     "settled": []
    },
    {
-    "name": "the next month is not there before its first day",
+    "name": "all paid: the next one is to come",
     "starts_on": "2026-12-05",
     "due_day": 5,
     "times": null,

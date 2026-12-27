@@ -52,6 +52,7 @@ import io.github.sinayanaik.expenses.core.billAfter
 import io.github.sinayanaik.expenses.core.daysBetween
 import io.github.sinayanaik.expenses.core.parsePaise
 import io.github.sinayanaik.expenses.core.rupees
+import io.github.sinayanaik.expenses.core.soonFrom
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
@@ -86,8 +87,8 @@ fun standing(s: CommitmentState, today: LocalDate = LocalDate.now()): String {
     return "${if (s.dues.any { it.payments.isNotEmpty() || it.reminder.doneAt != null }) "Paid. The next" else "The first"} one is due ${shortDate(s.next!!.due!!, today)}"
 }
 
-/** What is to be paid now, or for one that ends all that is left. */
-private fun amountOf(s: CommitmentState) = if (s.commitment.kind.isRegular) s.dues.sumOf { it.leftPaise ?: 0 } else s.left
+/** What is to be paid now or else next, or for one that ends all that is left. */
+private fun amountOf(s: CommitmentState) = if (!s.commitment.kind.isRegular) s.left else if (s.due == null) s.next?.leftPaise ?: 0 else s.dues.sumOf { it.leftPaise ?: 0 }
 
 @Composable
 fun CommitmentLine(s: CommitmentState, onClick: () -> Unit) = Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -100,7 +101,6 @@ fun CommitmentLine(s: CommitmentState, onClick: () -> Unit) = Row(Modifier.fillM
     }
     val amount = amountOf(s)
     if (amount > 0) Text(rupees(amount), style = MaterialTheme.typography.titleMedium, color = late)
-    else if (!s.finished && s.dues.isNotEmpty()) Text("Paid", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 // ---- One of them --------------------------------------------------------------------
@@ -144,7 +144,7 @@ fun CommitmentPage(s: CommitmentState, known: Known, plans: AlertPlans?, actions
         if (c.kind.isRegular && months.isNotEmpty()) item(key = "months") {
             Section("Every payment that was due") {
                 for (b in months) Fact("Due ${shortDate(b.due!!)}", rupees(b.totalPaise ?: 0), color = if (b.overdue) MaterialTheme.colorScheme.error else Color.Unspecified,
-                    note = if (b.now || !b.isOpen || b.paidPaise > 0) billState(b) else "Counts from the first of its month") { actions.changeMonth(b) }
+                    note = if (b.now || !b.isOpen || b.paidPaise > 0) billState(b) else "In Due now from ${shortDate(soonFrom(b.due!!))}") { actions.changeMonth(b) }
                 Note("Tap one to change its amount or day, ${if (c.kind == FIXED) "to skip it, " else ""}or to say that it is paid without an entry.")
             }
         }

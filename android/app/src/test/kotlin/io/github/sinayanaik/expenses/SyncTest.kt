@@ -433,7 +433,7 @@ class SyncTest {
         listOf(ledger.known().methods.filter { it.payLater }.map { it.name }, entries().map { ledger.known().commitment(it.commitmentId)?.name to ledger.known().category(it.categoryId)?.name })
 
     private val credit = listOf(listOf("Car loan", 76_504_50L, 9, LocalDate.of(2026, 11, 7), 8_500_50L, emptyList<Long>(), null to null),
-        listOf("House rent", 14_000_00L, null, LocalDate.of(2026, 10, 6), 14_000_00L, emptyList<Long>(), "HDFC" to "Bills"),
+        listOf("House rent", 29_000_00L, null, LocalDate.of(2026, 10, 6), 14_000_00L, emptyList<Long>(), "HDFC" to "Bills"),
         listOf("Rahul", 2_000_00L, null, null, null, listOf(2_000_00L), null to null), listOf("LazyPay"), listOf("Rahul" to "Borrowed & lent"))
 
     @Test fun rentLoansAndFriendsGoAlong() = test {
@@ -449,7 +449,7 @@ class SyncTest {
         val rent = b.ledger.cards().commitments.first { it.commitment.name == "House rent" }.commitment.id
         b.ledger.payOldest(rent)
         b.sync(); a.sync()
-        assertEquals("paid there, paid here", listOf(0L, listOf(14_000_00L)), a.ledger.cards().commitments.first { it.commitment.id == rent }.let { s -> listOf(s.counts, s.payments.map { it.amountPaise }) })
+        assertEquals("paid there, paid here, and the next one is left", listOf(15_000_00L, listOf(14_000_00L)), a.ledger.cards().commitments.first { it.commitment.id == rent }.let { s -> listOf(s.counts, s.payments.map { it.amountPaise }) })
         a.ledger.removeCommitment(rent)
         a.sync(); b.sync()
         assertEquals(listOf("Car loan", "Rahul"), b.ledger.cards().commitments.map { it.commitment.name })

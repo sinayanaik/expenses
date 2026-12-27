@@ -662,7 +662,7 @@ class ScreensTest {
             see("Added House rent"); see("₹15,000.00"); scrollTo("Fixed payments"); picture("credit")
             assertEquals(listOf(15_000_00L, today, "Ravi Kumar", "Groceries"), promised("House rent").let { s -> listOf(s.counts, s.due!!.due, s.commitment.payee, runBlocking { app.ledger.known() }.category(s.commitment.categoryId)?.name) })
             tap("House rent"); see("Due ${shortDate(today)}, today"); see("₹15,000.00 every month on the"); see("Paid to Ravi Kumar."); picture("rent")
-            scrollTo("Every payment that was due"); scrollTo("Due ${shortDate(today.plusMonths(1))}"); see("Counts from the first of its month")
+            scrollTo("Every payment that was due"); scrollTo("Due ${shortDate(today.plusMonths(1))}"); see("In Due now from ${shortDate(today.plusMonths(1).minusDays(10))}")
             row("Due ${shortDate(today)}").performClick(); see("House rent, due ${shortDate(today)}"); picture("month-form"); type("Amount this time", "14000"); tap("Save")
             see("Changed: House rent"); soon("changed") { promised("House rent").counts == 14_000_00L }
             tap("Undo"); soon("as before") { promised("House rent").counts == 15_000_00L }
@@ -690,7 +690,7 @@ class ScreensTest {
             see("Coming up (2)")
             assertEquals("a loan does not go away", listOf(listOf("Paid", "Skip"), listOf("Paid")), listOf("Maid", "Car loan").map { name -> row(name).fetchSemanticsNode().config[SemanticsActions.CustomActions].map { a -> a.label } })
             left("Car loan"); assertEquals(76_500_00L, promised("Car loan").counts); see("Coming up (2)")
-            left("Maid"); see("Skipped: Maid"); see("Coming up (1)"); assertEquals(0L, promised("Maid").counts)
+            left("Maid"); see("Skipped: Maid"); see("Coming up (1)"); assertEquals("the next month", 3_000_00L, promised("Maid").counts)
             tap("Undo"); see("Coming up (2)")
             row("Car loan").performClick(); see("9 of 36 instalments are left."); see("₹76,500.00"); picture("loan"); back(it)
             row("Maid").performClick(); scrollTo("Tap one to change"); row("Due ${shortDate(today)}").performClick(); tap("Paid, no entry"); see("Paid: Maid"); soon("paid") { promised("Maid").due == null }
