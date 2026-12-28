@@ -70,6 +70,7 @@ import io.github.sinayanaik.expenses.data.TransactionRow
 import io.github.sinayanaik.expenses.sms.LastSms
 import io.github.sinayanaik.expenses.sms.ReviewNotifier
 import io.github.sinayanaik.expenses.sms.handleSms
+import io.github.sinayanaik.expenses.sync.SyncStatus
 import io.github.sinayanaik.expenses.ui.shortDate
 import io.github.sinayanaik.expenses.ui.shortTitleOf
 import kotlinx.coroutines.runBlocking
@@ -1199,6 +1200,7 @@ class ScreensTest {
             until("a change is not sent by itself") { jobs.allPendingJobs.size == 1 }
             see("1 change to send")
             tap("Sync now"); see("0 changes to send")
+            until("the sync does not end") { app.syncer.state.value.status == SyncStatus.Done }     // until then it takes along what is saved meanwhile
             assertEquals(2, server.live("transactions").size)
             runBlocking { app.ledger.save(Target.Manual, EntryForm(amount = "30", date = LocalDate.now(), merchant = "Bun")) }
             see("1 change to send")
